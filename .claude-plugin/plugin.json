@@ -1,0 +1,23 @@
+{
+  "name": "empirical-ml-research",
+  "displayName": "Empirical ML Research",
+  "version": "1.0.0",
+  "description": "Source-backed empirical ML research workflow for NeurIPS, ICLR, and ICML main-track submissions: 6-turn hypothesis development, weak-batch recovery, 7-stage verification playbooks, an isolated Area Chair reviewer subagent, and deterministic validators.",
+  "author": {
+    "name": "Vijayavallabh",
+    "email": "be23b041@smail.iitm.ac.in",
+    "url": "https://github.com/Vijayavallabh"
+  },
+  "homepage": "https://github.com/Vijayavallabh/empirical-ml-research",
+  "repository": "https://github.com/Vijayavallabh/empirical-ml-research",
+  "license": "MIT",
+  "keywords": [
+    "machine-learning",
+    "research",
+    "neurips",
+    "iclr",
+    "icml",
+    "hypothesis-generation",
+    "empirical-ml"
+  ]
+}

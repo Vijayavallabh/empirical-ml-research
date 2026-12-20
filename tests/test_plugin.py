@@ -45,6 +45,22 @@ class TestPluginStructure(unittest.TestCase):
             self.assertIn(f"name: {skill_name}", text)
             self.assertIn("description:", text)
 
+        agent_md = ROOT / "agents" / "ml-area-chair.md"
+        self.assertTrue(agent_md.exists(), "Missing agents/ml-area-chair.md")
+        agent_text = agent_md.read_text(encoding="utf-8")
+        self.assertTrue(agent_text.startswith("---\n"))
+        self.assertIn("name: ml-area-chair", agent_text)
+        self.assertIn("description:", agent_text)
+
+    def test_claude_code_manifests(self):
+        cc_plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        cc_mkt = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+        self.assertEqual(cc_plugin["name"], "empirical-ml-research")
+        self.assertEqual(cc_plugin["version"], "1.0.0")
+        self.assertTrue(cc_mkt["plugins"])
+        self.assertEqual(cc_mkt["plugins"][0]["name"], "empirical-ml-research")
+        self.assertEqual(cc_mkt["plugins"][0]["source"], "./")
+
 
 class TestHypothesisValidator(unittest.TestCase):
     def _run(self, payload):
