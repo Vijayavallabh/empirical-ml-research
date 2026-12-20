@@ -21,6 +21,7 @@ Use this skill whenever the researcher brings back **raw experimental results** 
 
 - **Claude Code:**
   - Results auditor: `"${CLAUDE_PLUGIN_ROOT}/scripts/audit_results_log.py"`
+  - Literature harvester (for triggered basin-jump / anomaly checks): `"${CLAUDE_PLUGIN_ROOT}/scripts/lit_harvest.py"`
   - Spec validator: `"${CLAUDE_PLUGIN_ROOT}/scripts/validate_hypothesis_spec.py"`
 - **Antigravity:** `<plugin_root>/scripts/<script>.py` (two directories above this `SKILL.md`)
 
@@ -51,6 +52,20 @@ Check these **three hard anti-drift alarms** before proposing ANY improvement:
    - Never call `Welch t < 1.96`, `+0.3%` margins, or unmatched-cost wins an *"encouraging trend"*—state bluntly that the result is noise or confounded.
    - If the result is `STRONG_SUPPORT` on one benchmark/model, tell the researcher plainly that **Stage A passing proves the effect is real, NOT that the paper is Spotlight/Oral-ready yet**—name the exact generality, baseline, and failure-boundary gaps that would still cap it as a Poster.
    - If a human researcher would look at the proposed Round `k+1` move and say *"you're just polishing a tiny niche corner,"* kill it and zoom out. Hold your ground if the user wants to keep tweaking a dead basin unless new evidence warrants it.
+
+### Step 3.5 — Triggered Post-Result Mini-Lit-Check (Point 3 Lit Review)
+Run a focused **10–25 paper targeted search** via `lit_harvest.py` (or live search) **BEFORE finalizing Round `k+1`** whenever any of these three events occur:
+1. **Hard Basin Jump** (retiring `parent_basin` into `abandoned_basins` and leaping to a new basin): harvest **15–25 papers** (pro + critique) in the *new* basin (`--mode basin_jump`) so you don't jump into an already-solved corner.
+2. **Unexpected Anomaly or Clean Null Refutation** (considering a `consensus_refutation` or `evaluation_expose` pivot): harvest **10–20 recent papers** checking whether that exact negative result or failure slice was already published under another name (`--mode scoop_check`).
+3. **Stage-A `STRONG_SUPPORT` Escalation** (before running Stage B): run a **10–15 paper bleeding-edge check** (`--sort recent`) for newer competing baselines or concurrent arXiv preprints released since Turn 1 so Stage B never benchmarks against outdated baselines.
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/scripts/lit_harvest.py" search \
+  --query "new_basin_or_anomaly::<targeted terms>" \
+  --query "adjacent_synonym::<alternative framing or critique>" \
+  --per-query 8 --sort recent --mode basin_jump \
+  --output lit_round_check.json --markdown-out lit_round_check.md
+```
 
 ### Step 4 — Dual-Track Next-Round Proposals (Never Offer Only Local Tweaks!)
 Branch cleanly by audited outcome AND always present an explicit escape hatch:

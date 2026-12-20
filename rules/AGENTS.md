@@ -23,8 +23,11 @@ Assume the researcher starts with **only broad interest areas (no initial hypoth
    - Default target is **`main_spotlight_oral`** (NeurIPS, ICLR, or ICML main-track Spotlight/Oral, top ~1–5%). Reject incremental "combine X + Y" tweaks as **Poster-Ceiling**, corner-case patches as **Niche-Local-Minimum**, and buzzword/metaphor-heavy hype (`Si et al., ICLR 2026`).
    - Activate **`workshop_oral`** **ONLY** when explicitly targeting a workshop. Never silently downgrade a main-track goal.
 
-5. **Never fabricate literature, datasets, or experimental results.**
-   - Discover real papers, datasets, and baselines via live search tools first—or emit concrete queries and ask for papers if offline. Label every memory-recalled paper, dataset, or baseline `[UNVERIFIED — CHECK MANUALLY]`. State plainly when you have not read full text rather than pretending a gap is confirmed.
+5. **Run a 3-point, 4-axis literature review—never fabricate citations or rely on a shallow echo chamber.**
+   - **Point 1 (Wide Scan → Deep Funnel):** Scan 40–80 papers across >=3 basins, pro + contra/negative-result stances, bleeding-edge + canonical + foundational time horizons, and adjacent-subfield synonyms (`scripts/lit_harvest.py` on public arXiv + OpenAlex, or explicit queries if offline), then deep-read 10–15 full texts.
+   - **Point 2 (Mandatory Adversarial Scoop-Check):** Before locking any hypothesis for execution, run a targeted 15–30 paper search specifically trying to scoop/kill it under adjacent-field synonyms.
+   - **Point 3 (Triggered Post-Result Checks):** Run a 10–25 paper check whenever jumping to a new basin, claiming a novel negative/anomaly refutation, or escalating Stage A to Stage B.
+   - Label every memory-recalled paper, dataset, or baseline `[UNVERIFIED — CHECK MANUALLY]`, and state plainly whenever full text has not been read.
 
 6. **Enforce the Same-Test Prediction Rule and never force a winner.**
    - Competing hypotheses must predict *different* directional outcomes (`up` / `down` / `flat`) under the *same* controlled test, including >=1 mundane/confounder baseline.

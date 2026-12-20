@@ -9,7 +9,7 @@ Placeholders:
 
 ---
 
-## Turn 0: Macro Debates & Multi-Basin Search Plan (Zero Hypothesis)
+## Turn 0: Macro Debates & 4-Axis Wide Literature Harvest Plan (Point 1 Lit Review)
 
 ```text
 I am starting an empirical ML / AI-agent research project with NO initial hypothesis and NO initial code. Treat my stated resources as ground truth.
@@ -23,24 +23,30 @@ Anti-Drift & Brutal Honesty Rules: Do NOT hunt for narrow Limitations of a singl
 
 Output ONLY:
 1. Five BIG unresolved debates or widely assumed beliefs inside [INTEREST_AREAS] that hundreds of NeurIPS/ICLR/ICML researchers care about, spanning AT LEAST 3 orthogonal basins (e.g., consensus_objective, data_distribution, inference_scaling, agent_coordination, evaluation_validity, representation_structure).
-2. For each macro debate, explain how it can be tested cleanly inside [USER_RESOURCES] (and list resource traps to skip).
-3. 6–9 concrete search queries spanning all 3+ basins (arXiv, OpenReview, OpenAlex/Semantic Scholar, GitHub).
+2. For each macro debate, explain how it can be tested cleanly inside [USER_RESOURCES] (and bluntly name resource traps to skip).
+3. 9–12 structured search queries targeting a 40–80 paper wide scan across ALL 4 diversity axes:
+   - >=3 orthogonal basins
+   - 3–4 explicit negative-result / critique / failure-analysis queries ("fails", "rethinking", "illusion", "bias", "matched compute")
+   - Bleeding-edge preprints (last 6–12 months) + canonical accepted NeurIPS/ICLR/ICML + foundational classics
+   - Adjacent-subfield synonyms (what RL/statistics/systems/HCI calls the same mechanism) + OpenReview critiques + GitHub benchmarks.
 
-Run these queries now if live search tools exist; otherwise stop and ask me for papers. Never fabricate citations from memory.
+Run these queries via lit_harvest.py (or live search tools) now; otherwise stop and ask me for papers. Never fabricate citations from memory.
 ```
 
 ---
 
-## Turn 1: Multi-Basin Frontier Harvest & Feasible Baseline Audit
+## Turn 1: 2-Tier Funnel (40–80 Scan → 10–15 Deep Full-Text Reads)
 
 ```text
-Using ONLY real papers/repos retrieved across our 3+ basins ([PASTE_PAPERS_IF_OFFLINE]), build a Multi-Basin Frontier Map:
-Basin | Paper | Widely Assumed Claim | Strongest Public Baseline | Public Dataset & Est. Disk GB | Documented Contradiction or Crack | Provenance ([FULL TEXT READ] vs [ABSTRACT ONLY])
+Using ONLY the real papers/repos harvested from Turn 0 ([PASTE_HARVEST_SUMMARY_IF_OFFLINE]), verify 4-axis diversity (>=30–40 scanned papers, >=3 basins, >=3–5 critical/negative papers, bleeding-edge + canonical coverage) and select the top 10–15 papers (3–5 per basin, including >=4 critical/negative papers) for FULL-TEXT inspection (Methods, Tables, Limitations, Appendices).
+
+Build a Multi-Basin Frontier Map:
+Basin | Paper & Year | Stance (Pro/Critique) | Widely Assumed Claim | Strongest Public Baseline | Public Dataset & Est. Disk GB | Documented Contradiction or Crack | Provenance ([FULL TEXT READ] vs [ABSTRACT ONLY])
 
 Rules:
-- Keep coverage balanced across >=3 basins—do not zoom into 1 narrow sub-paper yet.
-- Exclude baselines/datasets violating [USER_RESOURCES] (VRAM, disk GB, or API keys).
-- Tag any recalled fact outside inspected texts as [UNVERIFIED — CHECK MANUALLY].
+- Keep coverage balanced across >=3 basins—do not anchor on 1 narrow paper.
+- Exclude baselines/datasets violating [USER_RESOURCES].
+- Admit plainly whenever full text was not read; tag recalled facts [UNVERIFIED — CHECK MANUALLY].
 ```
 
 ---
@@ -101,20 +107,22 @@ Execute in order:
 
 ---
 
-## Turn 5: 3-Second Human Sniff Test & Brutally Honest SAC Kill-Gate
+## Turn 5: Adversarial Scoop-Check (Point 2 Lit Review) & Brutally Honest SAC Kill-Gate
 
 ```text
-Act as a brutally honest NeurIPS/ICLR/ICML Senior Area Chair. Zero sycophancy—do NOT call weak ideas "promising" or "intriguing," and do NOT invent fake nitpicks if a candidate is genuinely strong. First run the 3-Second Human Sniff Test: if a sharp ML researcher would immediately spot this as an AI-generated niche local minimum, obvious truism, or patchwork micro-tweak, issue NICHE-LOCAL-MINIMUM (ABANDON BASIN) immediately.
+FIRST run an adversarial 15–30 paper scoop-check search (via lit_harvest.py --mode scoop_check or live search) across 4–6 targeted queries deliberately trying to KILL/SCOOP each surviving candidate—using exact mechanism keywords, last-6-month arXiv preprints, 2–3 adjacent-subfield synonym translations, and specific ablation/baseline terms.
+
+THEN act as a brutally honest NeurIPS/ICLR/ICML Senior Area Chair. Zero sycophancy—do NOT call weak ideas "promising" or "intriguing," and do NOT invent fake nitpicks if a candidate is genuinely strong. First run the 3-Second Human Sniff Test: if a sharp ML researcher would immediately spot this as an AI-generated niche local minimum, obvious truism, or patchwork micro-tweak, issue NICHE-LOCAL-MINIMUM (ABANDON BASIN) immediately.
 
 Target track: [TARGET_TRACK]
 Ground-truth resources: [USER_RESOURCES]
 Candidates: [PASTE_TOP_1_TO_3_HYPOTHESES]
-Harvested Frontier Map: [PASTE_FRONTIER_MAP]
+Harvested Frontier Map + Scoop-Check Results: [PASTE_FRONTIER_AND_SCOOP_RESULTS]
 
 Audit EACH candidate on:
 1. 3-Second Human Sniff Diagnosis (1 brutally honest sentence).
 2. Likely 3/10 Rejection Meta-Review (2–3 blunt sentences on why this gets rejected as-is—or, if genuinely strong, the single biggest empirical kill-risk remaining).
-3. Prior-work overlap vs. harvested papers ([UNVERIFIED — CHECK MANUALLY] for recalled work; admit plainly if full text was not read).
+3. Adversarial Scoop-Check & Prior-Work Overlap (quote exact closest papers/appendices found; tag recalled work [UNVERIFIED — CHECK MANUALLY]; admit plainly if full text was not read).
 4. Spotlight/Oral vs. Poster-Ceiling vs. Niche-Local-Minimum verdict ("DROP ALL" is valid—do not soften it).
 5. Strongest compute/token/API-cost-matched simpler baseline + Popperian implication check.
 6. Hard resource feasibility against [USER_RESOURCES].
@@ -122,14 +130,14 @@ Audit EACH candidate on:
 
 ---
 
-## Turn 6: Falsifiable Test Spec (`spec.json`) + `anti_niche_audit`
+## Turn 6: Falsifiable Test Spec (`spec.json`) + `lit_review_audit` & `anti_niche_audit`
 
 ```text
 Design the cleanest falsifiable test contract for [TARGET_TRACK] within [USER_RESOURCES] so I can run the experiment myself.
 
 Surviving hypothesis: [PASTE_SURVIVING_HYPOTHESIS]
 
-Output JSON conforming to spec-schema.json including user_resources:
+Output JSON conforming to spec-schema.json including user_resources and lit_review_audit (wide_scan_papers, full_text_papers_read, basins_covered, critical_negative_papers, scoop_check_done=true, scoop_check_queries):
 1. Stage A (first_experiment — <=10–15% of stated compute/API budget):
    One-sentence hypothesis, conditions & seeds, strongest matched baseline & parity, primary + guardrail metrics, key control + Popperian implication check, numerical falsification bar, asymmetric null-result plan + bug-vs-null diagnostic, Stage A resource_estimate, AND anti_niche_audit (who_cares_outside_subniche, why_not_obvious_to_human, why_not_narrow_patch).
 2. Stage B (stage_b_spotlight_plan — unlocked ONLY if Stage A passes; optional/lean if workshop_oral):

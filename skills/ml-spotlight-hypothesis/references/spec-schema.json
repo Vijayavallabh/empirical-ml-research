@@ -6,6 +6,22 @@
   ],
   "model_access": "black-box",
   "grounding_mode": "full_text",
+  "lit_review_audit": {
+    "wide_scan_papers": 54,
+    "full_text_papers_read": 12,
+    "basins_covered": [
+      "agent_coordination",
+      "inference_scaling",
+      "evaluation_validity"
+    ],
+    "critical_negative_papers": 5,
+    "scoop_check_done": true,
+    "scoop_check_queries": [
+      "multi-agent LLM debate vs best-of-N matched compute",
+      "LLM self-correction without external feedback fails",
+      "ensemble majority voting vs multi-agent deliberation cost parity"
+    ]
+  },
   "user_resources": {
     "gpu_count": 0,
     "max_vram_gb": 0,

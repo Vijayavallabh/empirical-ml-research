@@ -12,10 +12,14 @@ Checks:
    directional synonym normalization (up/increase/+, down/decrease/-, flat/null/0).
 4. Researcher-stated ground-truth resources ('user_resources'): validates VRAM,
    GPU-hours, disk space (GB), API dollar cap, Stage A budget share, and declared APIs.
-5. Hard Anti-Tunneling checks in 'iteration_context' (Rounds >= 2):
+5. Literature review & scoop-check audit ('lit_review_audit'):
+   - Checks wide-scan breadth, full-text read depth, multi-basin coverage,
+     critical/negative-result stance diversity, and mandatory Turn-5 adversarial
+     scoop-check before committing to a Turn-6 test spec.
+6. Hard Anti-Tunneling checks in 'iteration_context' (Rounds >= 2):
    - Blocks repeating falsified hypotheses or re-entering 'abandoned_basins'.
    - Errors on >=2 consecutive non-confirmed rounds staying in the same 'parent_basin'.
-6. Black-box vs. white-box access consistency with clause-level negation handling.
+7. Black-box vs. white-box access consistency with clause-level negation handling.
 """
 
 import argparse
@@ -675,11 +679,54 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 f"Potential black-box API limit: model_access='{access_label}' mentions {soft_hits}."
             )
 
-    # 4. Grounding check
+    # 4. Grounding & multi-axis literature review audit
     if _text(spec.get("grounding_mode")).lower() == "abstract_only":
         warnings.append(
             "grounding_mode='abstract_only': inspect full-text experiment tables/limitations of top papers before committing."
         )
+
+    lit_audit = spec.get("lit_review_audit")
+    if lit_audit is None:
+        if has_experiment and track == "main_spotlight_oral":
+            warnings.append(
+                "lit_review_audit missing on main_spotlight_oral test spec: record wide_scan_papers, full_text_papers_read, basins_covered, critical_negative_papers, and scoop_check_done."
+            )
+    elif not isinstance(lit_audit, dict):
+        errors.append("'lit_review_audit' must be a JSON object.")
+    else:
+        wide_n = lit_audit.get("wide_scan_papers")
+        ft_n = lit_audit.get("full_text_papers_read")
+        crit_n = lit_audit.get("critical_negative_papers")
+        basins_cov = lit_audit.get("basins_covered")
+
+        if track == "main_spotlight_oral":
+            if type(wide_n) is int and wide_n < 25:
+                warnings.append(
+                    f"Shallow wide literature scan (wide_scan_papers={wide_n}); recommend scanning 40-80 unique papers across >=3 basins."
+                )
+            if type(ft_n) is int and ft_n < 8:
+                warnings.append(
+                    f"Thin full-text reading (full_text_papers_read={ft_n}); inspect >=10-15 full texts (Methods, Tables, Limitations, Appendices) before committing."
+                )
+            if isinstance(basins_cov, list) and len({str(b).strip().lower() for b in basins_cov if str(b).strip()}) < 3:
+                warnings.append(
+                    f"Narrow literature basins_covered={basins_cov}; cover >=3 orthogonal macro basins to prevent local-minimum anchoring."
+                )
+            if type(crit_n) is int and crit_n < 2:
+                warnings.append(
+                    f"Echo-chamber risk (critical_negative_papers={crit_n}); include >=3-5 negative-result, critique, or benchmark-expose papers."
+                )
+
+        if has_experiment:
+            if lit_audit.get("scoop_check_done") is not True:
+                errors.append(
+                    "Adversarial Turn-5 scoop-check not completed (lit_review_audit.scoop_check_done != true): run targeted direct + adjacent-field synonym prior-work search before burning compute/API budget."
+                )
+            sc_queries = lit_audit.get("scoop_check_queries")
+            if lit_audit.get("scoop_check_done") is True and (not isinstance(sc_queries, list) or len([q for q in sc_queries if str(q).strip()]) < 2):
+                warnings.append(
+                    "lit_review_audit.scoop_check_queries has fewer than 2 queries; include both direct mechanism queries and adjacent-subfield synonym queries."
+                )
 
     return errors, warnings
 

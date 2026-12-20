@@ -65,8 +65,8 @@ Bug-vs-null diagnostic confirmation: [PASTE_DIAGNOSTIC]
 
 Execute in order:
 1. Causal Post-Mortem & Tunneling Check: State what is now RULED OUT. If this is the 2nd consecutive non-confirmed round in the same basin—or if rescuing it needs >=2 special-case patches—EXPLICITLY RETIRE this basin into abandoned_basins.
-2. Consensus-Refutation Opportunity: Does this clean null disprove a widely trusted belief, paper claim, or benchmark assumption across the field? If yes, pitch a crisp <=20-word hallway claim for a consensus_refutation or evaluation_expose paper.
-3. Mandatory Orthogonal Basin Jump: Ignoring the old mechanism completely, inspect the raw failure slices and propose 2–3 bold, simple hypotheses in an UNTOUCHED macro basin fitting [REMAINING_USER_RESOURCES] (plus 1 mundane confounder). Every candidate must pass the 3-second human sniff test.
+2. Consensus-Refutation Opportunity & Novelty Check: Run a quick 10–20 paper targeted search (via lit_harvest.py --mode scoop_check) to verify whether this exact null/failure slice is already published; if genuinely novel and it disproves a widely trusted belief, pitch a crisp <=20-word hallway claim for a consensus_refutation or evaluation_expose paper.
+3. Mandatory Orthogonal Basin Jump: Ignoring the old mechanism completely, inspect the raw failure slices, run a 15–25 paper mini-harvest (--mode basin_jump) on an UNTOUCHED macro basin, and propose 2–3 bold, simple hypotheses fitting [REMAINING_USER_RESOURCES] (plus 1 mundane confounder). Every candidate must pass the 3-second human sniff test.
 4. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + next_round_spec.json with iteration_context.
 ```
 

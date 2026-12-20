@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+LIT_HARVEST = ROOT / "scripts" / "lit_harvest.py"
 VALIDATOR = ROOT / "scripts" / "validate_hypothesis_spec.py"
 AUDITOR = ROOT / "scripts" / "audit_results_log.py"
 SPEC_SCHEMA = ROOT / "skills" / "ml-spotlight-hypothesis" / "references" / "spec-schema.json"
@@ -24,7 +25,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.2.0"
+EXPECTED_VERSION = "3.3.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -72,7 +73,7 @@ class TestPluginStructure(unittest.TestCase):
         self.assertEqual(actual_skills, sorted(EXPECTED_SKILLS))
 
         actual_scripts = sorted(p.name for p in (ROOT / "scripts").glob("*.py"))
-        self.assertEqual(actual_scripts, ["audit_results_log.py", "validate_hypothesis_spec.py"])
+        self.assertEqual(actual_scripts, ["audit_results_log.py", "lit_harvest.py", "validate_hypothesis_spec.py"])
 
         actual_agents = sorted(p.name for p in (ROOT / "agents").glob("*.md"))
         self.assertEqual(actual_agents, ["ml-sac-reviewer.md"])
@@ -185,6 +186,14 @@ class TestHypothesisValidator(unittest.TestCase):
             "target_track": "main_spotlight_oral",
             "model_access": "black-box",
             "grounding_mode": "full_text",
+            "lit_review_audit": {
+                "wide_scan_papers": 48,
+                "full_text_papers_read": 11,
+                "basins_covered": ["agent_coordination", "inference_scaling", "evaluation_validity"],
+                "critical_negative_papers": 4,
+                "scoop_check_done": True,
+                "scoop_check_queries": ["multi-agent debate vs best-of-N", "LLM self-correction without external feedback"],
+            },
             "user_resources": {
                 "gpu_count": 0,
                 "max_vram_gb": 0,
@@ -422,6 +431,26 @@ class TestHypothesisValidator(unittest.TestCase):
         self.assertEqual(rep["errors"], [])
         self.assertEqual(rep["warnings"], [])
 
+    def test_lit_review_audit_blocks_missing_scoop_check_and_warns_shallow_scan(self):
+        spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        spec["lit_review_audit"] = {
+            "wide_scan_papers": 8,
+            "full_text_papers_read": 3,
+            "basins_covered": ["agent_coordination"],
+            "critical_negative_papers": 0,
+            "scoop_check_done": False,
+        }
+        res = self._run(spec, ["--json"])
+        self.assertEqual(res.returncode, 1)
+        rep = json.loads(res.stdout)
+        errs = " | ".join(rep["errors"])
+        warns = " | ".join(rep["warnings"])
+        self.assertIn("Adversarial Turn-5 scoop-check not completed", errs)
+        self.assertIn("Shallow wide literature scan", warns)
+        self.assertIn("Thin full-text reading", warns)
+        self.assertIn("Narrow literature basins_covered", warns)
+        self.assertIn("Echo-chamber risk", warns)
+
     def test_same_test_synonyms_and_no_ellipsis_false_positive(self):
         syn = {
             "target_track": "main_spotlight_oral",
@@ -515,6 +544,112 @@ class TestResultsAuditor(unittest.TestCase):
         res_noisy = self._run_file(noisy_csv, ".csv", ["--metric", "accuracy", "--direction", "higher", "--json"])
         self.assertEqual(res_noisy.returncode, 0)
         self.assertEqual(json.loads(res_noisy.stdout)["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+
+
+class TestLitHarvester(unittest.TestCase):
+    def test_arxiv_openalex_parsing_dedup_and_stance_tagging(self):
+        import importlib.util
+
+        spec_mod = importlib.util.spec_from_file_location("lit_harvest", LIT_HARVEST)
+        mod = importlib.util.module_from_spec(spec_mod)
+        spec_mod.loader.exec_module(mod)
+
+        arxiv_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+          <entry>
+            <id>http://arxiv.org/abs/2501.12345v2</id>
+            <title>Does Multi-Agent Debate Really Beat Sampling?</title>
+            <summary>We show debate fails under matched compute and release our benchmark on github.com/example/repo.</summary>
+            <published>2025-01-15T00:00:00Z</published>
+            <author><name>Alice Smith</name></author>
+            <category term="cs.LG"/>
+          </entry>
+        </feed>"""
+
+        oa_payload = {
+            "results": [
+                {
+                    "id": "https://openalex.org/W999",
+                    "display_name": "Does Multi-Agent Debate Really Beat Sampling?",
+                    "publication_year": 2025,
+                    "doi": "https://doi.org/10.48550/arXiv.2501.12345",
+                    "ids": {"arxiv": "https://arxiv.org/abs/2501.12345"},
+                    "cited_by_count": 42,
+                    "primary_location": {"source": {"display_name": "ICLR 2025"}},
+                    "authorships": [{"author": {"display_name": "Alice Smith"}}],
+                    "abstract_inverted_index": {"Debate": [0], "fails": [1], "at": [2], "equal": [3], "budget.": [4]},
+                },
+                {
+                    "id": "https://openalex.org/W100",
+                    "display_name": "Foundational Ensemble Theory",
+                    "publication_year": 2019,
+                    "cited_by_count": 500,
+                    "primary_location": {"source": {"display_name": "NeurIPS 2019"}},
+                    "authorships": [{"author": {"display_name": "Bob Lee"}}],
+                    "abstract_inverted_index": {"Theoretical": [0], "analysis": [1], "of": [2], "ensembles.": [3]},
+                },
+            ]
+        }
+
+        p1 = mod.parse_arxiv_atom(arxiv_xml, axis="agent_coordination", query="debate")
+        p2 = mod.parse_openalex_works(oa_payload, axis="inference_scaling", query="sampling")
+        merged = mod.merge_and_deduplicate(p1 + p2, current_year=2026)
+
+        self.assertEqual(len(merged), 2)
+        debate = next(p for p in merged if p["arxiv_id"] == "2501.12345")
+        self.assertEqual(set(debate["sources"]), {"arxiv", "openalex"})
+        self.assertEqual(set(debate["matched_axes"]), {"agent_coordination", "inference_scaling"})
+        self.assertEqual(debate["cited_by_count"], 42)
+        self.assertEqual(debate["venue"], "ICLR 2025")
+        self.assertEqual(debate["time_bucket"], "bleeding_edge")
+        self.assertTrue(debate["is_critical_or_negative"])
+        self.assertTrue(debate["has_code_or_benchmark_hint"])
+
+        found = next(p for p in merged if p["title"] == "Foundational Ensemble Theory")
+        self.assertEqual(found["time_bucket"], "foundational")
+        self.assertFalse(found["is_critical_or_negative"])
+
+    def test_audit_corpus_cli_quotas(self):
+        # Diverse 36-paper corpus across 3 basins, pro+contra, bleeding_edge+canonical -> 0 warnings
+        basins = ["agent_coordination", "inference_scaling", "evaluation_validity"]
+        good_papers = []
+        for i in range(36):
+            yr = 2026 if i % 3 == 0 else (2024 if i % 3 == 1 else 2020)
+            crit_word = "fails due to bias" if i % 5 == 0 else "improves accuracy"
+            good_papers.append({
+                "title": f"Paper {i} on {basins[i % 3]}",
+                "year": yr,
+                "abstract": f"Method {crit_word} on benchmark.",
+                "matched_axes": [basins[i % 3]],
+                "sources": ["openalex"],
+            })
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            good_p = Path(tmpdir) / "good.json"
+            good_p.write_text(json.dumps({"papers": good_papers}), encoding="utf-8")
+            res_ok = subprocess.run(
+                [sys.executable, str(LIT_HARVEST), "audit-corpus", "--input", str(good_p), "--mode", "wide_scan", "--json"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
+            rep_ok = json.loads(res_ok.stdout)
+            self.assertEqual(rep_ok["total_unique_papers"], 36)
+            self.assertEqual(rep_ok["distinct_basins"], 3)
+            self.assertEqual(rep_ok["warnings"], [])
+
+            # Shallow 4-paper single-basin positive-only corpus -> warns on all axes
+            bad_p = Path(tmpdir) / "bad.json"
+            bad_p.write_text(json.dumps(good_papers[:4]), encoding="utf-8")
+            res_bad = subprocess.run(
+                [sys.executable, str(LIT_HARVEST), "audit-corpus", "--input", str(bad_p), "--mode", "wide_scan", "--json"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_bad.returncode, 0)
+            warns = " | ".join(json.loads(res_bad.stdout)["warnings"])
+            self.assertIn("Shallow wide scan", warns)
+            self.assertIn("Echo-chamber risk", warns)
 
 
 if __name__ == "__main__":

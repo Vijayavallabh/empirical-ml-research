@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources with multi-basin macro search, human anti-niche filters, and anti-tunneling post-result iteration.",
-  "version": "3.2.0",
+  "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources with 3-point 4-axis literature harvesting (arXiv + OpenAlex), multi-basin macro search, human anti-niche filters, and anti-tunneling post-result iteration.",
+  "version": "3.3.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
