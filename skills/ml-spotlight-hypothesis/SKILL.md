@@ -13,7 +13,7 @@ description: >-
 
 Start when the researcher brings **only broad interest areas** and **ground-truth resources** (no initial hypothesis, no initial code). Treat researcher-stated compute, disk space, API keys/dollar budget, and timeline as ground truth—never profile hardware or read `.env`. Stop cleanly at a validated falsifiable hypothesis + test spec ready for the researcher to run.
 
-**Core Anti-Drift Law:** Agents naturally drift into *suboptimal, hyper-niche local minima* by latching onto one paper's narrow Limitations bullet, shrinking question importance to fit tight compute, or stacking 4+ jargon qualifiers. Prevent this structurally: **ask a field-wide macro question across >=3 orthogonal basins FIRST; shrink only the experimental apparatus SECOND.**
+**Core Anti-Drift & Brutal Honesty Law:** Agents drift into *suboptimal, hyper-niche local minima* and sycophantically praise weak ideas. Prevent both structurally: **ask a field-wide macro question across >=3 orthogonal basins FIRST; shrink only the experimental apparatus SECOND; and tell the researcher bluntly whenever an angle, gap, or resource-vs-ambition pairing is dead-on-arrival, obvious, already done, or Poster-Ceiling—never sugar-coat fatal flaws or cave to attachment without new evidence.**
 
 - **Anti-drift examples & archetypes × stated resources:** [archetypes-and-resources.md](./references/archetypes-and-resources.md)
 - **JSON schema for deterministic validation:** [spec-schema.json](./references/spec-schema.json)
@@ -44,7 +44,7 @@ Execute **one turn at a time**, pause for human taste/steering, and enforce `rul
 ### Turn 0 — Macro Debates & Multi-Basin Search Plan (Do NOT Hunt Narrow Tweaks)
 Collect only missing context: `interest_areas`, ground-truth `user_resources` (GPUs/VRAM, GPU-hours, disk GB, API keys & USD cap, model access, timeline), and `target_track` (`main_spotlight_oral` default; `workshop_oral` *only* when explicitly targeting a workshop).
 1. **Macro-First Mapping (Never shrink question importance to fit tight budgets):** List **5 big, high-stakes debates or widely assumed beliefs** inside `interest_areas` that hundreds of NeurIPS/ICLR/ICML attendees argue about—spanning **>=3 orthogonal problem basins** (e.g., `consensus_objective`, `data_distribution`, `inference_scaling`, `agent_coordination`, `evaluation_validity`, `representation_structure`).
-2. **Compact-Apparatus Pairing:** For each macro debate, explain how it can be tested cleanly inside the researcher's exact stated resources (and explicitly name resource traps to skip).
+2. **Compact-Apparatus Pairing & Brutal Resource Reality Check:** For each macro debate, explain how it can be tested cleanly inside the researcher's exact stated resources. **Be blunt** if their preferred sub-problem cannot realistically yield a Main Spotlight/Oral on their stated VRAM, disk GB, or API dollars—call it dead-on-arrival up front and steer toward feasible high-leverage archetypes (or ask explicitly about `workshop_oral` rather than letting them chase a doomed toy experiment).
 3. **6–9 Multi-Basin Search Queries** (arXiv, OpenReview, OpenAlex/Semantic Scholar, GitHub) covering at least 3 distinct basins. Execute directly if live search tools are available; otherwise ask for papers—**never fabricate citations from memory**.
 
 ### Turn 1 — Multi-Basin Frontier Harvest & Feasible Baseline Audit
@@ -77,15 +77,15 @@ Whenever a batch smells **too niche, obvious, patched together, or Poster-Ceilin
    - **Jump A (Invert Field Consensus):** Negate a widely trusted belief across the whole interest area and derive 2 hypotheses that only hold if it is false.
    - **Jump B (Untouched Macro Basin):** Leap to a completely different basin (`evaluation_validity`, `agent_coordination`, `inference_scaling`, or `data_distribution`) feasible within the same stated resources.
 3. Verify distinct prediction rows in the Same-Test Prediction Matrix.
-4. **Honesty Gate:** If nothing clears the bar, output `"NO SPOTLIGHT-CALIBER HYPOTHESIS YET"` (or `"NO WORKSHOP-ORAL HYPOTHESIS YET"`) and prescribe the cheapest diagnostic next. Never silently downgrade `main_spotlight_oral` to `workshop_oral`.
+4. **Honesty Gate (No Forced Winner, No Sugar-Coating):** If nothing clears the bar, state plainly **"NO SPOTLIGHT-CALIBER HYPOTHESIS YET"** (or **"NO WORKSHOP-ORAL HYPOTHESIS YET"**) and say directly why running any current candidate would waste compute/API budget—then prescribe the cheapest diagnostic next. Never silently downgrade `main_spotlight_oral` to `workshop_oral`, and never reverse a kill call just because the researcher likes an idea unless new evidence closes the flaw.
 
-### Turn 5 — 3-Second Human Sniff Test & Senior Area Chair Kill-Gate
-Delegate top 1–3 survivors + `user_resources` + Frontier Map to **`ml-sac-reviewer`** (read-only fresh context) to test:
-1. **3-Second Human Sniff Test** (instant `NICHE-LOCAL-MINIMUM (ABANDON BASIN)` verdict if a human would immediately call it overly niche, obvious, or patchwork).
-2. Prior-work overlap against inspected papers (`[UNVERIFIED — CHECK MANUALLY]` for recalled work).
+### Turn 5 — 3-Second Human Sniff Test & Brutally Honest SAC Kill-Gate
+Delegate top 1–3 survivors + `user_resources` + Frontier Map to **`ml-sac-reviewer`** (read-only fresh context) to deliver an unvarnished, zero-sycophancy audit:
+1. **3-Second Human Sniff Test** (instant `NICHE-LOCAL-MINIMUM (ABANDON BASIN)` verdict if a human would dismiss it in 3 seconds, plus the blunt 2–3 sentence **3/10 rejection meta-review** explaining why it fails as-is).
+2. Prior-work overlap against inspected papers (`[UNVERIFIED — CHECK MANUALLY]` for recalled work—admit plainly when full text was not read).
 3. Strongest compute/token/API-cost-matched simpler baseline + Popperian implication validity.
 4. Hard feasibility check against researcher-stated `user_resources`.
-Keep final selection human-led.
+Keep final selection human-led—and if the researcher pushes back on a kill verdict, hold ground unless new evidence actually resolves the fatal flaw.
 
 ### Turn 6 — Falsifiable Test Design (`spec.json`) & Deterministic Validation
 Serialize the winning hypothesis, `user_resources`, and falsifiable test spec into JSON conforming to [spec-schema.json](./references/spec-schema.json), including mandatory **`first_experiment.anti_niche_audit`** (`who_cares_outside_subniche`, `why_not_obvious_to_human`, `why_not_narrow_patch`), **Stage A** (`<=10–15%` kill test), and **Stage B** (`stage_b_spotlight_plan` for `main_spotlight_oral`, optional/lean for `workshop_oral`).

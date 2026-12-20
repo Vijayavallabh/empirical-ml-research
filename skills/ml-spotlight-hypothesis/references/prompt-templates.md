@@ -19,7 +19,7 @@ Context:
 - Broad interest areas: [INTEREST_AREAS]
 - Ground-truth resources: [USER_RESOURCES]
 
-Anti-Drift Rule: Do NOT hunt for narrow Limitations of a single paper, and do NOT shrink the importance of the question to fit my resources—shrink only the experimental apparatus.
+Anti-Drift & Brutal Honesty Rules: Do NOT hunt for narrow Limitations of a single paper, do NOT shrink question importance to fit my resources (shrink only the apparatus), and be brutally honest if my preferred sub-problem is dead-on-arrival on [USER_RESOURCES] instead of pretending a toy run will win Spotlight/Oral.
 
 Output ONLY:
 1. Five BIG unresolved debates or widely assumed beliefs inside [INTEREST_AREAS] that hundreds of NeurIPS/ICLR/ICML researchers care about, spanning AT LEAST 3 orthogonal basins (e.g., consensus_objective, data_distribution, inference_scaling, agent_coordination, evaluation_validity, representation_structure).
@@ -101,10 +101,10 @@ Execute in order:
 
 ---
 
-## Turn 5: 3-Second Human Sniff Test & SAC Kill-Gate
+## Turn 5: 3-Second Human Sniff Test & Brutally Honest SAC Kill-Gate
 
 ```text
-Act as a harsh NeurIPS/ICLR/ICML Senior Area Chair. First run the 3-Second Human Sniff Test—if a sharp ML researcher would immediately spot this as an AI-generated niche local minimum, obvious truism, or patchwork micro-tweak, issue NICHE-LOCAL-MINIMUM (ABANDON BASIN) immediately.
+Act as a brutally honest NeurIPS/ICLR/ICML Senior Area Chair. Zero sycophancy—do NOT call weak ideas "promising" or "intriguing," and do NOT invent fake nitpicks if a candidate is genuinely strong. First run the 3-Second Human Sniff Test: if a sharp ML researcher would immediately spot this as an AI-generated niche local minimum, obvious truism, or patchwork micro-tweak, issue NICHE-LOCAL-MINIMUM (ABANDON BASIN) immediately.
 
 Target track: [TARGET_TRACK]
 Ground-truth resources: [USER_RESOURCES]
@@ -113,10 +113,11 @@ Harvested Frontier Map: [PASTE_FRONTIER_MAP]
 
 Audit EACH candidate on:
 1. 3-Second Human Sniff Diagnosis (1 brutally honest sentence).
-2. Prior-work overlap vs. harvested papers ([UNVERIFIED — CHECK MANUALLY] for recalled work).
-3. Spotlight/Oral vs. Poster-Ceiling vs. Niche-Local-Minimum verdict.
-4. Strongest compute/token/API-cost-matched simpler baseline + Popperian implication check.
-5. Hard resource feasibility against [USER_RESOURCES].
+2. Likely 3/10 Rejection Meta-Review (2–3 blunt sentences on why this gets rejected as-is—or, if genuinely strong, the single biggest empirical kill-risk remaining).
+3. Prior-work overlap vs. harvested papers ([UNVERIFIED — CHECK MANUALLY] for recalled work; admit plainly if full text was not read).
+4. Spotlight/Oral vs. Poster-Ceiling vs. Niche-Local-Minimum verdict ("DROP ALL" is valid—do not soften it).
+5. Strongest compute/token/API-cost-matched simpler baseline + Popperian implication check.
+6. Hard resource feasibility against [USER_RESOURCES].
 ```
 
 ---

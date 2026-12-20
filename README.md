@@ -1,6 +1,6 @@
 # Empirical ML Spotlight Hypothesis Engine — Plugin for Claude Code & Antigravity
 
-A focused, anti-drift **v3.1.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
+A focused, brutally honest, anti-drift **v3.2.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
 
 1. **`ml-spotlight-hypothesis`** — Starts from **only broad interest areas** (no initial hypothesis, no initial code) and **your stated ground-truth resources** (compute, disk space, API keys/budget, timeline), using **multi-basin macro search** and **human anti-niche filters** so agents don't drift into obscure, over-qualified local minima.
 2. **`ml-result-iteration`** — Audits your raw experimental results (`SE_diff`, Welch `t`, guardrails, spend parity), enforces a **hard anti-tunneling brake** against endless micro-patching, updates a persistent Hypothesis Ledger (including retired `abandoned_basins`), and proposes either **Spotlight/Oral elevations** or **fresh-context basin jumps**.
@@ -14,6 +14,7 @@ You run the experiments and write the paper yourself—this plugin stays laser-f
 | Anchors on one narrow paper's Limitation bullet | **Turn 0–3 Multi-Basin Portfolio Search:** Forces exploration across >=3 orthogonal macro basins (*Data*, *Training*, *Inference/Agent Control*, *Evaluation*, *Representation*) before converging. |
 | Shrinks *question importance* to fit small GPU/API budget | **Macro Question First, Compact Apparatus Second:** Keep the question field-wide and memorable; shrink only the controlled test apparatus. |
 | Stacks 4–5 jargon qualifiers ("adaptive X-aware Y-gated Z") | **3-Second Human Sniff Test + Validator Smell Check:** Enforces a plain <=20-word hallway pitch, `anti_niche_audit`, and automated qualifier-stacking/hyper-niche warnings. |
+| Sugar-coats weak ideas, null/noisy results, or Poster-level wins | **Calibrated Brutal Honesty (Zero Sycophancy):** Kills dead/niche ideas bluntly with a 3/10 rejection prognosis, forbids spinning `t < 1.96` as an "encouraging trend," warns when Stage A is still only Poster-level, and holds ground under pushback unless new evidence closes the flaw (while forbidding invented nitpicks). |
 | Tunnels into micro-patches after weak/null results | **Hard Anti-Tunneling Brake:** `validate_hypothesis_spec.py` **errors** on `>=2` consecutive non-confirmed rounds in the same basin or re-entering `abandoned_basins`; every iteration round includes an explicit escape-hatch / basin-jump option. |
 
 ## What's Inside
@@ -21,9 +22,9 @@ You run the experiments and write the paper yourself—this plugin stays laser-f
 ```text
 empirical-ml-research/
 ├── .claude-plugin/
-│   ├── plugin.json                                     # Claude Code plugin manifest (v3.1.0)
+│   ├── plugin.json                                     # Claude Code plugin manifest (v3.2.0)
 │   └── marketplace.json                                # Claude Code marketplace catalog
-├── plugin.json                                         # Antigravity plugin manifest (v3.1.0)
+├── plugin.json                                         # Antigravity plugin manifest (v3.2.0)
 ├── assets/logo.svg                                     # Vector plugin icon
 ├── rules/AGENTS.md                                     # Always-on anti-drift, resource & epistemic guardrails
 ├── agents/

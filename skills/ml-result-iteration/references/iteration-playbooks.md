@@ -53,9 +53,9 @@ Validator hard errors:
 
 ## 3. Copy-Paste Anti-Tunneling Iteration Prompts
 
-### Prompt A — Learning From a Null / Weak Result (Hard Basin-Jump Option, Prefer Fresh Context)
+### Prompt A — Learning From a Null / Weak Result (Brutally Honest, Hard Basin-Jump Option, Prefer Fresh Context)
 ```text
-Round [K] returned a NULL / WEAK result. Do NOT rationalize it into a win and do NOT propose micro-patches, extra gating networks, or narrow subgroup carve-outs.
+Round [K] returned a NULL / WEAK result. Be brutally honest: do NOT call noise or tiny margins an "encouraging directional trend," do NOT rationalize it into a win, and do NOT propose micro-patches, extra gating networks, or narrow subgroup carve-outs.
 
 Target track: [TARGET_TRACK]
 Remaining ground-truth resources: [REMAINING_USER_RESOURCES]
@@ -72,7 +72,7 @@ Execute in order:
 
 ### Prompt B — Elevating a Confirmed Win Past Poster-Ceiling Toward Spotlight / Oral
 ```text
-Round [K] produced STRONG SUPPORT passing our falsification bar, guardrails, and spend parity. Do NOT settle for a narrow single-regime Poster-Ceiling claim or add unnecessary complexity.
+Round [K] produced STRONG SUPPORT passing our falsification bar, guardrails, and spend parity. Be brutally honest first: state plainly why this single-regime win is STILL only Poster-level as-is and what top reviewers will attack—then do NOT add unnecessary complexity.
 
 Target track: [TARGET_TRACK]
 Remaining ground-truth resources: [REMAINING_USER_RESOURCES]

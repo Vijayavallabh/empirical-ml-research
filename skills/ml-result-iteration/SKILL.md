@@ -13,7 +13,7 @@ description: >-
 
 Use this skill whenever the researcher brings back **raw experimental results** (logs, metrics, error slices, trajectories, or null outcomes). Treat researcher-stated remaining resources (GPUs/VRAM, compute hours, disk GB, API keys/dollar budget, timeline) as ground truth.
 
-**Core Anti-Tunneling Law:** After a weak, partial, or null result, LLM agents reflexively tunnel into a hyper-niche local minimum—piling on special-case patches, subgroup carve-outs, or threshold tweaks until no human researcher cares. Break this reflex structurally with a **Macro Zoom-Out Gate**, a **Hard 2-Round Tunneling Brake**, and **Mandatory Dual-Track Proposals (Elevation + Basin-Jump Escape Hatch)**.
+**Core Anti-Tunneling & Brutal Honesty Law:** After weak, partial, or null results, LLM agents sycophantically spin noise as *"encouraging directional trends"* and tunnel into hyper-niche micro-patches. Break both reflexes structurally: **call failed, noisy, or unmatched-cost tests failed without sugar-coating; state bluntly when a clean Stage-A win is still only Poster-level; enforce the Hard 2-Round Tunneling Brake; and always pair in-basin moves with a Basin-Jump Escape Hatch.**
 
 - **Outcome-branching playbooks, Basin-Aware Hypothesis Ledger & copy-paste prompts:** [iteration-playbooks.md](./references/iteration-playbooks.md)
 
@@ -47,7 +47,10 @@ Use this skill whenever the researcher brings back **raw experimental results** 
 Check these **three hard anti-drift alarms** before proposing ANY improvement:
 1. **2-Round Tunneling Brake:** Is `consecutive_same_basin_rounds >= 2` without `STRONG_SUPPORT`? If **YES**, **FORBID further in-basin patching!** Retire `parent_basin` into `abandoned_basins` and execute a **Fresh-Context Basin Jump** (or convert the clean repeated failure into a field-wide `consensus_refutation` if it disproves popular wisdom).
 2. **Patchwork Debt Alarm:** Does keeping the current idea alive now require adding `>=2` special-case rules, gating heuristics, or narrow subgroup carve-outs (*"only works when length > 2k and temp = 0 and subset B"*)? If **YES**, **STOP PATCHING!** Either extract the *macro law* explaining why that boundary exists, or abandon the basin.
-3. **3-Second Human Sniff Check:** Would a human researcher look at the proposed Round `k+1` tweak and say *"you're just polishing a tiny niche corner"*? If **YES**, discard it and zoom out.
+3. **3-Second Human Sniff & Anti-Sycophancy Reality Check:**
+   - Never call `Welch t < 1.96`, `+0.3%` margins, or unmatched-cost wins an *"encouraging trend"*—state bluntly that the result is noise or confounded.
+   - If the result is `STRONG_SUPPORT` on one benchmark/model, tell the researcher plainly that **Stage A passing proves the effect is real, NOT that the paper is Spotlight/Oral-ready yet**—name the exact generality, baseline, and failure-boundary gaps that would still cap it as a Poster.
+   - If a human researcher would look at the proposed Round `k+1` move and say *"you're just polishing a tiny niche corner,"* kill it and zoom out. Hold your ground if the user wants to keep tweaking a dead basin unless new evidence warrants it.
 
 ### Step 4 — Dual-Track Next-Round Proposals (Never Offer Only Local Tweaks!)
 Branch cleanly by audited outcome AND always present an explicit escape hatch:
