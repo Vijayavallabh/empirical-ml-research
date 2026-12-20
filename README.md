@@ -1,55 +1,49 @@
 # Empirical ML Spotlight Hypothesis Engine — Plugin for Claude Code & Antigravity
 
-A focused, dual-compatible **v3.0.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
+A focused, anti-drift **v3.1.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
 
-1. **Generate the strongest hypothesis** starting from **only broad interest areas** (no initial hypothesis, no initial code) and **your stated ground-truth resources** (compute, disk space, API keys/dollar budget, timeline).
-2. **Learn from your experimental results** (metrics, multi-seed logs, failure slices, null outcomes) to update a persistent Hypothesis Ledger and propose sharper next-round hypotheses, refutations, or Spotlight/Oral elevations.
+1. **`ml-spotlight-hypothesis`** — Starts from **only broad interest areas** (no initial hypothesis, no initial code) and **your stated ground-truth resources** (compute, disk space, API keys/budget, timeline), using **multi-basin macro search** and **human anti-niche filters** so agents don't drift into obscure, over-qualified local minima.
+2. **`ml-result-iteration`** — Audits your raw experimental results (`SE_diff`, Welch `t`, guardrails, spend parity), enforces a **hard anti-tunneling brake** against endless micro-patching, updates a persistent Hypothesis Ledger (including retired `abandoned_basins`), and proposes either **Spotlight/Oral elevations** or **fresh-context basin jumps**.
 
-You run the experiments and write the paper yourself—this plugin stays laser-focused on **hypothesis discovery, falsifiable test design, and closed-loop post-result iteration**.
+You run the experiments and write the paper yourself—this plugin stays laser-focused on **anti-drift hypothesis discovery, falsifiable test design, and closed-loop post-result learning**.
+
+## How `v3.1.0` Prevents Agent Niche-Drift & Local Minima
+
+| Typical LLM Agent Drift | Structural Anti-Drift Defense in `v3.1.0` |
+| :--- | :--- |
+| Anchors on one narrow paper's Limitation bullet | **Turn 0–3 Multi-Basin Portfolio Search:** Forces exploration across >=3 orthogonal macro basins (*Data*, *Training*, *Inference/Agent Control*, *Evaluation*, *Representation*) before converging. |
+| Shrinks *question importance* to fit small GPU/API budget | **Macro Question First, Compact Apparatus Second:** Keep the question field-wide and memorable; shrink only the controlled test apparatus. |
+| Stacks 4–5 jargon qualifiers ("adaptive X-aware Y-gated Z") | **3-Second Human Sniff Test + Validator Smell Check:** Enforces a plain <=20-word hallway pitch, `anti_niche_audit`, and automated qualifier-stacking/hyper-niche warnings. |
+| Tunnels into micro-patches after weak/null results | **Hard Anti-Tunneling Brake:** `validate_hypothesis_spec.py` **errors** on `>=2` consecutive non-confirmed rounds in the same basin or re-entering `abandoned_basins`; every iteration round includes an explicit escape-hatch / basin-jump option. |
 
 ## What's Inside
 
 ```text
 empirical-ml-research/
 ├── .claude-plugin/
-│   ├── plugin.json                                     # Claude Code plugin manifest (v3.0.0)
+│   ├── plugin.json                                     # Claude Code plugin manifest (v3.1.0)
 │   └── marketplace.json                                # Claude Code marketplace catalog
-├── plugin.json                                         # Antigravity plugin manifest (v3.0.0)
+├── plugin.json                                         # Antigravity plugin manifest (v3.1.0)
 ├── assets/logo.svg                                     # Vector plugin icon
-├── rules/AGENTS.md                                     # Always-on hypothesis, resource & epistemic guardrails
+├── rules/AGENTS.md                                     # Always-on anti-drift, resource & epistemic guardrails
 ├── agents/
-│   └── ml-sac-reviewer.md                              # Read-only Senior Area Chair / Oral Committee reviewer (Claude Code)
+│   └── ml-sac-reviewer.md                              # Read-only Senior Area Chair reviewer with 3-Second Human Sniff Test (Claude Code)
 ├── scripts/
-│   ├── validate_hypothesis_spec.py                     # Validates Spotlight/Oral bar, user_resources feasibility, Same-Test Matrix & iteration novelty
-│   └── audit_results_log.py                            # Audits TSV/CSV/JSON experiment results (Welch SE_diff, guardrails, spend parity, outcome regime)
+│   ├── validate_hypothesis_spec.py                     # Validates Spotlight/Oral bar, basin diversity, anti_niche_audit, user_resources & anti-tunneling
+│   └── audit_results_log.py                            # Audits TSV/CSV/JSON results (per-condition Welch t, guardrails, spend parity, iteration branch)
 └── skills/
-    ├── ml-spotlight-hypothesis/                        # Skill 1: Interest areas + user-stated resources -> best Spotlight/Oral hypothesis & test spec
+    ├── ml-spotlight-hypothesis/                        # Skill 1: Interest areas + stated resources -> multi-basin macro search -> best Spotlight/Oral hypothesis
     │   ├── SKILL.md
     │   └── references/
-    │       ├── spec-schema.json                        # Concrete v3.0.0 JSON schema (user_resources + Spotlight hypotheses + Stage A/B test design)
-    │       ├── archetypes-and-resources.md             # 6 Spotlight/Oral archetypes mapped to user-stated compute, disk & API budgets
-    │       ├── prompt-templates.md                     # Standalone copy-paste Turns 0–6 templates
+    │       ├── spec-schema.json                        # Concrete v3.1.0 JSON schema (field-wide multi-agent debate vs. matched-USD sampling example)
+    │       ├── archetypes-and-resources.md             # 6 Spotlight/Oral archetypes + Macro-Question-First examples by resource tier
+    │       ├── prompt-templates.md                     # Standalone copy-paste Turns 0–6 anti-drift templates
     │       └── source-evidence.md                      # Primary empirical ML evidence + NeurIPS/ICLR/ICML Oral/Spotlight criteria
-    └── ml-result-iteration/                            # Skill 2: Audit experimental results & error slices -> update ledger -> next-round hypotheses/improvements
+    └── ml-result-iteration/                            # Skill 2: Audit results -> anti-tunneling zoom-out -> ledger update -> next-round hypotheses/pivots
         ├── SKILL.md
         └── references/
-            └── iteration-playbooks.md                  # Outcome-branching playbooks, Hypothesis Ledger template & copy-paste iteration prompts
+            └── iteration-playbooks.md                  # Outcome-branching playbooks, Basin-Aware Hypothesis Ledger & copy-paste iteration prompts
 ```
-
----
-
-## The Two-Skill Closed Discovery Loop
-
-1. **`ml-spotlight-hypothesis` (Round 1 — Zero Hypothesis, Zero Code):**
-   - Give only your **interest areas** and **ground-truth resources** (GPUs/VRAM, compute hours, disk space GB, available API keys & USD cap, timeline, and `main_spotlight_oral` vs. explicit `workshop_oral`).
-   - Scouts real frontier literature (never hallucinated from memory), mines field-leverage gaps (plus optional tiny micro-probes if literature is thin), generates 4 competing mechanistic hypotheses + a Same-Test Prediction Matrix, escapes weak/Poster-Ceiling batches, runs the SAC kill-gate, and outputs a validated falsifiable test spec ready for you to run.
-2. **`ml-result-iteration` (Rounds 2..N — Learn From Results & Elevate):**
-   - Paste your raw results, error slices, or experiment log (`results.tsv` / `.csv` / `.json`).
-   - Audits statistical separation (`SE_diff`, Welch `t`), guardrail regressions, and compute/API spend parity via `audit_results_log.py`; updates a persistent **Hypothesis Ledger** so dead ideas are never repeated; and branches cleanly by outcome:
-     - **Null / Falsified:** Check bug vs. real null → pivot via error-slice reframing or convert clean falsification into a `consensus_refutation` / `evaluation_expose` Spotlight hypothesis.
-     - **Strong Support:** Elevate beyond Poster-Ceiling via **mechanism simplification**, **cross-model / scaling generalization predictions**, and **failure-boundary predictions** (proving *where* the hypothesis must break).
-     - **Partial / Subgroup Split:** Formulate competing regime-boundary hypotheses explaining the exact split.
-     - **Guardrail / Cost Regression or Low Power:** Design minimal matched-cost redesigns or exact power-tightening reruns.
 
 ---
 
@@ -65,10 +59,7 @@ To update an existing install:
 claude plugin marketplace update empirical-ml-research-marketplace
 claude plugin update empirical-ml-research@empirical-ml-research-marketplace
 ```
-Available slash commands:
-- `/empirical-ml-research:ml-spotlight-hypothesis` — Generate & stress-test the best Spotlight/Oral (or explicit Workshop Oral) hypothesis from interest areas + stated resources
-- `/empirical-ml-research:ml-result-iteration` — Audit results, update Hypothesis Ledger & generate stronger next-round hypotheses/improvements
-- Subagent: `empirical-ml-research:ml-sac-reviewer` (strictly read-only `Read, Grep, Glob`)
+Slash commands: `/empirical-ml-research:ml-spotlight-hypothesis`, `/empirical-ml-research:ml-result-iteration` | Subagent: `empirical-ml-research:ml-sac-reviewer`.
 
 ### Google Antigravity
 ```bash
@@ -84,15 +75,15 @@ git clone https://github.com/Vijayavallabh/empirical-ml-research.git "$env:USERP
 ## Running Validators & Tests
 
 ```bash
-# 1. Validate a hypothesis & test-design JSON spec (including user_resources & iteration_context checks)
+# 1. Validate a hypothesis / iteration spec JSON (anti-niche, basin diversity, user_resources, anti-tunneling)
 python scripts/validate_hypothesis_spec.py \
   --input skills/ml-spotlight-hypothesis/references/spec-schema.json
 
 # 2. Audit experiment results logs before running ml-result-iteration
 python scripts/audit_results_log.py \
-  --input path/to/results.tsv --metric val_bpb --direction lower \
-  --guardrail-col memory_gb --guardrail-direction lower --guardrail-max-regression 10 \
-  --cost-col api_cost_usd --cost-budget 50
+  --input path/to/results.tsv --metric pass_at_1 --direction higher \
+  --guardrail-col latency_s --guardrail-direction lower --guardrail-max-regression 10 \
+  --cost-col api_cost_usd --cost-budget 150
 
 # 3. Run full self-test suite + strict Claude Code manifest validation
 python -m unittest discover -s tests -v

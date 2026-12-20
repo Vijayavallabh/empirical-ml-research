@@ -24,7 +24,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.0.0"
+EXPECTED_VERSION = "3.1.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -197,8 +197,10 @@ class TestHypothesisValidator(unittest.TestCase):
                 {
                     "id": "H1",
                     "name": "External state verification breaks multi-agent error cascades",
+                    "basin": "agent_coordination",
                     "archetype": "agentic_systems_principle",
-                    "sac_significance_pitch": "Replacing free-form peer debate with schema-checked tool verification halves agent failure rates across two model families at matched API dollars.",
+                    "hallway_pitch": "At equal API dollars, external execution verification beats both debate and independent sampling.",
+                    "sac_significance_pitch": "Replacing free-form peer debate with tool verification halves agent failure rates across two model families at matched API dollars.",
                     "mechanism": "Free-form debate amplifies shared errors without accessing gradients or model weights; external tool verification interrupts cascades.",
                     "predictions": {"error_recovery": "up", "matched_usd_pass": "up"},
                     "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 2, "api_cost_usd": 140, "required_apis": ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]},
@@ -225,6 +227,11 @@ class TestHypothesisValidator(unittest.TestCase):
                 "null_result_rules_out": "Execution verification outperforming equal-dollar sampling on this task family.",
                 "null_result_does_not_rule_out": "Long-horizon (>30-step) tasks with near-zero single-shot pass rate.",
                 "bug_vs_null_diagnostic": "Audit 10 trajectories to confirm verifier return codes match ground-truth tests.",
+                "anti_niche_audit": {
+                    "who_cares_outside_subniche": "Every LLM agent and test-time compute researcher evaluating multi-agent orchestration.",
+                    "why_not_obvious_to_human": "Highly cited debate frameworks rarely control for dollar-matched independent sampling.",
+                    "why_not_narrow_patch": "Tests a general coordination principle across model families rather than a prompt tweak.",
+                },
                 "num_seeds": 3,
                 "deterministic_eval": False,
                 "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 1, "api_cost_usd": 20, "required_apis": ["OPENAI_API_KEY"]},
@@ -286,6 +293,7 @@ class TestHypothesisValidator(unittest.TestCase):
             {
                 "id": "H1",
                 "name": "Co-occurrence starvation drives tail error (fresh framing)",
+                "basin": "data_distribution",
                 "archetype": "consensus_refutation",
                 "sac_significance_pitch": "Proves tail-token error stems from context co-occurrence sparsity rather than gradient spikes, overturning standard clipping heuristics.",
                 "mechanism": "Tail tokens fail only when paired with unseen neighbor prefixes.",
@@ -302,6 +310,117 @@ class TestHypothesisValidator(unittest.TestCase):
         res_ok = self._run(clean_r2, ["--json"])
         self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
         self.assertEqual(json.loads(res_ok.stdout)["warnings"], [])
+
+    def test_anti_niche_basin_collapse_qualifier_stacking_and_audit(self):
+        # 3 non-mundane candidates trapped in 1 basin + qualifier stacking + micro-percentile + long hallway pitch
+        drifted = {
+            "target_track": "main_spotlight_oral",
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "name": "Adaptive frequency-aware entropy-gated clipping for bottom-10% rare tokens",
+                    "basin": "training_micro",
+                    "archetype": "minimal_mechanism",
+                    "hallway_pitch": " ".join(["word"] * 32),
+                    "sac_significance_pitch": "Stabilizes rare-token optimization specifically for bottom-10% vocabulary slices.",
+                    "mechanism": "Clips rare gradients.",
+                    "predictions": {"t1": "up", "t2": "flat"},
+                },
+                {
+                    "id": "H2",
+                    "name": "Layer-norm clipping variant",
+                    "basin": "training_micro",
+                    "archetype": "minimal_mechanism",
+                    "sac_significance_pitch": "Alternative layer norm clip.",
+                    "mechanism": "Clips norm gradients.",
+                    "predictions": {"t1": "up", "t2": "down"},
+                },
+                {
+                    "id": "H3",
+                    "name": "Warmup clipping variant",
+                    "basin": "training_micro",
+                    "archetype": "minimal_mechanism",
+                    "sac_significance_pitch": "Clips early warmup gradients.",
+                    "mechanism": "Clips early steps.",
+                    "predictions": {"t1": "down", "t2": "flat"},
+                },
+                {
+                    "id": "H4",
+                    "name": "Global LR baseline",
+                    "is_mundane_baseline": True,
+                    "mechanism": "Global LR explains loss.",
+                    "predictions": {"t1": "flat", "t2": "flat"},
+                },
+            ],
+        }
+        res = self._run(drifted, ["--json"])
+        self.assertEqual(res.returncode, 0, res.stdout)
+        warns = " | ".join(json.loads(res.stdout)["warnings"])
+        self.assertIn("Local-minimum / basin-collapse risk", warns)
+        self.assertIn("qualifier-stacking niche-drift smell", warns)
+        self.assertIn("niche/patchwork local-minimum smell", warns)
+        self.assertIn("hallway_pitch has 32 words", warns)
+
+        # Empty field inside anti_niche_audit triggers ERROR (exit 1)
+        bad_audit = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad_audit["first_experiment"]["anti_niche_audit"]["why_not_obvious_to_human"] = ""
+        res_bad = self._run(bad_audit, ["--json"])
+        self.assertEqual(res_bad.returncode, 1)
+        self.assertTrue(any("anti_niche_audit.why_not_obvious_to_human" in e for e in json.loads(res_bad.stdout)["errors"]))
+
+    def test_hard_anti_tunneling_brake_and_abandoned_basins(self):
+        # Staying in parent_basin after 2 non-confirmed rounds -> ERROR
+        tunneling = {
+            "target_track": "main_spotlight_oral",
+            "iteration_context": {
+                "round": 3,
+                "parent_hypothesis": "Clip v2",
+                "parent_basin": "training_micro",
+                "consecutive_same_basin_rounds": 2,
+                "observed_outcome": "null_or_negative",
+                "key_lesson": "Two clipping rounds produced t < 0.5.",
+                "falsified_hypotheses": ["Clip v1", "Clip v2"],
+                "abandoned_basins": ["training_micro"],
+            },
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "name": "Clip v3",
+                    "basin": "training_micro",
+                    "archetype": "minimal_mechanism",
+                    "sac_significance_pitch": "Third clipping attempt.",
+                    "mechanism": "Clips slightly differently.",
+                    "predictions": {"t1": "up"},
+                },
+                {"id": "H2", "is_mundane_baseline": True, "mechanism": "LR warmup.", "predictions": {"t1": "flat"}},
+            ],
+        }
+        res_tun = self._run(tunneling, ["--json"])
+        self.assertEqual(res_tun.returncode, 1)
+        errs = " | ".join(json.loads(res_tun.stdout)["errors"])
+        self.assertIn("re-entered abandoned local-minimum basin", errs)
+        self.assertIn("local-minimum tunneling violation", errs)
+
+        # Jumping cleanly to an orthogonal basin passes with 0 errors and 0 warnings
+        escaped = dict(tunneling)
+        escaped["hypotheses"] = [
+            {
+                "id": "H1",
+                "name": "LLM judges inflate verbose outputs across leaderboards",
+                "basin": "evaluation_validity",
+                "archetype": "evaluation_expose",
+                "hallway_pitch": "Verbosity bias alone reverses top leaderboard rankings unless length-calibrated.",
+                "sac_significance_pitch": "Exposes systematic length bias in flagship benchmarks and validates a simple pairwise calibration fix.",
+                "mechanism": "Pairwise judges reward response length independently of correctness.",
+                "predictions": {"length_matched_rank_shift": "up"},
+            },
+            {"id": "H2", "is_mundane_baseline": True, "mechanism": "Length correlates with actual detail.", "predictions": {"length_matched_rank_shift": "flat"}},
+        ]
+        res_ok = self._run(escaped, ["--json"])
+        self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
+        rep = json.loads(res_ok.stdout)
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(rep["warnings"], [])
 
     def test_same_test_synonyms_and_no_ellipsis_false_positive(self):
         syn = {

@@ -1,21 +1,18 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "description": "Focused empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources (compute, disk space, API keys/budget) with no initial hypothesis or code, and iteratively learns from experimental results to propose stronger next-round hypotheses and improvements.",
-  "version": "3.0.0",
+  "description": "Anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources with multi-basin macro search, human anti-niche filters, and anti-tunneling post-result iteration.",
+  "version": "3.1.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
     "url": "https://github.com/Vijayavallabh"
   },
   "homepage": "https://github.com/Vijayavallabh/empirical-ml-research",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/Vijayavallabh/empirical-ml-research.git"
-  },
+  "repository": "https://github.com/Vijayavallabh/empirical-ml-research.git",
   "suggestedPrompts": [
-    "Here are my research interest areas and available compute, disk space, and API keys—scout the frontier and generate the strongest Spotlight/Oral empirical ML hypothesis",
-    "My first batch of hypotheses feels incremental (Poster-Ceiling)—diagnose shared assumptions and pivot to a higher-leverage Spotlight/Oral hypothesis within my stated resources",
-    "Here are the raw results and error slices from testing my hypothesis—audit the signal, update our hypothesis ledger, and generate the best next-round hypotheses and improvements"
+    "Here are my research interest areas and ground-truth resources—map big field-wide debates across distinct basins (avoid niche micro-tweaks) and find a Spotlight/Oral hypothesis",
+    "My candidate hypotheses feel too niche or stuck in a local minimum—diagnose the drift, retire the dead basin, and jump to an orthogonal macro question within my stated resources",
+    "Here are the raw results and error slices from my experiment—audit the signal, check for tunneling/patchwork drift, update the Hypothesis Ledger, and propose the best next-round move"
   ]
 }

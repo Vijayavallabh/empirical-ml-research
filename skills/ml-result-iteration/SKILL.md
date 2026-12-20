@@ -1,19 +1,21 @@
 ---
 name: ml-result-iteration
 description: >-
-  Learns from the researcher's experimental results (TSV/CSV/JSON logs, metric
-  tables, subgroup breakdowns, error slices, or null outcomes) to audit signal
-  quality, update a persistent Hypothesis Ledger, and synthesize stronger
-  next-round Spotlight/Oral (or explicit Workshop Oral) hypotheses, structural
-  pivots, and targeted improvements within researcher-stated remaining resources.
-  Use whenever you have empirical results back from testing a hypothesis.
+  Anti-tunneling post-result learning engine: audits experimental results
+  (TSV/CSV/JSON logs, metric tables, subgroup splits, or null outcomes),
+  enforces a hard anti-tunneling brake against endless micro-patching, updates
+  a basin-aware Hypothesis Ledger, and proposes either Spotlight/Oral
+  elevations or orthogonal macro basin jumps within researcher-stated remaining
+  resources.
 ---
 
-# Post-Result Learning & Hypothesis Iteration Engine
+# Anti-Tunneling Post-Result Learning & Hypothesis Iteration Engine
 
-Use this skill after running a hypothesis test yourself and bringing back **raw experimental results** (logs, metric tables, failure slices, trajectories, or unexpected curves). Treat researcher-stated remaining resources (GPUs/VRAM, compute hours, disk GB, API keys/dollar budget, timeline) as ground truth. Never rationalize null or noisy results, and never suggest generic hyperparameter tweaks when a deeper mechanistic lesson is hiding in the data.
+Use this skill whenever the researcher brings back **raw experimental results** (logs, metrics, error slices, trajectories, or null outcomes). Treat researcher-stated remaining resources (GPUs/VRAM, compute hours, disk GB, API keys/dollar budget, timeline) as ground truth.
 
-- **Outcome-branching playbooks, Hypothesis Ledger template & copy-paste prompts:** [iteration-playbooks.md](./references/iteration-playbooks.md)
+**Core Anti-Tunneling Law:** After a weak, partial, or null result, LLM agents reflexively tunnel into a hyper-niche local minimum—piling on special-case patches, subgroup carve-outs, or threshold tweaks until no human researcher cares. Break this reflex structurally with a **Macro Zoom-Out Gate**, a **Hard 2-Round Tunneling Brake**, and **Mandatory Dual-Track Proposals (Elevation + Basin-Jump Escape Hatch)**.
+
+- **Outcome-branching playbooks, Basin-Aware Hypothesis Ledger & copy-paste prompts:** [iteration-playbooks.md](./references/iteration-playbooks.md)
 
 ## Script Path Resolution
 
@@ -22,10 +24,10 @@ Use this skill after running a hypothesis test yourself and bringing back **raw 
   - Spec validator: `"${CLAUDE_PLUGIN_ROOT}/scripts/validate_hypothesis_spec.py"`
 - **Antigravity:** `<plugin_root>/scripts/<script>.py` (two directories above this `SKILL.md`)
 
-## 4-Step Closed-Loop Learning Protocol
+## 5-Step Anti-Tunneling Learning Protocol
 
 ### Step 1 — Deterministic Signal, Guardrail & Spend Audit (Before Theorizing!)
-1. **If the researcher provides a TSV/CSV/JSON results log**, run `audit_results_log.py` FIRST:
+1. **For TSV/CSV/JSON logs**, run `audit_results_log.py` FIRST:
    ```bash
    python "${CLAUDE_PLUGIN_ROOT}/scripts/audit_results_log.py" \
      --input <path/to/results.tsv> \
@@ -34,35 +36,35 @@ Use this skill after running a hypothesis test yourself and bringing back **raw 
      --guardrail-max-regression <pct> \
      --cost-col <optional_api_cost_or_gpu_hours> --cost-budget <optional_cap>
    ```
-   Inspect per-condition `delta_vs_baseline`, `rel_pct`, two-sample `SE_diff`, `welch_t`, discarded/crashed exclusion, guardrail regressions, cumulative spend (including crashes), baseline spend parity, and `iteration_branch`.
-2. **If the researcher pastes tabular numbers or qualitative failure slices without a file**, run an explicit **Observation Integrity Check** before generating hypotheses:
-   - Quote exact raw numbers with units, metric direction, seed count `n`, and baseline vs. treatment compute/token/API-dollar parity.
-   - Flag missing variance (`n < 3`), unmatched budgets, or possible metric/eval-definition drift between baseline and treatment (`Sakana v1` & `RE-Bench` noise-overfitting guards).
+   Inspect per-condition `delta_vs_baseline`, `rel_pct`, `SE_diff`, `welch_t`, discarded/crashed exclusion, guardrail regressions, cumulative spend (including crashes), spend parity, and `iteration_branch`.
+2. **For pasted tables or failure slices without a file**, run an explicit **Observation Integrity Check** quoting exact numbers, units, metric direction, seed count `n`, and compute/API-dollar parity before hypothesizing.
 
-### Step 2 — Causal Post-Mortem & Hypothesis Ledger Update
-Map what happened directly back to the previous round's **Same-Test Prediction Matrix**:
-1. **Outcome Attribution:**
-   - Which hypotheses (including mundane confounders) were **FALSIFIED / ELIMINATED**?
-   - Which were **SUPPORTED** or **PARTIALLY SUPPORTED**?
-   - Did any **Unexpected Anomaly or Subgroup Split** appear (e.g., works on regime A, fails on regime B; helps accuracy but explodes latency/API spend; control unexpectedly moved)?
-2. **Update the Persistent Hypothesis Ledger (`hypothesis_ledger.md`):** Append the completed round (`Round | Tested Hypothesis | Pre-Registered Prediction | Observed Metric + Welch t + Guardrail/Cost | Status [CONFIRMED | PARTIAL | FALSIFIED | CONFOUNDED] | Concrete Mechanism Ruled Out / Learned`). Never propose a future hypothesis that repeats an already-falsified mechanism (`POPPER` failed-test memory rule).
+### Step 2 — Causal Post-Mortem & Basin-Aware Hypothesis Ledger Update
+1. Map observed outcomes back to the previous round's **Same-Test Prediction Matrix**: state explicitly which hypotheses (including mundane confounders) were **FALSIFIED**, **SUPPORTED**, or **CONFOUNDED**, and highlight any unexpected subgroup split or control movement.
+2. Update **`hypothesis_ledger.md`** recording BOTH the tested round AND its `basin` + **`consecutive_same_basin_rounds`** + any newly retired **`Abandoned Local-Minimum Basins`**.
 
-### Step 3 — Outcome-Driven Next-Round Hypotheses & Improvements
-Branch strictly based on the audited outcome regime (see [iteration-playbooks.md](./references/iteration-playbooks.md) for exact templates):
+### Step 3 — Mandatory Macro Zoom-Out & Anti-Tunneling Brake (BEFORE Proposing Round `k+1`!)
+Check these **three hard anti-drift alarms** before proposing ANY improvement:
+1. **2-Round Tunneling Brake:** Is `consecutive_same_basin_rounds >= 2` without `STRONG_SUPPORT`? If **YES**, **FORBID further in-basin patching!** Retire `parent_basin` into `abandoned_basins` and execute a **Fresh-Context Basin Jump** (or convert the clean repeated failure into a field-wide `consensus_refutation` if it disproves popular wisdom).
+2. **Patchwork Debt Alarm:** Does keeping the current idea alive now require adding `>=2` special-case rules, gating heuristics, or narrow subgroup carve-outs (*"only works when length > 2k and temp = 0 and subset B"*)? If **YES**, **STOP PATCHING!** Either extract the *macro law* explaining why that boundary exists, or abandon the basin.
+3. **3-Second Human Sniff Check:** Would a human researcher look at the proposed Round `k+1` tweak and say *"you're just polishing a tiny niche corner"*? If **YES**, discard it and zoom out.
 
-| Audited Outcome | Mandatory Next-Round Learning Strategy |
-| :--- | :--- |
-| **`NULL_OR_NEGATIVE`** *(Hypothesis Falsified)* | 1. Check the `bug_vs_null_diagnostic` first (separate code bug from true scientific null).<br>2. **Refutation Check:** If a clean null falsifies a widely held belief or popular method, reframe as a **`consensus_refutation`** or **`evaluation_expose`** Spotlight/Oral hypothesis.<br>3. **Error-Slice Reframing (`HypoRefine`):** Isolate concrete mispredicted examples/failure slices, negate the shared assumption that failed, and generate 3 genuinely new competing hypotheses (with explicit permission to abandon the old framing completely!). |
-| **`STRONG_SUPPORT`** *(Core Mechanism Confirmed)* | Do **NOT** stop at a single-regime win (Poster-Ceiling!). Propose 3 high-leverage **Spotlight/Oral Elevation Hypotheses**:<br>1. **Simplification (`Karpathy` simplicity criterion):** Strip the method down to a cleaner/simpler core that keeps or improves the gain.<br>2. **Generalization / Scaling Prediction:** Predict quantitative behavior on a 2nd model family, larger scale, or harder domain within remaining stated resources.<br>3. **Failure-Boundary Prediction (Oral Signature):** Predict the exact regime where the confirmed mechanism *must break* if the causal explanation is right. |
-| **`PARTIAL_OR_REGIME_SPECIFIC`** *(Mixed / Subgroup Split)* | Exploit the exact contrast between winning and failing slices to formulate 3 competing **regime-boundary hypotheses** (e.g., capacity threshold, context length, data distribution skew, verifier reliability) plus ONE discriminating test separating them. |
-| **`GUARDRAIL_OR_COST_REGRESSION`** | Identify why the treatment blew cost/latency/memory/secondary utility and propose 2–3 **matched-budget redesign hypotheses** (e.g., adaptive/selective triggering only on uncertain examples, cheaper proxy control, or restoring baseline compute parity) predicting maintained gain with zero guardrail regression. |
-| **`INCONCLUSIVE_LOW_POWER`** | Do **NOT** over-interpret noise (`RE-Bench` `0.88 → 0.69` trap). Propose either (a) exact variance-reduction / seed-count tightening within stated budget, or (b) a sharper diagnostic signal with higher effect-size-to-noise ratio before scaling. |
+### Step 4 — Dual-Track Next-Round Proposals (Never Offer Only Local Tweaks!)
+Branch cleanly by audited outcome AND always present an explicit escape hatch:
 
-### Step 4 — Validate Next-Round Spec & Optional SAC Challenge
-1. Format the next-round competing hypotheses/improvements into a **Same-Test Prediction Matrix** + `iteration_context` (`round`, `parent_hypothesis`, `observed_outcome`, `key_lesson`, `falsified_hypotheses`) + remaining ground-truth `user_resources` and validate deterministically:
+| Audited Outcome | Track 1: In-Basin Move (Strictly Anti-Patchwork) | Track 2: Mandatory Macro Escape Hatch / Reframe |
+| :--- | :--- | :--- |
+| **`NULL_OR_NEGATIVE`** | Check `bug_vs_null_diagnostic` first. If truly falsified, **NO micro-patching**: reframe ONLY if the clean null itself refutes a widely held belief (`consensus_refutation` / `evaluation_expose`). | **Fresh-Context Basin Jump (`HypoRefine`):** Inspect raw error slices, retire the failed basin into `abandoned_basins`, negate the failed consensus assumption, and jump to an orthogonal macro basin fitting remaining resources. |
+| **`STRONG_SUPPORT`** | **Spotlight/Oral Elevation (Not Poster-Ceiling!):** (1) **Simplification** (delete complexity while keeping/growing gain), (2) **Cross-regime / scaling prediction** on a 2nd model family or domain, (3) **Failure-boundary prediction** (predict where the mechanism *must* break). | **Macro Unification Option:** Ask whether the confirmed mechanism reveals a broader cross-paradigm law or exposes a flaw in an entire benchmark family beyond the current framing. |
+| **`PARTIAL_OR_REGIME_SPECIFIC`** | Formulate **clean regime-boundary hypotheses** explaining *why* the split happens (general threshold/law—NEVER a hacky subgroup patch!). | **Basin-Jump Option:** Retire the method if the winning slice is an uninteresting micro-corner, and turn the failure slice into a higher-stakes `evaluation_expose` or `consensus_refutation`. |
+| **`GUARDRAIL_OR_COST_REGRESSION`** | Propose a **structurally simpler, cost-matched redesign** (not a complex patch) restoring baseline budget parity. | **Trade-off Law Option:** Pivot to a **`scaling_or_structural_law`** mapping the exact Pareto frontier between primary gain and compute/API cost. |
+| **`INCONCLUSIVE_LOW_POWER`** | Prescribe exact variance reduction or sharper signal diagnostic before scaling—never chase `t < 1.96` noise. | **Kill & Jump Option:** If effect size is tiny even at optimistic variance, retire the basin immediately instead of burning seeds on a Poster-Ceiling `+0.4%` gain. |
+
+### Step 5 — Validate Next-Round Spec & Optional SAC Anti-Drift Audit
+1. Serialize the chosen next-round candidates into `next_round_spec.json` with `iteration_context` (`round`, `parent_hypothesis`, `parent_basin`, `consecutive_same_basin_rounds`, `observed_outcome`, `key_lesson`, `falsified_hypotheses`, `abandoned_basins`), `user_resources` (remaining ground-truth budget), `anti_niche_audit`, and a Same-Test Prediction Matrix, then run:
    ```bash
    python "${CLAUDE_PLUGIN_ROOT}/scripts/validate_hypothesis_spec.py" --input <path/to/next_round_spec.json>
    ```
-   Confirm zero `[ERROR]` findings (including confirming no previously falsified hypothesis was repeated and all estimates fit remaining GPU/disk/API budgets).
-2. Optionally delegate the updated Hypothesis Ledger, audited log summary, and `next_round_spec.json` to **`ml-sac-reviewer`** to confirm the new round moves decisively toward **Spotlight/Oral** (or explicit `workshop_oral`) rather than drifting into incremental tinkering.
-3. Hand the crisp, validated Round `k+1` test design back to the researcher to execute.
+   The validator deterministically blocks repeating falsified hypotheses, re-entering `abandoned_basins`, staying in `parent_basin` past 2 non-confirmed rounds, or exceeding remaining resources.
+2. Optionally delegate `hypothesis_ledger.md`, the audited log report, and `next_round_spec.json` to **`ml-sac-reviewer`** to verify the next round passes the **3-Second Human Sniff Test** and moves decisively toward Spotlight/Oral (or explicit `workshop_oral`).
+3. Hand the crisp, validated Round `k+1` falsifiable test design back to the researcher to execute.

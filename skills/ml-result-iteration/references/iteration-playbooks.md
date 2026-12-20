@@ -1,100 +1,114 @@
-# Post-Result Iteration Playbooks, Hypothesis Ledger & Prompts
+# Anti-Tunneling Iteration Playbooks, Basin-Aware Ledger & Prompts
 
-Grounded in `POPPER` (ICML 2025 `failed_falsification_test` memory), `HypoRefine` (ACL 2025 error-slice hypothesis revision with explicit permission to abandon framing), `RE-Bench` (ICML 2025 Spotlight anti-noise-overfitting & context resets), `Sakana v1/v2` (anti-rationalization), and `Karpathy autoresearch` (simplicity criterion).
+Grounded in `POPPER` (ICML 2025 `failed_falsification_test` memory), `HypoRefine` (ACL 2025 error-slice revision with explicit permission to abandon framing), `RE-Bench` (ICML 2025 Spotlight anti-local-optima & 30-min context resets), `Sakana v1/v2` (local-basin lock-in), and `Karpathy autoresearch` (simplicity criterion).
 
-## 1. Persistent Hypothesis Ledger Template (`hypothesis_ledger.md`)
+## 1. Basin-Aware Hypothesis Ledger Template (`hypothesis_ledger.md`)
 
-Maintain this table across rounds so neither human nor model loops back to dead hypotheses:
+Track **both** tested hypotheses and **retired local-minimum basins** so neither human nor agent drifts back into a dead corner:
 
 ```markdown
 # Hypothesis Ledger — [PROJECT_TOPIC] ([TARGET_TRACK])
 
-| Round | Hypothesis (ID & Plain Claim) | Archetype | Pre-Registered Prediction | Observed Result (Mean ± SE, n, Welch t, Guardrail & Cost) | Status | What We Learned / Ruled Out |
-| :---: | :--- | :--- | :--- | :--- | :---: | :--- |
-| R1 | H1: ... | minimal_mechanism | Tail val_bpb down >=0.015; Head flat | Tail -0.002 (t=0.41, n=3); Cost matched | FALSIFIED | Rare-token gradient clipping alone does not move tail loss at 125M scale; ruled out pure gradient-spike cause. |
-| R2 | H2a: ... | consensus_refutation | ... | ... | CONFIRMED | ... |
+## Abandoned Local-Minimum Basins (DO NOT RE-ENTER)
+- `training_micro_clipping` — Retired after R2: two consecutive null/tiny-effect rounds; niche scope fail on 3-second human sniff test.
+
+## Round History
+| Round | Basin | Consec. Same-Basin | Hypothesis (Plain Hallway Claim) | Observed Result (Mean ± SE, n, Welch t, Guardrail & Cost) | Status | What We Learned / Ruled Out |
+| :---: | :--- | :---: | :--- | :--- | :---: | :--- |
+| R1 | `agent_coordination` | 1 | Debate beats dollar-matched best-of-N without verifier | Debate 0.61 vs. Best-of-N 0.62 (t=-0.38, n=3, matched $0.15/task) | FALSIFIED | Unverified peer debate adds zero gain at equal API dollars; opens strong `consensus_refutation` angle. |
+| R2 | `agent_coordination` | 2 | External execution verifier beats best-of-N at equal API dollars | Verified 0.73 vs. Best-of-N 0.62 (t=6.4, n=3, matched $0.15/task) | CONFIRMED | External verification—not peer discussion—drives matched-budget gains. Ready for Stage B scaling & failure-boundary test. |
 ```
 
 Allowed Status Tags: `CONFIRMED | PARTIAL | FALSIFIED | CONFOUNDED | INCONCLUSIVE`.
 
 ---
 
-## 2. Iteration JSON Context Block (`iteration_context`)
+## 2. Anti-Tunneling `iteration_context` Block (`next_round_spec.json`)
 
-Include this block in `next_round_spec.json` so `scripts/validate_hypothesis_spec.py` verifies you are not repeating falsified ideas:
+Include this block in `next_round_spec.json` so `scripts/validate_hypothesis_spec.py` enforces anti-tunneling deterministically:
 
 ```json
 "iteration_context": {
-  "round": 2,
-  "parent_hypothesis": "Frequency-isolated gradient clipping eliminates tail-token instability",
+  "round": 3,
+  "parent_hypothesis": "Old micro-tweak hypothesis",
+  "parent_basin": "training_micro_clipping",
+  "consecutive_same_basin_rounds": 2,
   "observed_outcome": "null_or_negative",
-  "key_lesson": "Per-token clipping matched global clipping within SE_diff (t=0.41), ruling out attention gradient spikes; failure slices cluster exclusively on multi-hop co-occurrence tokens.",
+  "key_lesson": "Two consecutive clipping variants failed to move loss beyond SE_diff (t=0.35); retiring clipping basin completely.",
   "falsified_hypotheses": [
-    "Frequency-isolated gradient clipping eliminates tail-token instability"
+    "Old micro-tweak hypothesis"
+  ],
+  "abandoned_basins": [
+    "training_micro_clipping"
   ]
 }
 ```
 
-Valid `observed_outcome` values: `strong_support`, `partial_or_regime_specific`, `null_or_negative`, `inconclusive_low_power`, `guardrail_or_cost_regression`.
+Validator hard errors:
+- Repeating any name in `falsified_hypotheses` → `[ERROR]`
+- Any new non-mundane hypothesis using a basin in `abandoned_basins` → `[ERROR]`
+- `consecutive_same_basin_rounds >= 2` with `observed_outcome != "strong_support"` while staying in `parent_basin` → `[ERROR]`
 
 ---
 
-## 3. Copy-Paste Post-Result Iteration Prompts
+## 3. Copy-Paste Anti-Tunneling Iteration Prompts
 
-### Prompt A — Learning From a Null / Falsified Result (Prefer Fresh Context)
+### Prompt A — Learning From a Null / Weak Result (Hard Basin-Jump Option, Prefer Fresh Context)
 ```text
-Round [K] tested this hypothesis and returned a NULL / NEGATIVE result. Do NOT rationalize it into a win or suggest minor hyperparameter tuning.
+Round [K] returned a NULL / WEAK result. Do NOT rationalize it into a win and do NOT propose micro-patches, extra gating networks, or narrow subgroup carve-outs.
 
 Target track: [TARGET_TRACK]
 Remaining ground-truth resources: [REMAINING_USER_RESOURCES]
-Hypothesis Ledger so far: [PASTE_HYPOTHESIS_LEDGER]
-Audited Round [K] results & raw error slices / trajectories: [PASTE_AUDIT_AND_ERROR_SLICES]
-Bug-vs-null diagnostic outcome: [PASTE_DIAGNOSTIC_CONFIRMATION]
+Basin-Aware Hypothesis Ledger: [PASTE_HYPOTHESIS_LEDGER]
+Audited Round [K] results & raw error slices: [PASTE_AUDIT_AND_ERROR_SLICES]
+Bug-vs-null diagnostic confirmation: [PASTE_DIAGNOSTIC]
 
 Execute in order:
-1. Causal Post-Mortem: State clearly which mechanism/assumption is now RULED OUT and quote the exact numbers/error slices proving it.
-2. Consensus-Refutation Opportunity Check: Does this clean null contradict a widely trusted recipe, paper claim, or benchmark assumption? If yes, propose 1 Spotlight-caliber consensus_refutation or evaluation_expose hypothesis.
-3. Error-Slice Reframing (explicit permission to abandon the Round [K] framing completely): Inspect ONLY the raw mispredicted examples/failure slices above, negate the failed shared assumption, and propose 3 genuinely new competing hypotheses (including 1 mundane confounder) that fit [REMAINING_USER_RESOURCES].
-4. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + next-round spec.json with iteration_context.
+1. Causal Post-Mortem & Tunneling Check: State what is now RULED OUT. If this is the 2nd consecutive non-confirmed round in the same basin—or if rescuing it needs >=2 special-case patches—EXPLICITLY RETIRE this basin into abandoned_basins.
+2. Consensus-Refutation Opportunity: Does this clean null disprove a widely trusted belief, paper claim, or benchmark assumption across the field? If yes, pitch a crisp <=20-word hallway claim for a consensus_refutation or evaluation_expose paper.
+3. Mandatory Orthogonal Basin Jump: Ignoring the old mechanism completely, inspect the raw failure slices and propose 2–3 bold, simple hypotheses in an UNTOUCHED macro basin fitting [REMAINING_USER_RESOURCES] (plus 1 mundane confounder). Every candidate must pass the 3-second human sniff test.
+4. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + next_round_spec.json with iteration_context.
 ```
 
-### Prompt B — Elevating a Confirmed Stage-A Win Toward Spotlight / Oral
+### Prompt B — Elevating a Confirmed Win Past Poster-Ceiling Toward Spotlight / Oral
 ```text
-Round [K] produced STRONG SUPPORT for our core hypothesis, passing our falsification threshold and guardrails. Do NOT stop at a single-regime Poster-Ceiling win.
+Round [K] produced STRONG SUPPORT passing our falsification bar, guardrails, and spend parity. Do NOT settle for a narrow single-regime Poster-Ceiling claim or add unnecessary complexity.
 
 Target track: [TARGET_TRACK]
 Remaining ground-truth resources: [REMAINING_USER_RESOURCES]
-Hypothesis Ledger so far: [PASTE_HYPOTHESIS_LEDGER]
-Audited Round [K] results (with Welch t, guardrails, and spend parity): [PASTE_AUDIT_REPORT]
+Basin-Aware Hypothesis Ledger: [PASTE_HYPOTHESIS_LEDGER]
+Audited Round [K] results: [PASTE_AUDIT_REPORT]
 
-Propose the 3 highest-leverage Round [K+1] Spotlight/Oral Elevation Hypotheses & Improvements fitting [REMAINING_USER_RESOURCES]:
-1. Mechanism Simplification (Simplicity Criterion): Can we delete or simplify part of the mechanism and predict equal or better gain—separating what is truly necessary from dead weight?
-2. Cross-Regime / Scaling Generalization Prediction: What exact quantitative prediction does our confirmed mechanism make on a distinct 2nd model family, scale, or domain?
-3. Failure-Boundary Prediction (Oral Signature): Name ONE concrete regime where our causal explanation predicts the effect MUST disappear or reverse—and design the clean test to prove it.
+Propose BOTH (a) Spotlight/Oral Elevations AND (b) a Macro Unification check within [REMAINING_USER_RESOURCES]:
+1. Simplification (Simplicity Criterion): What component can we DELETE to make the mechanism even cleaner while preserving or increasing the gain?
+2. Cross-Regime / Scaling Prediction: Exact quantitative prediction on a 2nd distinct model family, scale, or benchmark.
+3. Failure-Boundary Prediction (Oral Signature): One concrete regime where our causal explanation predicts the effect MUST disappear or reverse.
+4. Macro Unification Check: Does this confirmed result reveal a larger field-wide law or benchmark flaw beyond our original framing?
 
-Put these into a Same-Test Prediction Matrix + next-round spec.json with iteration_context.
+Output a Same-Test Prediction Matrix + next_round_spec.json with iteration_context.
 ```
 
-### Prompt C — Exploiting a Partial / Subgroup Split or Guardrail Regression
+### Prompt C — Resolving a Partial Split or Guardrail Regression Without Patchwork Drift
 ```text
-Round [K] produced a MIXED outcome (worked on some conditions/subgroups, failed on others, OR improved the primary metric while regressing a guardrail/API cost).
+Round [K] produced a MIXED outcome (won on some slices/conditions, lost on others, OR regressed a guardrail / API budget). Do NOT invent a hacky 3-condition patch to salvage a tiny niche.
 
 Target track: [TARGET_TRACK]
 Remaining ground-truth resources: [REMAINING_USER_RESOURCES]
-Hypothesis Ledger so far: [PASTE_HYPOTHESIS_LEDGER]
+Basin-Aware Hypothesis Ledger: [PASTE_HYPOTHESIS_LEDGER]
 Per-condition audit & winning-vs-failing slice comparison: [PASTE_AUDIT_AND_SLICES]
 
 Execute in order:
-1. Exact Contrast Analysis: List the exact observables separating the winning slices/conditions from the failing or high-cost ones.
-2. Competing Explanations (3 hypotheses, including 1 mundane/budget-asymmetry confounder): Explain WHY the split or guardrail regression happens and propose a targeted improvement (e.g., adaptive triggering, cost-matched redesign, or regime-boundary law) predicting restored guardrails/cost parity.
-3. Output a Same-Test Prediction Matrix + next-round spec.json with iteration_context.
+1. Niche-vs-Law Check: Is the winning slice an unimportant micro-corner (abandon basin!), or does the winning-vs-failing split expose a clean, general regime boundary / Pareto trade-off law?
+2. Dual-Track Proposals:
+   - Track 1 (Clean Law / Simpler Cost-Matched Redesign): 2 competing hypotheses explaining the split or restoring spend/guardrail parity with a *simpler* general principle (plus 1 mundane confounder).
+   - Track 2 (Escape Hatch): 1 orthogonal macro hypothesis turning the failing slice itself into a consensus_refutation or evaluation_expose.
+3. Output a Same-Test Prediction Matrix + next_round_spec.json with iteration_context.
 ```
 
 ---
 
-## 4. Documented Iteration Failure Modes to Avoid
+## 4. Documented Local-Minimum & Tunneling Failure Modes
 
-- **Conservative local-basin anchoring (`Sakana v1/v2`):** Prompting `"Stick to the spirit of the original idea"` keeps generating trivial variants of a dead hypothesis—always grant explicit permission to drop the framing after a null (`HypoRefine`).
-- **Context poisoning across failed rounds (`RE-Bench`, Fig. 14):** When pivoting after 2+ failed iterations, open a **fresh session** carrying only `hypothesis_ledger.md`, `user_resources`, and raw error slices.
-- **Chasing 1-seed luck (`RE-Bench`, Fig. 21):** Top GPT-2 QA run dropped from `0.88` to `0.69` on rerun—never iterate on single-seed fluctuations below `SE_diff` (`Welch t < 1.96`).
-- **Rationalizing nulls (`POPPER`):** Outputting `False` when an experiment fails to reject the null prevents sunk-cost traps and unlocks genuine refutation discoveries.
+- **First-paper & local-basin lock-in (`Sakana v1/v2`; `RE-Bench`):** 84% of high-scoring *Restricted MLM* runs clung to Transformers despite banned division/exponentiation, and `"Stick to the spirit of the original idea"` trapped models in endless micro-variants.
+- **Context poisoning across failed iterations (`RE-Bench`, Fig. 14):** Wiping context every 30 min outperformed continuous 8h runs—always jump basins in a **fresh session** carrying only `hypothesis_ledger.md`, remaining `user_resources`, and raw error slices.
+- **Chasing 1-seed noise (`RE-Bench`, Fig. 21):** Top GPT-2 QA run fell from `0.88` to `0.69` on rerun—never iterate on sub-`SE_diff` fluctuations.

@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "version": "3.0.0",
-  "description": "Focused empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources (compute, disk space, API keys/budget) with no initial hypothesis or code, and iteratively learns from experimental results to propose stronger next-round hypotheses and improvements.",
+  "version": "3.1.0",
+  "description": "Anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources with multi-basin macro search, human anti-niche filters, and anti-tunneling post-result iteration.",
   "author": {
     "name": "Vijayavallabh",
     "url": "https://github.com/Vijayavallabh"

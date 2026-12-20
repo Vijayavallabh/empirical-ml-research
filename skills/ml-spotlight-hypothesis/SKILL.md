@@ -1,19 +1,21 @@
 ---
 name: ml-spotlight-hypothesis
 description: >-
-  Generates and stress-tests NeurIPS, ICLR, or ICML Main-Track Spotlight/Oral
-  empirical ML and AI-agent hypotheses (or explicit Workshop Oral hypotheses
-  strictly for workshop tracks) starting from ONLY broad interest areas and
-  researcher-stated ground-truth resources (compute, disk space, API keys/budget,
-  timeline)—with no initial hypothesis and no initial code required. Outputs a
-  validated falsifiable hypothesis and test design ready for the researcher to run.
+  Anti-drift hypothesis engine for NeurIPS, ICLR, or ICML Main-Track
+  Spotlight/Oral empirical ML and AI-agent research (or explicit Workshop Orals
+  strictly for workshop tracks). Starts from ONLY broad interest areas and
+  researcher-stated ground-truth resources (no initial hypothesis or code),
+  using multi-basin macro search and human anti-niche filters to block
+  suboptimal local-minimum micro-tweaks.
 ---
 
-# Spotlight & Oral Hypothesis Engine (From Interest Areas + Stated Resources)
+# Anti-Drift Spotlight & Oral Hypothesis Engine
 
-Start when the researcher has **no initial hypothesis and no initial code**—only **broad interest areas / related notes** and their **stated ground-truth resources**. Never probe local hardware or read `.env` files; trust the researcher's stated compute, disk space, API keys/dollar budget, and timeline as ground truth, and stop cleanly at a validated falsifiable hypothesis + test design (the researcher runs the experiments themselves).
+Start when the researcher brings **only broad interest areas** and **ground-truth resources** (no initial hypothesis, no initial code). Treat researcher-stated compute, disk space, API keys/dollar budget, and timeline as ground truth—never profile hardware or read `.env`. Stop cleanly at a validated falsifiable hypothesis + test spec ready for the researcher to run.
 
-- **Spotlight/Oral archetypes × resource envelope:** [archetypes-and-resources.md](./references/archetypes-and-resources.md)
+**Core Anti-Drift Law:** Agents naturally drift into *suboptimal, hyper-niche local minima* by latching onto one paper's narrow Limitations bullet, shrinking question importance to fit tight compute, or stacking 4+ jargon qualifiers. Prevent this structurally: **ask a field-wide macro question across >=3 orthogonal basins FIRST; shrink only the experimental apparatus SECOND.**
+
+- **Anti-drift examples & archetypes × stated resources:** [archetypes-and-resources.md](./references/archetypes-and-resources.md)
 - **JSON schema for deterministic validation:** [spec-schema.json](./references/spec-schema.json)
 - **Standalone copy-paste prompts (Turns 0–6):** [prompt-templates.md](./references/prompt-templates.md)
 - **Empirical evidence & NeurIPS/ICLR/ICML Oral/Spotlight criteria:** [source-evidence.md](./references/source-evidence.md)
@@ -27,73 +29,69 @@ Start when the researcher has **no initial hypothesis and no initial code**—on
 
 | What the researcher has right now | Start at |
 | :--- | :--- |
-| Broad interest areas + stated resources (no papers/hypothesis yet) | **Turn 0** (Territory Framing & Live Literature Plan) |
-| Initial retrieved papers/links ready to triage | **Turn 1** (Frontier Harvest & Feasible Baseline/Dataset Map) |
-| Grounded Frontier Map (no sharp gap yet) | **Turn 2** (Field-Leverage Gap Mining + Optional Micro-Probe) |
-| Verified high-leverage gap or exploratory failure slices | **Turn 3** (Competing Spotlight Hypotheses + Same-Test Matrix) |
-| Weak, homogeneous, or **Poster-Ceiling** candidate batch | **Turn 4** (Weak-Batch & Poster-Ceiling Recovery) |
-| 1–3 surviving candidates + closest prior papers | **Turn 5** (Senior Area Chair Kill-Gate) |
-| Surviving hypothesis ready for falsifiable test design | **Turn 6** (Falsifiable Test Spec & Deterministic Validation) |
+| Broad interest areas + stated resources (no papers/hypothesis yet) | **Turn 0** (Macro Debates & Multi-Basin Search Plan) |
+| Initial papers/links retrieved across basins | **Turn 1** (Multi-Basin Frontier Harvest & Baseline Audit) |
+| Grounded Frontier Map (no chosen gap yet) | **Turn 2** (Anti-Niche Gap Filter + Optional Micro-Probe) |
+| Verified macro gaps / failure slices across basins | **Turn 3** (Multi-Basin Portfolio of Competing Hypotheses) |
+| Too-niche, obvious, or **Poster-Ceiling** candidate batch | **Turn 4** (Local-Minimum Diagnosis & Hard Basin Jump) |
+| 1–3 surviving candidates + closest prior papers | **Turn 5** (3-Second Human Sniff Test & SAC Kill-Gate) |
+| Winning hypothesis ready for falsifiable test design | **Turn 6** (Falsifiable Test Spec + `anti_niche_audit` Validation) |
 
-## Interactive Zero-to-Spotlight Procedure (Turns 0–6)
+## Interactive Anti-Drift Procedure (Turns 0–6)
 
-Execute **one turn at a time**, pause for human domain taste/steering, and enforce `rules/AGENTS.md` strictly.
+Execute **one turn at a time**, pause for human taste/steering, and enforce `rules/AGENTS.md` strictly.
 
-### Turn 0 — Interest-to-Territory Framing & Search Plan (Zero Hypothesis)
-Collect only what the researcher has not yet stated:
-- **Interest areas & related context** (broad themes, model/agent families, optional liked papers or deadlines).
-- **Ground-truth resources:** GPUs/VRAM, compute-hours cap, usable disk space (GB), available API keys & USD budget (for AI agents), model access (open-weights vs. black-box API), and timeline.
-- **`target_track`:** Default **`main_spotlight_oral`** (NeurIPS/ICLR/ICML top ~1–5%). Use **`workshop_oral`** **strictly** when explicitly targeting a workshop.
+### Turn 0 — Macro Debates & Multi-Basin Search Plan (Do NOT Hunt Narrow Tweaks)
+Collect only missing context: `interest_areas`, ground-truth `user_resources` (GPUs/VRAM, GPU-hours, disk GB, API keys & USD cap, model access, timeline), and `target_track` (`main_spotlight_oral` default; `workshop_oral` *only* when explicitly targeting a workshop).
+1. **Macro-First Mapping (Never shrink question importance to fit tight budgets):** List **5 big, high-stakes debates or widely assumed beliefs** inside `interest_areas` that hundreds of NeurIPS/ICLR/ICML attendees argue about—spanning **>=3 orthogonal problem basins** (e.g., `consensus_objective`, `data_distribution`, `inference_scaling`, `agent_coordination`, `evaluation_validity`, `representation_structure`).
+2. **Compact-Apparatus Pairing:** For each macro debate, explain how it can be tested cleanly inside the researcher's exact stated resources (and explicitly name resource traps to skip).
+3. **6–9 Multi-Basin Search Queries** (arXiv, OpenReview, OpenAlex/Semantic Scholar, GitHub) covering at least 3 distinct basins. Execute directly if live search tools are available; otherwise ask for papers—**never fabricate citations from memory**.
 
-Output:
-1. **Feasible Archetypes vs. Resource Traps:** Using [archetypes-and-resources.md](./references/archetypes-and-resources.md), map their exact stated resources to the highest-leverage Spotlight/Oral archetypes and flag sub-problems inside their interest area that violate VRAM, disk space, or API budget.
-2. **Three Orthogonal Frontier Angles:** (A) Dominant Consensus/Recipe (`consensus_refutation` / `minimal_mechanism`), (B) Benchmark/Evaluation Cracks (`evaluation_expose`), (C) Scaling/Systems Bottleneck (`scaling_or_structural_law` / `agentic_systems_principle`).
-3. **6–9 Concrete Search Queries** (arXiv, OpenReview NeurIPS/ICLR/ICML, OpenAlex/Semantic Scholar, GitHub) covering primary and adjacent-subfield terms. If live search tools are available, execute them directly; if offline, ask the user for links/PDFs—**never invent citations from memory**.
+### Turn 1 — Multi-Basin Frontier Harvest & Feasible Baseline Audit
+Inspect **full-text methods, experiment tables, Limitations, and Appendices** of 6–10 recent papers spanning **at least 3 basins** (warn on `[ABSTRACT ONLY]`). Do **NOT** latch onto a single paper's minor limitation!
+Output a grounded Frontier Map:
+`Basin | Paper | Widely Assumed Claim | Strongest Public Baseline | Public Dataset & Disk GB | Documented Contradiction or Crack | Provenance`.
+Filter out datasets/baselines exceeding stated VRAM, disk GB, or API keys. Tag recalled facts `[UNVERIFIED — CHECK MANUALLY]`.
 
-### Turn 1 — Frontier Harvest & Feasible Baseline/Dataset Audit
-Inspect **full-text methods, experiment tables, Limitations, and Appendices** of 5–10 real recent papers (warn loudly on `[ABSTRACT ONLY]`). Build a grounded **Frontier Map**:
-`Paper | Core Claim | Strongest Public Baseline | Public Dataset & Est. Disk GB | Documented Failure/Contradiction | Provenance`.
-- Filter out baselines/datasets violating stated VRAM, disk GB, or API keys.
-- Label any memory-recalled fact `[UNVERIFIED — CHECK MANUALLY]`.
+### Turn 2 — Human Anti-Niche Gap Filter + Optional Micro-Probe
+Extract 3–5 macro gaps spanning **>=2 distinct basins** anchored strictly to inspected evidence (else `"NOT DOCUMENTED IN INPUTS"`). Before keeping ANY gap, run the **4 Human Anti-Niche Filters** and DELETE any gap that fails:
+1. **15-Word Hallway Filter:** Can you explain why this matters to an ML PhD outside your sub-sub-field in <=15 plain words?
+2. **Not-Obvious Filter:** Would a senior researcher actually be surprised by at least one outcome, or say *"obviously true"*?
+3. **No Micro-Corner / Qualifier-Stacking Filter:** Reject gaps scoped to a tiny percentile subset, 4-adjective modifier stack, or `"combine X + Y"` tweak.
+4. **High-Stakes Filter:** Does resolving it change how practitioners train, prompt, evaluate, or allocate compute/API dollars?
+- *Optional Zero-Hypothesis Micro-Probe:* If papers alone are thin, propose ONE tiny diagnostic run (50–200 examples on one public baseline) to expose a real macro anomaly before Turn 3.
 
-### Turn 2 — Field-Leverage Gap Mining + Optional Tiny Micro-Probe
-Extract 3–5 gaps anchored strictly to inspected Frontier Map tables/quotes (else write `"NOT DOCUMENTED IN INPUTS"`):
-- Tag each: `[Consensus contradiction | Unexplained failure mode | Untested foundational assumption | Confounded benchmark/metric | Resource-to-performance bottleneck]`.
-- **Spotlight Filter:** State what widely held belief, baseline, or practitioner workflow changes if resolved. Reject `"combine X + Y"` or single-dataset incremental tweaks.
-- **Optional Zero-Hypothesis Micro-Probe:** If literature alone is thin (`HypoRefine`, ACL 2025), suggest ONE cheap exploratory diagnostic (e.g., running one public baseline on 50–200 examples) so the researcher can bring back real failure slices before Turn 3.
+### Turn 3 — Multi-Basin Portfolio Synthesis (Diverge BEFORE Converging!)
+**Critical Anti-Drift Rule:** Do NOT put all 4 candidates inside one narrow basin!
+Generate **3–4 Spotlight-caliber hypotheses spanning AT LEAST 2–3 ORTHOGONAL BASINS**, paired with a mundane/confounder baseline (`is_mundane_baseline: true`), so the human compares genuinely different big-picture bets side-by-side:
+1. **`basin`** (explicit macro basin tag) & **`archetype`** matching stated resources.
+2. **`hallway_pitch`** (<=20 plain words, zero jargon—passes the 3-second human sniff test).
+3. **`sac_significance_pitch`** (1-sentence community impact pitch) & plain 1–2 sentence **`mechanism`**.
+4. **Resource Footprint Estimate:** `min_vram_gb`, `gpu_hours`, `disk_gb`, `api_cost_usd`, `required_apis` fitting stated `user_resources`.
+5. **Same-Test Prediction Matrix:** Within the selected basin(s), verify competing explanations (`H_candidate` vs. `H_alternative` vs. `H_mundane`) predict **different directional outcomes (`up | down | flat`) under the exact same controlled test**. Do not force a ranking before human steering.
 
-### Turn 3 — Competing Spotlight Hypotheses + Same-Test Matrix
-Autonomously generate **4 genuinely competing empirical explanations (`H1`–`H4`)** for the verified gap/anomaly—including **>=1 mundane/confounder baseline** (`is_mundane_baseline: true`, e.g., LR/tuning mismatch, prompt/token asymmetry, leakage, metric flaw).
-For each non-mundane hypothesis, specify:
-1. **Archetype** (`consensus_refutation | minimal_mechanism | scaling_or_structural_law | evaluation_expose | cross_paradigm_unification | agentic_systems_principle`) matching stated resources.
-2. **1-Sentence SAC Significance Pitch:** Plain, jargon-free statement of why an SAC outside the narrow sub-niche would champion it for Spotlight/Oral (or Workshop Oral on workshop track).
-3. **Mechanistic Explanation** (1–2 plain sentences; zero metaphor-salad buzzwords).
-4. **Resource Footprint Estimate:** `min_vram_gb`, `gpu_hours`, `disk_gb`, `api_cost_usd`, `required_apis` (must fit stated ground-truth `user_resources`).
-5. **Same-Test Prediction Matrix:** Directional outcomes (`up | down | flat`) across the **exact same 2–3 shared diagnostic tests**. Merge/replace any pair with identical rows. Do not rank yet.
+### Turn 4 — Local-Minimum Diagnosis & Hard Basin Jump
+Whenever a batch smells **too niche, obvious, patched together, or Poster-Ceiling**, open a **fresh session** carrying only `user_resources`, verified Frontier Map/slices, and the drifted batch:
+1. **Drift Autopsy:** Name the exact drift mechanism (first-paper anchoring, small-compute ambition collapse, qualifier stacking, or shared unstated assumption) and **retire the drifted basin explicitly (`abandoned_basins`)**.
+2. **Two Hard Basin Jumps (Total permission to drop the old framing):**
+   - **Jump A (Invert Field Consensus):** Negate a widely trusted belief across the whole interest area and derive 2 hypotheses that only hold if it is false.
+   - **Jump B (Untouched Macro Basin):** Leap to a completely different basin (`evaluation_validity`, `agent_coordination`, `inference_scaling`, or `data_distribution`) feasible within the same stated resources.
+3. Verify distinct prediction rows in the Same-Test Prediction Matrix.
+4. **Honesty Gate:** If nothing clears the bar, output `"NO SPOTLIGHT-CALIBER HYPOTHESIS YET"` (or `"NO WORKSHOP-ORAL HYPOTHESIS YET"`) and prescribe the cheapest diagnostic next. Never silently downgrade `main_spotlight_oral` to `workshop_oral`.
 
-### Turn 4 — Weak-Batch & Poster-Ceiling Recovery
-Never ask for "more creative" or "unhinged" ideas. Prefer a **fresh session** carrying only stated resources, verified Frontier Map/slices, and the weak/Poster-Ceiling batch:
-1. Diagnose shared unstated assumptions + why an SAC would cap the batch as Poster-Ceiling or resource-infeasible.
-2. Execute two structural pivots: **(A)** negate the biggest shared consensus assumption; **(B)** shift to a higher-leverage archetype feasible within stated `(compute, disk, API)` constraints.
-3. Verify distinct rows in the Same-Test Prediction Matrix.
-4. **Honesty Gate:** If nothing clears the bar, output `"NO SPOTLIGHT-CALIBER HYPOTHESIS YET"` (or `"NO WORKSHOP-ORAL HYPOTHESIS YET"`) and name the cheapest diagnostic or paper check needed next. Never silently downgrade `main_spotlight_oral` to `workshop_oral`.
+### Turn 5 — 3-Second Human Sniff Test & Senior Area Chair Kill-Gate
+Delegate top 1–3 survivors + `user_resources` + Frontier Map to **`ml-sac-reviewer`** (read-only fresh context) to test:
+1. **3-Second Human Sniff Test** (instant `NICHE-LOCAL-MINIMUM (ABANDON BASIN)` verdict if a human would immediately call it overly niche, obvious, or patchwork).
+2. Prior-work overlap against inspected papers (`[UNVERIFIED — CHECK MANUALLY]` for recalled work).
+3. Strongest compute/token/API-cost-matched simpler baseline + Popperian implication validity.
+4. Hard feasibility check against researcher-stated `user_resources`.
+Keep final selection human-led.
 
-### Turn 5 — Senior Area Chair (SAC) Kill-Gate
-Delegate top 1–3 survivors + `user_resources` + Frontier Map to **`ml-sac-reviewer`** (read-only fresh context) to attack:
-1. Prior-work overlap against inspected papers (`[UNVERIFIED — CHECK MANUALLY]` for recalled work).
-2. **Spotlight/Oral vs. Poster-Ceiling diagnosis** (Contribution 4/4 vs. "solid but incremental").
-3. Strongest compute/token/API-cost-matched simpler baseline.
-4. Hard resource feasibility against researcher-stated VRAM, GPU-hours, disk GB, API keys, and multi-turn agent cost growth.
-5. Popperian validity (`if H is false, could this test still look positive?`).
-Keep final survivor selection human-led.
-
-### Turn 6 — Falsifiable Test Design Contract (`spec.json`) & Deterministic Validation
-Serialize the winning hypothesis, `user_resources`, and falsifiable test design into JSON conforming to [spec-schema.json](./references/spec-schema.json):
-- **Stage A (`first_experiment` — <=10–15% of stated compute/API budget):** One-sentence hypothesis, exact conditions & seed count (or `deterministic_eval: true`), strongest compute/cost-matched baseline & parity proof, primary + guardrail metrics, key control + Popperian implication check, minimal kill test, concrete numerical falsification threshold, asymmetric null-result interpretation + bug-vs-null diagnostic, and Stage A `resource_estimate`.
-- **Stage B (`stage_b_spotlight_plan` — unlocked ONLY if Stage A succeeds; required for `main_spotlight_oral`, optional/lean for `workshop_oral`):** `generalization_axes` (>=2 model families/scales/domains), `key_ablations`, `failure_boundary_test` (where H *must* break if causal), and Stage B `resource_estimate` fitting remaining stated resources.
+### Turn 6 — Falsifiable Test Design (`spec.json`) & Deterministic Validation
+Serialize the winning hypothesis, `user_resources`, and falsifiable test spec into JSON conforming to [spec-schema.json](./references/spec-schema.json), including mandatory **`first_experiment.anti_niche_audit`** (`who_cares_outside_subniche`, `why_not_obvious_to_human`, `why_not_narrow_patch`), **Stage A** (`<=10–15%` kill test), and **Stage B** (`stage_b_spotlight_plan` for `main_spotlight_oral`, optional/lean for `workshop_oral`).
 
 Validate deterministically before handing off to the researcher to run:
 ```bash
 python "${CLAUDE_PLUGIN_ROOT}/scripts/validate_hypothesis_spec.py" --input <path/to/spec.json>
 ```
-Fix all `[ERROR]` findings. Once the researcher runs the test and has results (metrics, logs, or error slices), switch to **`ml-result-iteration`**.
+Resolve every `[ERROR]` and inspect every niche-drift/basin-collapse `[WARN]`. Once the researcher executes the experiment and brings back results, switch to **`ml-result-iteration`**.

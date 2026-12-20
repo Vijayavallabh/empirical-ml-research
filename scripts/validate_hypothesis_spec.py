@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Deterministic validator for v3.0.0 Spotlight/Oral hypothesis & iteration specs.
+"""Deterministic validator for v3.1.0 anti-drift Spotlight/Oral hypothesis & iteration specs.
 
 Checks:
 1. Target track discipline ('main_spotlight_oral' default vs. explicit 'workshop_oral').
-2. Spotlight/Oral caliber fields: archetype, 1-sentence SAC significance pitch,
-   anti-incrementalism check, and anti-metaphor-salad check.
+2. Spotlight/Oral caliber & Anti-Niche Drift checks:
+   - archetype, 1-sentence SAC significance pitch, concise hallway_pitch.
+   - Multi-basin diversity check (flags basin collapse when >=3 ideation candidates share 1 basin).
+   - Qualifier-stacking / patchwork / hyper-niche smell detector + anti-metaphor-salad check.
+   - anti_niche_audit on first_experiment (who cares outside sub-niche, why not obvious, why not a narrow patch).
 3. Same-Test Prediction Rule: pairwise comparison over shared test keys with
    directional synonym normalization (up/increase/+, down/decrease/-, flat/null/0).
 4. Researcher-stated ground-truth resources ('user_resources'): validates VRAM,
-   GPU-hours, disk space (GB), API dollar cap, Stage A budget share, and declared
-   available APIs against every hypothesis and experiment resource_estimate.
-5. Falsifiable test design ('first_experiment' + 'stage_b_spotlight_plan' for main track).
-6. Post-result iteration integrity ('iteration_context'): verifies observed outcome,
-   key lesson, and checks new hypotheses do not repeat previously falsified ideas.
-7. Black-box vs. white-box access consistency with clause-level negation handling.
+   GPU-hours, disk space (GB), API dollar cap, Stage A budget share, and declared APIs.
+5. Hard Anti-Tunneling checks in 'iteration_context' (Rounds >= 2):
+   - Blocks repeating falsified hypotheses or re-entering 'abandoned_basins'.
+   - Errors on >=2 consecutive non-confirmed rounds staying in the same 'parent_basin'.
+6. Black-box vs. white-box access consistency with clause-level negation handling.
 """
 
 import argparse
@@ -76,6 +78,18 @@ INCREMENTAL_PITCH_PATTERNS = [
     r"\bincremental\b",
     r"\bminor\s+(tweak|extension|modification)\b",
 ]
+
+NICHE_PATCHWORK_PATTERNS = [
+    (r"\bbottom[\s-]?\d+%", "micro-percentile subset framing"),
+    (r"\bspecifically\s+(for|on)\b", "overly narrow target qualifier"),
+    (r"\bmulti[\s-]?stage\s+adaptive\b|\badaptive\s+multi[\s-]?stage\b", "multi-stage adaptive patchwork"),
+    (r"\bhybrid\b.{0,35}\bwith\b.{0,35}\bregulariz", "hybrid patchwork regularization"),
+]
+
+QUALIFIER_SUFFIX_RE = re.compile(
+    r"\b[a-z]+-(?:aware|guided|gated|driven|conditioned|isolated|enhanced|regularized|informed|modulated)\b",
+    re.I,
+)
 
 PLACEHOLDER_PATTERNS = [
     r"\bTBD\b",
@@ -140,8 +154,12 @@ def _num(val: Any) -> Optional[float]:
         return None
 
 
+def _norm_key(val: Any) -> str:
+    return re.sub(r"\s+", " ", str(val).strip().lower())
+
+
 def _normalize_direction(raw: Any) -> str:
-    s = re.sub(r"\s+", " ", str(raw).strip().lower())
+    s = _norm_key(raw)
     return DIRECTION_MAP.get(s, s)
 
 
@@ -303,8 +321,12 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         errors.append("'user_resources' must be a JSON object containing researcher-stated resource limits.")
         user_resources = None
 
-    # 0c. Optional iteration context (Rounds >= 2 from ml-result-iteration)
+    # 0c. Optional iteration context (Rounds >= 2 from ml-result-iteration) & Anti-Tunneling
     falsified_names: Set[str] = set()
+    abandoned_basins: Set[str] = set()
+    parent_basin: str = ""
+    tunneling_brake_active = False
+
     iter_ctx = spec.get("iteration_context")
     if iter_ctx is not None:
         if not isinstance(iter_ctx, dict):
@@ -320,13 +342,37 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 )
             if not _text(iter_ctx.get("key_lesson")):
                 errors.append("iteration_context.key_lesson is missing or empty; state what the previous round proved or ruled out.")
+
             f_list = iter_ctx.get("falsified_hypotheses", [])
             if not isinstance(f_list, list):
                 errors.append("iteration_context.falsified_hypotheses must be a list of strings.")
             else:
-                falsified_names = {re.sub(r"\s+", " ", str(x).strip().lower()) for x in f_list if str(x).strip()}
+                falsified_names = {_norm_key(x) for x in f_list if str(x).strip()}
 
-    # 1. Validate hypotheses, Spotlight/Oral caliber, and Same-Test Prediction Matrix
+            ab_list = iter_ctx.get("abandoned_basins", [])
+            if not isinstance(ab_list, list):
+                errors.append("iteration_context.abandoned_basins must be a list of retired basin names.")
+            else:
+                abandoned_basins = {_norm_key(x) for x in ab_list if str(x).strip()}
+
+            parent_basin = _norm_key(iter_ctx.get("parent_basin") or "")
+            consec = iter_ctx.get("consecutive_same_basin_rounds")
+            if consec is not None:
+                if type(consec) is not int or consec < 0:
+                    errors.append(f"iteration_context.consecutive_same_basin_rounds={consec!r}; expected non-negative integer.")
+                elif consec >= 2 and outcome != "strong_support":
+                    tunneling_brake_active = True
+                    if not parent_basin:
+                        errors.append(
+                            "Local-minimum tunneling violation: consecutive_same_basin_rounds >= 2 without strong_support; "
+                            "declare parent_basin, retire it in abandoned_basins, and jump to an orthogonal basin."
+                        )
+                    elif parent_basin not in abandoned_basins:
+                        warnings.append(
+                            f"consecutive_same_basin_rounds={consec} without strong_support: add parent_basin '{parent_basin}' to abandoned_basins."
+                        )
+
+    # 1. Validate hypotheses, Anti-Niche / Basin Diversity, and Same-Test Prediction Matrix
     if has_hypotheses:
         hypotheses = spec["hypotheses"]
         if not isinstance(hypotheses, list) or len(hypotheses) == 0:
@@ -340,6 +386,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
             valid_hyps: List[Tuple[str, Dict[str, Any], Dict[str, str]]] = []
             all_test_keys: Set[str] = set()
             has_mundane = False
+            non_mundane_basins: List[str] = []
 
             for idx, h in enumerate(hypotheses, start=1):
                 if not isinstance(h, dict):
@@ -357,13 +404,28 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     errors.append(f"{hid}: missing mechanistic explanation ('mechanism').")
 
                 if not is_mundane and name:
-                    norm_name = re.sub(r"\s+", " ", name.lower())
-                    if norm_name in falsified_names:
+                    if _norm_key(name) in falsified_names:
                         errors.append(
                             f"{hid}: repeats previously falsified hypothesis '{name}' from iteration_context.falsified_hypotheses."
                         )
 
                 if not is_mundane:
+                    basin = _norm_key(h.get("basin") or "")
+                    if not basin:
+                        warnings.append(
+                            f"{hid}: missing 'basin' tag (e.g., data_distribution, training_dynamics, inference_scaling, agent_coordination, evaluation_validity) to track macro diversity."
+                        )
+                    else:
+                        non_mundane_basins.append(basin)
+                        if basin in abandoned_basins:
+                            errors.append(
+                                f"{hid}: re-entered abandoned local-minimum basin '{basin}' (listed in iteration_context.abandoned_basins)."
+                            )
+                        if tunneling_brake_active and parent_basin and basin == parent_basin:
+                            errors.append(
+                                f"{hid}: local-minimum tunneling violation — stayed in '{parent_basin}' after >=2 consecutive non-confirmed rounds; jump to an orthogonal basin."
+                            )
+
                     arch = _text(h.get("archetype")).lower()
                     if not arch:
                         warnings.append(
@@ -378,7 +440,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     if not pitch:
                         if track == "main_spotlight_oral":
                             errors.append(
-                                f"{hid}: missing 'sac_significance_pitch' required for main_spotlight_oral caliber (1-sentence pitch of why an SAC would champion this beyond a narrow sub-niche)."
+                                f"{hid}: missing 'sac_significance_pitch' required for main_spotlight_oral caliber."
                             )
                         else:
                             warnings.append(
@@ -391,6 +453,26 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                     f"{hid}: sac_significance_pitch sounds incremental/poster-ceiling ({ipat}); elevate framing or pivot archetype."
                                 )
                                 break
+
+                    hallway = _text(h.get("hallway_pitch"))
+                    if hallway and len(hallway.split()) > 28:
+                        warnings.append(
+                            f"{hid}: hallway_pitch has {len(hallway.split())} words (>28); tighten to a crisp ~15-20 word claim for the 3-second human sniff test."
+                        )
+
+                    # Qualifier-stacking & hyper-niche patchwork smell detector
+                    name_and_pitch = f"{name} {pitch}"
+                    qual_hits = QUALIFIER_SUFFIX_RE.findall(name_and_pitch)
+                    if len(set(q.lower() for q in qual_hits)) >= 2:
+                        warnings.append(
+                            f"{hid}: qualifier-stacking niche-drift smell ({qual_hits}); simplify to a clean macro question."
+                        )
+                    for npat, nlabel in NICHE_PATCHWORK_PATTERNS:
+                        if re.search(npat, name_and_pitch, re.I):
+                            warnings.append(
+                                f"{hid}: niche/patchwork local-minimum smell ({nlabel}); check whether a human researcher would dismiss this as overly niche."
+                            )
+                            break
 
                 if not isinstance(preds, dict) or not preds:
                     errors.append(
@@ -415,6 +497,13 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                         )
 
                 _check_resource_estimate(hid, h.get("resource_estimate"), user_resources, errors, warnings)
+
+            # Multi-basin diversity check for ideation portfolio batches (before locking first_experiment)
+            if not has_experiment and len(non_mundane_basins) >= 3 and len(set(non_mundane_basins)) < 2:
+                warnings.append(
+                    f"Local-minimum / basin-collapse risk: all {len(non_mundane_basins)} non-mundane candidates sit in a single basin "
+                    f"('{non_mundane_basins[0]}'). Diverge across >=2 orthogonal macro basins before converging."
+                )
 
             if valid_hyps and not has_mundane:
                 warnings.append(
@@ -446,7 +535,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 f"on shared tests ({sig}). Merge as variants or add a discriminating test."
                             )
 
-    # 2. Validate Stage A ('first_experiment') test design
+    # 2. Validate Stage A ('first_experiment') test design + anti_niche_audit
     if has_experiment:
         exp = spec["first_experiment"]
         if not isinstance(exp, dict):
@@ -477,6 +566,27 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                             errors.append(
                                 f"first_experiment.{field} contains placeholder token matching {pat}."
                             )
+
+            # Anti-niche human sniff-test audit
+            anti_niche = exp.get("anti_niche_audit")
+            if anti_niche is None:
+                if track == "main_spotlight_oral":
+                    warnings.append(
+                        "first_experiment.anti_niche_audit missing (add who_cares_outside_subniche, why_not_obvious_to_human, why_not_narrow_patch to guard against niche local minima)."
+                    )
+            elif not isinstance(anti_niche, dict):
+                errors.append("first_experiment.anti_niche_audit must be a JSON object.")
+            else:
+                for afield in ("who_cares_outside_subniche", "why_not_obvious_to_human", "why_not_narrow_patch"):
+                    aval = _text(anti_niche.get(afield))
+                    if not aval:
+                        errors.append(f"first_experiment.anti_niche_audit.{afield} is missing or empty.")
+                    else:
+                        for pat in PLACEHOLDER_PATTERNS:
+                            if re.search(pat, aval, re.I):
+                                errors.append(
+                                    f"first_experiment.anti_niche_audit.{afield} contains placeholder token matching {pat}."
+                                )
 
             deterministic_eval = exp.get("deterministic_eval") is True
             seeds = exp.get("num_seeds")
@@ -576,7 +686,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Validate a Spotlight/Oral empirical ML hypothesis, user_resources, and iteration spec JSON."
+        description="Validate an anti-drift Spotlight/Oral empirical ML hypothesis, user_resources, and iteration spec JSON."
     )
     parser.add_argument("--input", required=True, help="Path to hypothesis/iteration spec JSON file.")
     parser.add_argument("--json", action="store_true", help="Emit validation report as JSON.")

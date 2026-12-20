@@ -1,86 +1,104 @@
 {
   "target_track": "main_spotlight_oral",
   "interest_areas": [
-    "language model optimization stability",
-    "long-tail token learning dynamics"
+    "multi-agent LLM reasoning",
+    "test-time compute allocation"
   ],
-  "model_access": "open-weights",
+  "model_access": "black-box",
   "grounding_mode": "full_text",
   "user_resources": {
-    "gpu_count": 1,
-    "max_vram_gb": 24,
-    "gpu_hours_budget": 40,
-    "disk_budget_gb": 80,
-    "api_budget_usd": 0,
-    "available_apis": []
+    "gpu_count": 0,
+    "max_vram_gb": 0,
+    "gpu_hours_budget": 0,
+    "disk_budget_gb": 40,
+    "api_budget_usd": 200,
+    "available_apis": [
+      "OPENAI_API_KEY",
+      "ANTHROPIC_API_KEY"
+    ]
   },
   "hypotheses": [
     {
       "id": "H1",
-      "name": "Frequency-isolated gradient clipping eliminates tail-token instability",
-      "archetype": "minimal_mechanism",
-      "sac_significance_pitch": "Isolating rare-token gradient norms replaces complex curriculum schedules with a 5-line drop-in update rule that cuts tail-token perplexity across model scales at matched FLOPs.",
+      "name": "Multi-agent debate beats matched-budget sampling only with external verification",
+      "basin": "agent_coordination",
+      "archetype": "consensus_refutation",
+      "hallway_pitch": "At equal API dollars, multi-agent LLM debate fails to beat single-agent sampling unless grounded in external tool verification.",
+      "sac_significance_pitch": "Tests whether widely adopted multi-agent debate frameworks provide genuine reasoning gains or merely disguise extra test-time API spend, establishing when external verification is strictly necessary.",
       "is_mundane_baseline": false,
-      "mechanism": "Rare tokens produce transient attention-projection gradient spikes that corrupt shared layer norms without affecting frequent-token loss.",
+      "mechanism": "Without external execution feedback, peer agents share correlated failure modes and reinforce wrong answers; grounded verifier feedback breaks sycophantic consensus without accessing gradients or model weights.",
       "predictions": {
-        "tail_token_val_bpb": "down",
-        "head_token_val_bpb": "flat",
-        "matched_global_clip_gap": "up"
+        "matched_usd_debate_vs_best_of_n": "flat",
+        "matched_usd_verified_vs_best_of_n": "up",
+        "dummy_reflection_control_gap": "up"
       },
       "resource_estimate": {
-        "min_vram_gb": 16,
-        "gpu_hours": 18,
-        "disk_gb": 24,
-        "api_cost_usd": 0,
-        "required_apis": []
+        "min_vram_gb": 0,
+        "gpu_hours": 0,
+        "disk_gb": 2,
+        "api_cost_usd": 140,
+        "required_apis": [
+          "OPENAI_API_KEY",
+          "ANTHROPIC_API_KEY"
+        ]
       }
     },
     {
       "id": "H2",
-      "name": "Learning rate warmup mismatch (mundane confounder)",
+      "name": "Pure test-time compute scaling (mundane budget confounder)",
       "is_mundane_baseline": true,
-      "mechanism": "Standard warmup ends too early regardless of token frequency, so global warmup tuning explains both head and tail loss equally.",
+      "mechanism": "All observed gains across multi-agent and verifier frameworks come purely from spending more tokens and API calls; dollar-matched independent sampling matches every variant.",
       "predictions": {
-        "tail_token_val_bpb": "down",
-        "head_token_val_bpb": "down",
-        "matched_global_clip_gap": "flat"
+        "matched_usd_debate_vs_best_of_n": "flat",
+        "matched_usd_verified_vs_best_of_n": "flat",
+        "dummy_reflection_control_gap": "flat"
       }
     }
   ],
   "first_experiment": {
-    "one_sentence_hypothesis": "Frequency-isolated gradient clipping reduces rare-token validation bits-per-byte by at least 0.015 without degrading head-token loss or throughput at matched FLOPs.",
-    "conditions": "Standard AdamW vs. tuned global clipping vs. frequency-isolated clipping on a 125M causal LM trained for 500M tokens on a fixed split.",
-    "strongest_baseline": "Cosine-warmup AdamW with swept global gradient norm clipping at matched effective step size.",
-    "baseline_compute_parity": "Identical 500M tokens, batch size, sequence length, and wall-clock GPU budget.",
-    "primary_metric": "Rare-token (bottom-10% frequency) validation val_bpb (lower is better).",
-    "guardrail_metric": "Head-token val_bpb and tokens/sec throughput (no >2% throughput drop).",
-    "key_control": "Global norm clipping calibrated to the exact per-step effective update norm of H1.",
-    "popperian_implication_check": "If global LR instability rather than rare-token spikes drives the failure, the matched-norm global clipping control reduces tail loss equally and erases the gap.",
-    "pilot_kill_test": "3-seed 125M pilot (<=15% of total GPU budget) running baseline, matched control, and H1.",
-    "falsification_criterion": "Fails to improve rare-token val_bpb by >= 0.015 over matched global-clip control with Welch t >= 1.96 across 3 seeds.",
-    "null_result_rules_out": "Rare-token gradient spikes as the primary driver of tail-token degradation at 125M scale.",
-    "null_result_does_not_rule_out": "Spikes emerging only at >1B parameter scale or heavy-tailed multilingual corpora.",
-    "bug_vs_null_diagnostic": "Log per-step tail vs. head gradient norm ratios and verify identical step-0 loss between baseline and treatment.",
+    "one_sentence_hypothesis": "At equal API dollar spend, unverified multi-agent debate fails to beat single-agent best-of-N sampling, whereas execution-verified multi-agent loops outperform best-of-N by at least 8% pass@1.",
+    "conditions": "Single-agent best-of-N vs. 3-agent free-form debate vs. execution-verified agent on 100 verifiable coding and math tasks across 3 seeds.",
+    "strongest_baseline": "Dollar-matched single-agent best-of-N majority/verifier sampling with identical prompt quality and tool timeout.",
+    "baseline_compute_parity": "Matched $0.15/task average API spend, identical token caps, and identical sandbox runtime budget.",
+    "primary_metric": "Task pass@1 rate at matched API dollars (higher is better).",
+    "guardrail_metric": "End-to-end latency and actual API dollars per solved task (<=10% variance from target spend).",
+    "key_control": "Dummy self-reflection loop matching turn count and tokens without external execution feedback.",
+    "popperian_implication_check": "If extra reflection turns alone rather than external verification drive gains, the dummy reflection control matches H1 and falsifies the verification claim.",
+    "pilot_kill_test": "3-seed Stage A pilot on 50 held-out tasks capped at $20 total API spend comparing baseline, debate, dummy control, and verified loop.",
+    "falsification_criterion": "Unverified debate beats dollar-matched best-of-N by >= 5% OR verified loop fails to beat both best-of-N and dummy reflection by >= 8% (Welch t >= 1.96 across 3 seeds).",
+    "null_result_rules_out": "External verification providing a superior return per API dollar over simple independent sampling on verifiable reasoning tasks.",
+    "null_result_does_not_rule_out": "Benefits emerging only on very long-horizon (>30-step) tasks where single-shot sampling has near-zero success.",
+    "bug_vs_null_diagnostic": "Audit 10 trajectories to confirm verifier execution exit codes match ground-truth tests and verify actual per-task API dollar logs match within 5%.",
+    "anti_niche_audit": {
+      "who_cares_outside_subniche": "Every LLM agent, reasoning, and test-time compute researcher deciding whether multi-agent orchestration justifies its cost over parallel sampling.",
+      "why_not_obvious_to_human": "Dozens of highly cited papers claim multi-agent debate improves reasoning, yet rarely control for exact dollar/token parity against simple parallel sampling.",
+      "why_not_narrow_patch": "Tests a general architectural principle across model families and benchmarks rather than proposing a fiddly prompt or architecture tweak."
+    },
     "num_seeds": 3,
     "deterministic_eval": false,
     "resource_estimate": {
-      "min_vram_gb": 16,
-      "gpu_hours": 3,
-      "disk_gb": 15,
-      "api_cost_usd": 0,
-      "required_apis": []
+      "min_vram_gb": 0,
+      "gpu_hours": 0,
+      "disk_gb": 1,
+      "api_cost_usd": 20,
+      "required_apis": [
+        "OPENAI_API_KEY"
+      ]
     }
   },
   "stage_b_spotlight_plan": {
-    "generalization_axes": "Scale from 125M to 350M and 1B parameters across two corpora (English web + code/multilingual) with >=3 seeds each.",
-    "key_ablations": "Vary frequency percentile threshold (5%/10%/20%), clip per-layer vs. attention-only, and compare against Muon/Lion matched-compute baselines.",
-    "failure_boundary_test": "Evaluate on uniform synthetic token distributions (where H1 must collapse to baseline, confirming frequency skew is necessary).",
+    "generalization_axes": "Replicate across two distinct frontier model families (OpenAI and Anthropic) on coding, math, and stateful tool-use benchmarks across 4 spend levels ($0.05 to $0.50/task).",
+    "key_ablations": "Vary agent count (2 vs 3 vs 5), verifier noise/false-positive rate, and heterogeneous-model debate vs. single-model parallel sampling.",
+    "failure_boundary_test": "Evaluate on open-ended tasks with noisy/unverifiable intermediate feedback, where H1 predicts execution verification collapses back to best-of-N.",
     "resource_estimate": {
-      "min_vram_gb": 16,
-      "gpu_hours": 24,
-      "disk_gb": 30,
-      "api_cost_usd": 0,
-      "required_apis": []
+      "min_vram_gb": 0,
+      "gpu_hours": 0,
+      "disk_gb": 4,
+      "api_cost_usd": 140,
+      "required_apis": [
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY"
+      ]
     }
   }
 }
