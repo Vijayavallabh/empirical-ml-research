@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Empirical ML Research Logo">
+  <defs>
+    <linearGradient id="bg" x1="14" y1="14" x2="114" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="accentA" x1="28" y1="92" x2="98" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#22C55E"/>
+    </linearGradient>
+    <linearGradient id="accentB" x1="28" y1="54" x2="98" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EF4444"/>
+    </linearGradient>
+  </defs>
+  <!-- ~10% outer margin for clean square framing on light and dark themes -->
+  <rect x="12" y="12" width="104" height="104" rx="22" fill="url(#bg)" stroke="#64748B" stroke-opacity="0.45" stroke-width="2.5"/>
+  <!-- Subtle lab axes -->
+  <line x1="30" y1="96" x2="98" y2="96" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+  <line x1="30" y1="32" x2="30" y2="96" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+  <!-- Shared observation node splitting into competing empirical predictions -->
+  <path d="M 32 66 C 48 66, 56 44, 92 38" fill="none" stroke="url(#accentA)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M 32 66 C 48 66, 56 84, 92 86" fill="none" stroke="url(#accentB)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="6 5"/>
+  <!-- Shared test gate (vertical dashed discriminator) -->
+  <line x1="72" y1="30" x2="72" y2="96" stroke="#E2E8F0" stroke-opacity="0.65" stroke-width="2" stroke-dasharray="3 4"/>
+  <!-- Nodes: Observation, Surviving prediction (check), Falsified prediction (x) -->
+  <circle cx="32" cy="66" r="5.5" fill="#F8FAFC"/>
+  <circle cx="92" cy="38" r="6" fill="#22C55E"/>
+  <circle cx="92" cy="86" r="5.5" fill="#EF4444"/>
+  <circle cx="72" cy="46" r="4" fill="#38BDF8"/>
+  <circle cx="72" cy="82" r="4" fill="#F59E0B"/>
+</svg>

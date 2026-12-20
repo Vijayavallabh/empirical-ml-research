@@ -1,0 +1,21 @@
+{
+  "name": "empirical-ml-research",
+  "displayName": "Empirical ML Research",
+  "description": "Source-backed empirical ML research workflow for NeurIPS, ICLR, and ICML main-track submissions: 6-turn hypothesis development, weak-batch recovery, 7-stage verification playbooks, and adversarial experiment auditing.",
+  "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Vijayavallabh",
+    "url": "https://github.com/Vijayavallabh"
+  },
+  "homepage": "https://github.com/Vijayavallabh/empirical-ml-research",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Vijayavallabh/empirical-ml-research.git"
+  },
+  "suggestedPrompts": [
+    "Run Turn 1 of the empirical ML hypothesis workflow on my research question, seed papers, and compute budget",
+    "My first batch of ML hypotheses feels generic—diagnose shared assumptions and generate competing explanations",
+    "Audit my experiment plan and results log like a harsh NeurIPS/ICLR Area Chair before I spend GPU hours"
+  ]
+}
