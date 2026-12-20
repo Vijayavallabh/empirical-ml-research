@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic validator for v2.0.0 Spotlight/Oral hypothesis & Stage A/B experiment specs.
+"""Deterministic validator for v3.0.0 Spotlight/Oral hypothesis & iteration specs.
 
 Checks:
 1. Target track discipline ('main_spotlight_oral' default vs. explicit 'workshop_oral').
@@ -7,12 +7,13 @@ Checks:
    anti-incrementalism check, and anti-metaphor-salad check.
 3. Same-Test Prediction Rule: pairwise comparison over shared test keys with
    directional synonym normalization (up/increase/+, down/decrease/-, flat/null/0).
-4. Stage A ('first_experiment') pre-registration completeness + Stage B
-   ('stage_b_spotlight_plan') generalization plan for main_spotlight_oral.
-5. Cross-validation against an optional --env-profile resource_profile.json:
-   VRAM, GPU-hours, 75% safe disk budget, API dollar cap, Stage A spend share,
-   and boolean presence of required API keys.
-6. Black-box vs. white-box access consistency with clause-level negation handling.
+4. Researcher-stated ground-truth resources ('user_resources'): validates VRAM,
+   GPU-hours, disk space (GB), API dollar cap, Stage A budget share, and declared
+   available APIs against every hypothesis and experiment resource_estimate.
+5. Falsifiable test design ('first_experiment' + 'stage_b_spotlight_plan' for main track).
+6. Post-result iteration integrity ('iteration_context'): verifies observed outcome,
+   key lesson, and checks new hypotheses do not repeat previously falsified ideas.
+7. Black-box vs. white-box access consistency with clause-level negation handling.
 """
 
 import argparse
@@ -31,6 +32,14 @@ VALID_ARCHETYPES = {
     "evaluation_expose",
     "cross_paradigm_unification",
     "agentic_systems_principle",
+}
+
+VALID_ITERATION_OUTCOMES = {
+    "strong_support",
+    "partial_or_regime_specific",
+    "null_or_negative",
+    "inconclusive_low_power",
+    "guardrail_or_cost_regression",
 }
 
 WHITE_BOX_HARD_PATTERNS = [
@@ -154,23 +163,10 @@ def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> Lis
     return hits
 
 
-def _extract_present_apis(env_profile: Dict[str, Any]) -> Set[str]:
-    present: Set[str] = set()
-    apis = env_profile.get("apis_and_agents", {})
-    if isinstance(apis, dict):
-        for bucket in ("llm_apis_present", "research_tool_apis_present", "extra_declared_apis"):
-            d = apis.get(bucket)
-            if isinstance(d, dict):
-                for k, v in d.items():
-                    if v is True:
-                        present.add(str(k).strip().upper())
-    return present
-
-
 def _check_resource_estimate(
     label: str,
     est: Any,
-    env_profile: Optional[Dict[str, Any]],
+    user_resources: Optional[Dict[str, Any]],
     errors: List[str],
     warnings: List[str],
     is_stage_a: bool = False,
@@ -197,75 +193,78 @@ def _check_resource_estimate(
             errors.append(f"{label}.resource_estimate.{fname} must be a non-negative number.")
 
     if req_apis is not None and not isinstance(req_apis, list):
-        errors.append(f"{label}.resource_estimate.required_apis must be a list of env-var names.")
+        errors.append(f"{label}.resource_estimate.required_apis must be a list of API names.")
         req_apis = []
 
-    if not env_profile:
+    if not isinstance(user_resources, dict):
         return
 
-    comp = env_profile.get("compute", {})
-    stor = env_profile.get("storage", {})
-    apis = env_profile.get("apis_and_agents", {})
-
-    avail_vram = _num(comp.get("max_vram_gb")) or 0.0
-    gpu_count = comp.get("gpu_count") or 0
-    gpu_hrs_budget = _num(comp.get("gpu_hours_budget"))
-    safe_disk_gb = _num(stor.get("safe_budget_gb"))
-    api_budget = _num(apis.get("api_budget_usd"))
-    present_apis = _extract_present_apis(env_profile)
+    gpu_count_raw = user_resources.get("gpu_count")
+    gpu_count = int(gpu_count_raw) if type(gpu_count_raw) is int else None
+    avail_vram = _num(user_resources.get("max_vram_gb"))
+    gpu_hrs_budget = _num(user_resources.get("gpu_hours_budget"))
+    disk_budget_gb = _num(user_resources.get("disk_budget_gb"))
+    api_budget = _num(user_resources.get("api_budget_usd"))
+    avail_apis_raw = user_resources.get("available_apis")
+    avail_apis: Optional[Set[str]] = (
+        {str(a).strip().upper() for a in avail_apis_raw if str(a).strip()}
+        if isinstance(avail_apis_raw, list)
+        else None
+    )
 
     if min_vram is not None and min_vram > 0:
-        if gpu_count <= 0:
+        if gpu_count is not None and gpu_count <= 0:
             errors.append(
-                f"Compute feasibility violation ({label}): requires {min_vram} GB VRAM, but profiled environment has 0 GPUs."
+                f"Compute feasibility violation ({label}): requires {min_vram} GB VRAM, but user_resources has gpu_count=0."
             )
-        elif min_vram > avail_vram:
+        elif avail_vram is not None and min_vram > avail_vram:
             errors.append(
-                f"Compute feasibility violation ({label}): requires {min_vram} GB VRAM, exceeding profiled max {avail_vram} GB/GPU."
+                f"Compute feasibility violation ({label}): requires {min_vram} GB VRAM, exceeding stated max_vram_gb={avail_vram}."
             )
 
     if gpu_hrs is not None and gpu_hrs > 0:
-        if gpu_count <= 0:
+        if gpu_count is not None and gpu_count <= 0:
             errors.append(
-                f"Compute feasibility violation ({label}): requires {gpu_hrs} GPU-hours, but profiled environment has 0 GPUs."
+                f"Compute feasibility violation ({label}): requires {gpu_hrs} GPU-hours, but user_resources has gpu_count=0."
             )
         elif gpu_hrs_budget is not None:
             if gpu_hrs > gpu_hrs_budget:
                 errors.append(
-                    f"Compute budget violation ({label}): requires {gpu_hrs} GPU-hours, exceeding budget {gpu_hrs_budget} GPU-hours."
+                    f"Compute budget violation ({label}): requires {gpu_hrs} GPU-hours, exceeding stated gpu_hours_budget={gpu_hrs_budget}."
                 )
             elif is_stage_a and gpu_hrs_budget > 0 and gpu_hrs > 0.25 * gpu_hrs_budget:
                 warnings.append(
-                    f"Oversized Stage A kill test ({label}): uses {gpu_hrs}/{gpu_hrs_budget} GPU-hours (>25% of total budget); shrink Stage A to <=10-15%."
+                    f"Oversized Stage A kill test ({label}): uses {gpu_hrs}/{gpu_hrs_budget} GPU-hours (>25% of budget); shrink Stage A to <=10-15%."
                 )
 
-    if disk_gb is not None and safe_disk_gb is not None and disk_gb > safe_disk_gb:
+    if disk_gb is not None and disk_budget_gb is not None and disk_gb > disk_budget_gb:
         errors.append(
-            f"Disk space violation ({label}): estimated {disk_gb} GB exceeds safe disk budget {safe_disk_gb} GB (75% of free disk)."
+            f"Disk space violation ({label}): estimated {disk_gb} GB exceeds stated disk_budget_gb={disk_budget_gb} GB."
         )
 
     if api_usd is not None and api_usd > 0:
         if api_budget is None:
             warnings.append(
-                f"Unspecified API budget ({label}): spec estimates ${api_usd:.2f}, but env_profile has no explicit api_budget_usd cap; set --api-budget-usd."
+                f"Unspecified API budget ({label}): spec estimates ${api_usd:.2f}, but user_resources.api_budget_usd is unset."
             )
         elif api_usd > api_budget:
             errors.append(
-                f"API budget violation ({label}): estimated ${api_usd:.2f} exceeds profiled budget ${api_budget:.2f}."
+                f"API budget violation ({label}): estimated ${api_usd:.2f} exceeds stated api_budget_usd=${api_budget:.2f}."
             )
         elif is_stage_a and api_budget > 0 and api_usd > 0.25 * api_budget:
             warnings.append(
                 f"Oversized Stage A API spend ({label}): uses ${api_usd:.2f}/${api_budget:.2f} (>25% of API budget); shrink Stage A kill test."
             )
 
-    missing_apis = [str(a).strip().upper() for a in req_apis if str(a).strip().upper() not in present_apis]
-    if missing_apis:
-        errors.append(
-            f"Missing API key(s) ({label}): requires {missing_apis}, not present in profiled environment."
-        )
+    if req_apis and avail_apis is not None:
+        missing = [str(a).strip().upper() for a in req_apis if str(a).strip().upper() not in avail_apis]
+        if missing:
+            errors.append(
+                f"Missing API key(s) ({label}): requires {missing}, not listed in user_resources.available_apis."
+            )
 
 
-def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tuple[List[str], List[str]]:
+def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
     errors: List[str] = []
     warnings: List[str] = []
 
@@ -298,11 +297,34 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
             "target_track='workshop_oral' without 'workshop_justification': confirm this targets a workshop submission (never silently downgrade a main-track goal)."
         )
 
-    if env_profile and env_profile.get("target_track") and raw_track is not None:
-        if _text(env_profile.get("target_track")).lower() != track:
-            warnings.append(
-                f"Track mismatch: spec target_track='{track}' differs from env_profile target_track='{env_profile.get('target_track')}'."
-            )
+    # 0b. Researcher-stated ground-truth resources
+    user_resources = spec.get("user_resources")
+    if user_resources is not None and not isinstance(user_resources, dict):
+        errors.append("'user_resources' must be a JSON object containing researcher-stated resource limits.")
+        user_resources = None
+
+    # 0c. Optional iteration context (Rounds >= 2 from ml-result-iteration)
+    falsified_names: Set[str] = set()
+    iter_ctx = spec.get("iteration_context")
+    if iter_ctx is not None:
+        if not isinstance(iter_ctx, dict):
+            errors.append("'iteration_context' must be a JSON object.")
+        else:
+            rnd = iter_ctx.get("round")
+            if type(rnd) is not int or rnd < 2:
+                errors.append(f"iteration_context.round={rnd!r}; expected integer >= 2 for post-result iterations.")
+            outcome = _text(iter_ctx.get("observed_outcome")).lower()
+            if outcome not in VALID_ITERATION_OUTCOMES:
+                errors.append(
+                    f"iteration_context.observed_outcome='{outcome}' invalid; expected one of {sorted(VALID_ITERATION_OUTCOMES)}."
+                )
+            if not _text(iter_ctx.get("key_lesson")):
+                errors.append("iteration_context.key_lesson is missing or empty; state what the previous round proved or ruled out.")
+            f_list = iter_ctx.get("falsified_hypotheses", [])
+            if not isinstance(f_list, list):
+                errors.append("iteration_context.falsified_hypotheses must be a list of strings.")
+            else:
+                falsified_names = {re.sub(r"\s+", " ", str(x).strip().lower()) for x in f_list if str(x).strip()}
 
     # 1. Validate hypotheses, Spotlight/Oral caliber, and Same-Test Prediction Matrix
     if has_hypotheses:
@@ -334,7 +356,13 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
                 if not mech:
                     errors.append(f"{hid}: missing mechanistic explanation ('mechanism').")
 
-                # Spotlight/Oral caliber checks on non-mundane hypotheses
+                if not is_mundane and name:
+                    norm_name = re.sub(r"\s+", " ", name.lower())
+                    if norm_name in falsified_names:
+                        errors.append(
+                            f"{hid}: repeats previously falsified hypothesis '{name}' from iteration_context.falsified_hypotheses."
+                        )
+
                 if not is_mundane:
                     arch = _text(h.get("archetype")).lower()
                     if not arch:
@@ -386,7 +414,7 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
                             f"{hid}: title '{name}' matches metaphor-heavy pattern ({pat}); verify it is not surface-only hype."
                         )
 
-                _check_resource_estimate(hid, h.get("resource_estimate"), env_profile, errors, warnings)
+                _check_resource_estimate(hid, h.get("resource_estimate"), user_resources, errors, warnings)
 
             if valid_hyps and not has_mundane:
                 warnings.append(
@@ -418,7 +446,7 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
                                 f"on shared tests ({sig}). Merge as variants or add a discriminating test."
                             )
 
-    # 2. Validate Stage A ('first_experiment') pre-registration
+    # 2. Validate Stage A ('first_experiment') test design
     if has_experiment:
         exp = spec["first_experiment"]
         if not isinstance(exp, dict):
@@ -462,11 +490,6 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
                     f"first_experiment.num_seeds={seeds}; recommend >= 3 seeds (or set deterministic_eval=true with bootstrap CI)."
                 )
 
-            if exp.get("eval_harness_readonly") is not True:
-                warnings.append(
-                    "first_experiment.eval_harness_readonly is not true; lock evaluation scripts as read-only before coding."
-                )
-
             falsif = _text(exp.get("falsification_criterion"))
             if falsif and not re.search(
                 r"\d|%|<|>|<=|>=|±|\+/-|p\s*<|drop|worse|no gain|fail(s)? to", falsif, re.I
@@ -475,78 +498,44 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
                     "first_experiment.falsification_criterion lacks a concrete numerical or directional threshold."
                 )
 
-            if "resource_estimate" not in exp and env_profile:
+            if "resource_estimate" not in exp and isinstance(user_resources, dict):
                 warnings.append(
-                    "first_experiment.resource_estimate missing while --env-profile was supplied; add GPU-hours, VRAM, disk_gb, api_cost_usd, and required_apis."
+                    "first_experiment.resource_estimate missing while user_resources was supplied; add min_vram_gb, gpu_hours, disk_gb, api_cost_usd, and required_apis."
                 )
             _check_resource_estimate(
-                "first_experiment", exp.get("resource_estimate"), env_profile, errors, warnings, is_stage_a=True
+                "first_experiment", exp.get("resource_estimate"), user_resources, errors, warnings, is_stage_a=True
             )
 
-            # 2a. Greenfield bootstrap readiness check (when starting with no initial codebase)
-            starting_cb = _text(spec.get("starting_codebase") or "none").lower()
-            bootstrap = exp.get("bootstrap_plan")
-            if starting_cb in ("none", "greenfield", "empty"):
-                if bootstrap is None:
-                    warnings.append(
-                        "Greenfield spec (starting_codebase='none') is missing first_experiment.bootstrap_plan "
-                        "(dataset_source, baseline_source, eval_harness_plan) needed to build cleanly from scratch."
-                    )
-                elif not isinstance(bootstrap, dict):
-                    errors.append("first_experiment.bootstrap_plan must be a JSON object.")
-                else:
-                    for bfield in ("dataset_source", "baseline_source", "eval_harness_plan"):
-                        bval = _text(bootstrap.get(bfield))
-                        if not bval:
-                            errors.append(f"first_experiment.bootstrap_plan.{bfield} is missing or empty.")
-                        else:
-                            for pat in PLACEHOLDER_PATTERNS:
-                                if re.search(pat, bval, re.I):
-                                    errors.append(
-                                        f"first_experiment.bootstrap_plan.{bfield} contains placeholder token matching {pat}."
-                                    )
-                    est_stage_a_api = _num((exp.get("resource_estimate") or {}).get("api_cost_usd")) if isinstance(exp.get("resource_estimate"), dict) else None
-                    est_stage_b_api = (
-                        _num((spec.get("stage_b_spotlight_plan") or {}).get("resource_estimate", {}).get("api_cost_usd"))
-                        if isinstance(spec.get("stage_b_spotlight_plan"), dict) and isinstance(spec.get("stage_b_spotlight_plan", {}).get("resource_estimate"), dict)
-                        else None
-                    )
-                    uses_paid_api = (est_stage_a_api is not None and est_stage_a_api > 0) or (est_stage_b_api is not None and est_stage_b_api > 0)
-                    if uses_paid_api and not _text(bootstrap.get("api_cache_and_cap_plan")):
-                        warnings.append(
-                            "Paid AI-agent API spend estimated without first_experiment.bootstrap_plan.api_cache_and_cap_plan "
-                            "(specify deterministic SQLite/JSONL prompt cache + hard runtime dollar circuit-breaker)."
-                        )
-
-        # 2b. Validate Stage B escalation plan for main_spotlight_oral
+        # 2b. Stage B Spotlight/Oral escalation plan for main_spotlight_oral
         stage_b = spec.get("stage_b_spotlight_plan")
         if track == "main_spotlight_oral":
             if not isinstance(stage_b, dict):
                 warnings.append(
-                    "main_spotlight_oral spec is missing 'stage_b_spotlight_plan' (cross-model/cross-domain generalization, ablations, and failure boundary unlocked if Stage A passes)."
+                    "main_spotlight_oral spec is missing 'stage_b_spotlight_plan' (generalization axes, ablations, and failure boundary unlocked if Stage A passes)."
                 )
             else:
                 for bf in ("generalization_axes", "key_ablations", "failure_boundary_test"):
                     if not _text(stage_b.get(bf)):
-                        warnings.append(f"stage_b_spotlight_plan.{bf} is empty; define it before full-scale execution.")
+                        warnings.append(f"stage_b_spotlight_plan.{bf} is empty; define it before full-scale testing.")
                 _check_resource_estimate(
-                    "stage_b_spotlight_plan", stage_b.get("resource_estimate"), env_profile, errors, warnings
+                    "stage_b_spotlight_plan", stage_b.get("resource_estimate"), user_resources, errors, warnings
                 )
         elif isinstance(stage_b, dict):
             _check_resource_estimate(
-                "stage_b_spotlight_plan", stage_b.get("resource_estimate"), env_profile, errors, warnings
+                "stage_b_spotlight_plan", stage_b.get("resource_estimate"), user_resources, errors, warnings
             )
 
     # 3. Black-box vs. white-box access consistency
     access = _text(spec.get("model_access")).lower()
     inferred_blackbox = (
         not access
-        and env_profile is not None
-        and env_profile.get("compute", {}).get("compute_tier") == "T0_CPU_OR_API_ONLY"
-        and env_profile.get("apis_and_agents", {}).get("has_any_llm_api") is True
+        and isinstance(user_resources, dict)
+        and user_resources.get("gpu_count") == 0
+        and isinstance(user_resources.get("available_apis"), list)
+        and len(user_resources.get("available_apis")) > 0
     )
     if access in ("black-box", "black_box", "api", "api-only", "closed") or inferred_blackbox:
-        access_label = access or "inferred:T0_API_ONLY"
+        access_label = access or "inferred:gpu_count=0+APIs"
         scoped_chunks: List[str] = []
         if has_hypotheses and isinstance(spec["hypotheses"], list):
             for h in spec["hypotheses"]:
@@ -567,7 +556,7 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
         hard_hits = _find_non_negated_matches(corpus, WHITE_BOX_HARD_PATTERNS)
         if hard_hits:
             errors.append(
-                f"Model-access contradiction: model_access='{access_label}' (black-box) but method/experiment "
+                f"Model-access contradiction: model_access='{access_label}' (black-box) but hypothesis/test "
                 f"references white-box operations: {hard_hits}."
             )
         soft_hits = _find_non_negated_matches(corpus, WHITE_BOX_SOFT_PATTERNS)
@@ -579,7 +568,7 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
     # 4. Grounding check
     if _text(spec.get("grounding_mode")).lower() == "abstract_only":
         warnings.append(
-            "grounding_mode='abstract_only': inspect full-text experiment tables/limitations of top seed papers before committing."
+            "grounding_mode='abstract_only': inspect full-text experiment tables/limitations of top papers before committing."
         )
 
     return errors, warnings
@@ -587,10 +576,9 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Validate an empirical ML Spotlight/Oral hypothesis and Stage A/B experiment spec JSON."
+        description="Validate a Spotlight/Oral empirical ML hypothesis, user_resources, and iteration spec JSON."
     )
-    parser.add_argument("--input", required=True, help="Path to hypothesis/experiment spec JSON file.")
-    parser.add_argument("--env-profile", default=None, help="Optional path to resource_profile.json from profile_environment.py.")
+    parser.add_argument("--input", required=True, help="Path to hypothesis/iteration spec JSON file.")
     parser.add_argument("--json", action="store_true", help="Emit validation report as JSON.")
     args = parser.parse_args()
 
@@ -605,23 +593,11 @@ def main() -> int:
         print(f"ERROR: invalid JSON in {path}: {exc}", file=sys.stderr)
         return 2
 
-    env_profile: Optional[Dict[str, Any]] = None
-    if args.env_profile:
-        ep_path = Path(args.env_profile)
-        if not ep_path.exists():
-            print(f"ERROR: env profile file not found: {ep_path}", file=sys.stderr)
-            return 2
-        try:
-            env_profile = json.loads(ep_path.read_text(encoding="utf-8-sig"))
-        except json.JSONDecodeError as exc:
-            print(f"ERROR: invalid JSON in {ep_path}: {exc}", file=sys.stderr)
-            return 2
-
-    errors, warnings = validate_spec(spec, env_profile=env_profile)
+    errors, warnings = validate_spec(spec)
     if args.json:
-        print(json.dumps({"file": str(path), "env_profile": args.env_profile, "errors": errors, "warnings": warnings}, indent=2))
+        print(json.dumps({"file": str(path), "errors": errors, "warnings": warnings}, indent=2))
     else:
-        print(f"Validated: {path}" + (f" (against {args.env_profile})" if args.env_profile else ""))
+        print(f"Validated: {path}")
         print(f"Errors: {len(errors)} | Warnings: {len(warnings)}")
         for e in errors:
             print(f"  [ERROR] {e}")

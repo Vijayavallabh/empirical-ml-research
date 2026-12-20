@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
-  "displayName": "Empirical ML Spotlight & Oral Research",
-  "description": "Zero-to-Spotlight empirical ML & AI-agent research suite for NeurIPS, ICLR, and ICML (and explicit Workshop Orals) starting from broad interest areas only—no initial code or hypothesis required. Profiles compute, disk space, and API keys, harvests frontier literature, discovers high-impact hypotheses, bootstraps clean baselines/harnesses from scratch, audits logs/LaTeX, and preps rebuttals.",
-  "version": "2.1.0",
+  "displayName": "Empirical ML Spotlight Hypothesis Engine",
+  "description": "Focused empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources (compute, disk space, API keys/budget) with no initial hypothesis or code, and iteratively learns from experimental results to propose stronger next-round hypotheses and improvements.",
+  "version": "3.0.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
@@ -14,8 +14,8 @@
     "url": "https://github.com/Vijayavallabh/empirical-ml-research.git"
   },
   "suggestedPrompts": [
-    "I have no code or hypothesis yet—profile my GPUs, disk space, and API keys, and map my interest areas to feasible NeurIPS/ICLR/ICML Spotlight/Oral niches",
-    "Start from my research interest areas and resource profile: scout frontier literature, find high-leverage gaps, and synthesize competing Spotlight/Oral hypotheses",
-    "Bootstrap a clean experiment repo, verified baseline, and locked eval harness from scratch for my pre-registered Stage A kill test"
+    "Here are my research interest areas and available compute, disk space, and API keys—scout the frontier and generate the strongest Spotlight/Oral empirical ML hypothesis",
+    "My first batch of hypotheses feels incremental (Poster-Ceiling)—diagnose shared assumptions and pivot to a higher-leverage Spotlight/Oral hypothesis within my stated resources",
+    "Here are the raw results and error slices from testing my hypothesis—audit the signal, update our hypothesis ledger, and generate the best next-round hypotheses and improvements"
   ]
 }

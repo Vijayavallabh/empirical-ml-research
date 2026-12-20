@@ -1,6 +1,6 @@
 {
   "name": "empirical-ml-research-marketplace",
-  "description": "Zero-to-Spotlight empirical ML & AI-agent research workflows starting from interest areas only (no initial code or hypothesis), with compute/disk/API profiling, Senior Area Chair review, and deterministic validators.",
+  "description": "Focused Spotlight/Oral empirical ML & AI-agent hypothesis generation and post-result hypothesis iteration plugin for NeurIPS, ICLR, and ICML (plus explicit Workshop Orals).",
   "owner": {
     "name": "Vijayavallabh"
   },
@@ -8,7 +8,7 @@
     {
       "name": "empirical-ml-research",
       "source": "./",
-      "description": "Zero-to-Spotlight empirical ML & AI-agent research suite for NeurIPS, ICLR, and ICML (and explicit Workshop Orals) starting from broad interest areas only—no initial code or hypothesis required. Profiles compute, disk space, and API keys, harvests frontier literature, discovers high-impact hypotheses, bootstraps clean baselines/harnesses from scratch, audits logs/LaTeX, and preps rebuttals."
+      "description": "Focused empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources (compute, disk space, API keys/budget) with no initial hypothesis or code, and iteratively learns from experimental results to propose stronger next-round hypotheses and improvements."
     }
   ]
 }

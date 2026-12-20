@@ -1,12 +1,19 @@
 {
   "target_track": "main_spotlight_oral",
-  "starting_codebase": "none",
   "interest_areas": [
     "language model optimization stability",
     "long-tail token learning dynamics"
   ],
   "model_access": "open-weights",
   "grounding_mode": "full_text",
+  "user_resources": {
+    "gpu_count": 1,
+    "max_vram_gb": 24,
+    "gpu_hours_budget": 40,
+    "disk_budget_gb": 80,
+    "api_budget_usd": 0,
+    "available_apis": []
+  },
   "hypotheses": [
     {
       "id": "H1",
@@ -49,19 +56,13 @@
     "guardrail_metric": "Head-token val_bpb and tokens/sec throughput (no >2% throughput drop).",
     "key_control": "Global norm clipping calibrated to the exact per-step effective update norm of H1.",
     "popperian_implication_check": "If global LR instability rather than rare-token spikes drives the failure, the matched-norm global clipping control reduces tail loss equally and erases the gap.",
-    "pilot_kill_test": "3-seed 125M pilot (<=15% of total GPU budget) running baseline, matched control, and H1 after verifying single-batch overfit and locked eval script.",
+    "pilot_kill_test": "3-seed 125M pilot (<=15% of total GPU budget) running baseline, matched control, and H1.",
     "falsification_criterion": "Fails to improve rare-token val_bpb by >= 0.015 over matched global-clip control with Welch t >= 1.96 across 3 seeds.",
     "null_result_rules_out": "Rare-token gradient spikes as the primary driver of tail-token degradation at 125M scale.",
     "null_result_does_not_rule_out": "Spikes emerging only at >1B parameter scale or heavy-tailed multilingual corpora.",
-    "bug_vs_null_diagnostic": "Log per-step tail vs. head gradient norm ratios and verify identical step-0 loss between baseline and treatment before pilot.",
+    "bug_vs_null_diagnostic": "Log per-step tail vs. head gradient norm ratios and verify identical step-0 loss between baseline and treatment.",
     "num_seeds": 3,
     "deterministic_eval": false,
-    "eval_harness_readonly": true,
-    "bootstrap_plan": {
-      "dataset_source": "HuggingFace FineWeb-Edu 10BT sample streamed via datasets(streaming=True) with fixed 500M-token train and 20M-token val shards (~4 GB cached).",
-      "baseline_source": "Clean GPT-2 125M PyTorch training script built from scratch (or minimal nanoGPT reference) verified against published val_bpb curve before modifications.",
-      "eval_harness_plan": "Write standalone eval/score_bpb.py + SHA-256 split manifest, tag commit baseline-verified, and lock eval/ read-only before coding H1."
-    },
     "resource_estimate": {
       "min_vram_gb": 16,
       "gpu_hours": 3,

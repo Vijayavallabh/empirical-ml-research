@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Deterministic auditor for empirical ML & AI-agent experiment logs (TSV, CSV, or JSON).
 
-Checks:
+Built to feed `ml-result-iteration` with statistically sound per-condition evidence:
 - Strict parsing (UTF-8 BOM, blank lines, header whitespace, heterogeneous/malformed JSON).
-- Excludes crashed and discarded runs from winning candidates (unless --include-discarded).
+- Excludes crashed and discarded runs from active comparisons (unless --include-discarded).
 - Exact baseline matching (or authoritative is_baseline column / opt-in --baseline-regex).
-- Multi-seed uncertainty via two-sample SE_diff and Welch t-statistic.
+- Computes delta vs. baseline, relative %, two-sample SE_diff, and Welch t for EVERY active
+  treatment condition so post-result iteration can learn from partial wins and failed controls.
 - Active guardrail regression detection (--guardrail-col, --guardrail-direction, --guardrail-max-regression).
 - Compute / API cost tracking (--cost-col, --cost-budget): sums total spend across ALL rows
-  (including crashed/discarded runs), flags budget overruns, and checks baseline-vs-treatment spend parity.
-- Explicit Stage A -> Stage B kill/escalate decision hint.
+  (including crashed/discarded runs) and checks baseline-vs-treatment spend parity.
+- Emits an explicit `iteration_branch` classification for next-round hypothesis generation.
 """
 
 import argparse
@@ -106,7 +107,7 @@ def audit_rows(
         "welch_t": None,
         "total_cost": None,
         "cost_means": {},
-        "stage_gate_recommendation": "BLOCKED_AUDIT_ERRORS",
+        "iteration_branch": "BLOCKED_AUDIT_ERRORS",
         "summary": {},
         "guardrail_means": {},
     }
@@ -153,7 +154,6 @@ def audit_rows(
         status = str(row.get(status_col, "ok")).strip().lower() if status_col in row and row.get(status_col) not in (None, "") else "ok"
         status_counts[status] += 1
 
-        # Cumulative spend counts ALL runs (including crashed/discarded)
         cv: Optional[float] = None
         if cost_col and cost_col in cols:
             cv = to_float(row.get(cost_col))
@@ -212,7 +212,7 @@ def audit_rows(
     if not baseline_vals:
         errors.append(
             f"No baseline row matching '{baseline_label}' found (exact label match, or set is_baseline=true / --baseline-regex). "
-            "Always run and log the unmodified baseline first."
+            "Include baseline runs in the log for fair comparison."
         )
 
     total_cost: Optional[float] = round(total_cost_acc, 6) if cost_entries_seen > 0 else None
@@ -221,19 +221,41 @@ def audit_rows(
             f"Budget overrun on '{cost_col}': cumulative spend {total_cost:.4f} (including crashed/discarded runs) exceeds budget {cost_budget:.4f}."
         )
 
+    base_mean_raw = statistics.mean(baseline_vals) if baseline_vals else None
+    base_std_raw = statistics.stdev(baseline_vals) if len(baseline_vals) >= 2 else None
+    base_n = len(baseline_vals)
+
     summary: Dict[str, Dict[str, Any]] = {}
     for label, vals in grouped.items():
         mean_v = statistics.mean(vals)
         std_v = statistics.stdev(vals) if len(vals) >= 2 else None
+        is_base_cond = label in baseline_labels_seen
+        cond_delta: Optional[float] = None
+        cond_rel: Optional[float] = None
+        cond_se: Optional[float] = None
+        cond_t: Optional[float] = None
+
+        if not is_base_cond and base_mean_raw is not None:
+            cond_delta = (base_mean_raw - mean_v) if direction == "lower" else (mean_v - base_mean_raw)
+            cond_rel = (cond_delta / abs(base_mean_raw) * 100.0) if base_mean_raw != 0 else 0.0
+            if base_std_raw is not None and std_v is not None:
+                cond_se = math.sqrt((base_std_raw ** 2) / base_n + (std_v ** 2) / len(vals))
+                if cond_se > 0:
+                    cond_t = cond_delta / cond_se
+
         summary[label] = {
             "n": len(vals),
             "mean": round(mean_v, 6),
             "std": round(std_v, 6) if std_v is not None else None,
-            "is_baseline": label in baseline_labels_seen,
+            "is_baseline": is_base_cond,
+            "delta_vs_baseline": round(cond_delta, 6) if cond_delta is not None else None,
+            "rel_pct": round(cond_rel, 3) if cond_rel is not None else None,
+            "se_diff": round(cond_se, 6) if cond_se is not None else None,
+            "welch_t": round(cond_t, 3) if cond_t is not None else None,
         }
         if len(vals) < 3:
             warnings.append(
-                f"Condition '{label}' has only n={len(vals)} active run(s); rerun >= 3 seeds before claiming a robust gain."
+                f"Condition '{label}' has only n={len(vals)} active run(s); verify across >= 3 seeds before drawing strong conclusions."
             )
 
     treatment_keys = [k for k in summary if k not in baseline_labels_seen]
@@ -257,31 +279,26 @@ def audit_rows(
         if not treatment_keys:
             warnings.append("Only baseline rows were active; no treatment condition to compare.")
         else:
-            base_mean = statistics.mean(baseline_vals)
-            base_n = len(baseline_vals)
             best_vals = grouped[best_label]
             best_n = len(best_vals)
             best_mean_raw = statistics.mean(best_vals)
-            delta = (base_mean - best_mean_raw) if direction == "lower" else (best_mean_raw - base_mean)
-            rel_pct = (delta / abs(base_mean) * 100.0) if base_mean != 0 else 0.0
+            delta = (base_mean_raw - best_mean_raw) if direction == "lower" else (best_mean_raw - base_mean_raw)
+            rel_pct = (delta / abs(base_mean_raw) * 100.0) if base_mean_raw != 0 else 0.0
+            se_diff = summary[best_label]["se_diff"]
+            welch_t = summary[best_label]["welch_t"]
 
             if delta <= 0:
                 warnings.append(
-                    f"No active treatment improved over baseline ({base_mean:.6f}); best treatment "
+                    f"No active treatment improved over baseline ({base_mean_raw:.6f}); best treatment "
                     f"'{best_label}' achieved {best_mean_raw:.6f} — treat as NULL/NEGATIVE result."
                 )
             else:
                 if base_n >= 2 and best_n >= 2:
-                    s_base = statistics.stdev(baseline_vals)
-                    s_best = statistics.stdev(best_vals)
-                    se_diff = math.sqrt((s_base ** 2) / base_n + (s_best ** 2) / best_n)
-                    if se_diff > 0:
-                        welch_t = delta / se_diff
-                        if welch_t < 1.96:
-                            warnings.append(
-                                f"Best treatment '{best_label}' improves by {delta:.6f} ({rel_pct:.2f}%), "
-                                f"but Welch t={welch_t:.2f} (SE_diff={se_diff:.6f}) is below ~1.96 — high noise-overfitting risk."
-                            )
+                    if welch_t is not None and welch_t < 1.96:
+                        warnings.append(
+                            f"Best treatment '{best_label}' improves by {delta:.6f} ({rel_pct:.2f}%), "
+                            f"but Welch t={welch_t:.2f} (SE_diff={se_diff:.6f}) is below ~1.96 — high noise-overfitting risk."
+                        )
                 else:
                     warnings.append(
                         f"Cannot compute two-sample SE_diff for '{best_label}' (baseline n={base_n}, treatment n={best_n}); "
@@ -317,19 +334,18 @@ def audit_rows(
                         "verify baseline at matched compute/API budget."
                     )
 
-    # Determine explicit Stage A -> Stage B gate recommendation
     if errors:
-        gate = "BLOCKED_AUDIT_ERRORS"
+        branch = "BLOCKED_AUDIT_ERRORS"
     elif not treatment_keys or delta is None:
-        gate = "HOLD_NO_TREATMENT"
+        branch = "HOLD_NO_TREATMENT"
     elif delta <= 0:
-        gate = "KILL_OR_PIVOT_NULL"
+        branch = "NULL_OR_NEGATIVE"
     elif guardrail_regressed or cost_parity_violated:
-        gate = "HOLD_GUARDRAIL_OR_COST_REGRESSION"
-    elif len(baseline_vals) < 3 or len(grouped[best_label]) < 3 or (welch_t is not None and welch_t < 1.96):
-        gate = "HOLD_LOW_POWER_OR_NOISE"
+        branch = "GUARDRAIL_OR_COST_REGRESSION"
+    elif base_n < 3 or len(grouped[best_label]) < 3 or (welch_t is not None and welch_t < 1.96):
+        branch = "INCONCLUSIVE_LOW_POWER"
     else:
-        gate = "ESCALATE_TO_STAGE_B"
+        branch = "STRONG_SUPPORT"
 
     return {
         "errors": errors,
@@ -337,12 +353,12 @@ def audit_rows(
         "status_counts": dict(status_counts),
         "best_condition": best_label,
         "best_mean": best_mean,
-        "baseline_mean": round(statistics.mean(baseline_vals), 6) if baseline_vals else None,
-        "se_diff": round(se_diff, 6) if se_diff is not None else None,
-        "welch_t": round(welch_t, 3) if welch_t is not None else None,
+        "baseline_mean": round(base_mean_raw, 6) if base_mean_raw is not None else None,
+        "se_diff": se_diff,
+        "welch_t": welch_t,
         "total_cost": total_cost,
         "cost_means": {k: round(statistics.mean(v), 6) for k, v in cost_grouped.items() if v},
-        "stage_gate_recommendation": gate,
+        "iteration_branch": branch,
         "summary": summary,
         "guardrail_means": {
             k: round(statistics.mean(v), 6) for k, v in guardrail_grouped.items() if v
@@ -351,7 +367,7 @@ def audit_rows(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit ML & AI-agent experiment results TSV/CSV/JSON logs.")
+    parser = argparse.ArgumentParser(description="Audit ML & AI-agent experiment results TSV/CSV/JSON logs for post-result iteration.")
     parser.add_argument("--input", required=True, help="Path to results.tsv, results.csv, or results.json.")
     parser.add_argument("--metric", required=True, help="Primary metric column name (e.g. val_bpb, accuracy).")
     parser.add_argument("--direction", choices=["lower", "higher"], required=True, help="Whether lower or higher metric is better.")
@@ -364,7 +380,7 @@ def main() -> int:
     parser.add_argument("--guardrail-max-regression", type=float, default=0.0, help="Allowed guardrail regression percent before warning.")
     parser.add_argument("--cost-col", default=None, help="Optional compute/API cost column (e.g. api_cost_usd, gpu_hours, tokens).")
     parser.add_argument("--cost-budget", type=float, default=None, help="Optional total cumulative spend cap for --cost-col.")
-    parser.add_argument("--include-discarded", action="store_true", help="Include status='discard' rows in candidate comparison.")
+    parser.add_argument("--include-discarded", action="store_true", help="Include status='discard' rows in active comparisons.")
     parser.add_argument("--json", action="store_true", help="Output full report as JSON.")
     args = parser.parse_args()
 
@@ -398,19 +414,23 @@ def main() -> int:
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print(f"Audit Report: {path} (metric={args.metric}, {args.direction} is better)")
-        print(f"Stage Gate: {report['stage_gate_recommendation']}")
+        print(f"Results Audit: {path} (metric={args.metric}, {args.direction} is better)")
+        print(f"Iteration Branch: {report['iteration_branch']}")
         print(f"Statuses: {report['status_counts']}")
         print(f"Baseline mean: {report['baseline_mean']} | Best: {report['best_condition']} ({report['best_mean']})")
         if report["welch_t"] is not None:
-            print(f"Welch t: {report['welch_t']} (SE_diff={report['se_diff']})")
+            print(f"Best Welch t: {report['welch_t']} (SE_diff={report['se_diff']})")
         if report["total_cost"] is not None:
             print(f"Total Spend ({args.cost_col}): {report['total_cost']} | Means: {report['cost_means']}")
         print("Active Conditions:")
         for cond, stats in report["summary"].items():
             std_s = f" +/- {stats['std']}" if stats["std"] is not None else " (single run)"
-            tag = " [baseline]" if stats["is_baseline"] else ""
-            print(f"  - {cond}{tag}: {stats['mean']}{std_s} [n={stats['n']}]")
+            if stats["is_baseline"]:
+                extra = " [baseline]"
+            else:
+                t_s = f", t={stats['welch_t']}" if stats["welch_t"] is not None else ""
+                extra = f" (delta={stats['delta_vs_baseline']:+.4f}, {stats['rel_pct']:+.2f}%{t_s})" if stats["delta_vs_baseline"] is not None else ""
+            print(f"  - {cond}: {stats['mean']}{std_s} [n={stats['n']}]{extra}")
         if report["guardrail_means"]:
             print(f"Guardrail means ({args.guardrail_col}): {report['guardrail_means']}")
         print(f"Errors: {len(report['errors'])} | Warnings: {len(report['warnings'])}")
