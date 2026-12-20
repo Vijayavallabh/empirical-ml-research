@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic validator for v3.1.0 anti-drift Spotlight/Oral hypothesis & iteration specs.
+"""Deterministic validator for anti-drift Spotlight/Oral hypothesis & iteration specs.
 
 Checks:
 1. Target track discipline ('main_spotlight_oral' default vs. explicit 'workshop_oral').
@@ -7,23 +7,26 @@ Checks:
    - archetype, 1-sentence SAC significance pitch, concise hallway_pitch.
    - Multi-basin diversity check (flags basin collapse when >=3 ideation candidates share 1 basin).
    - Qualifier-stacking / patchwork / hyper-niche smell detector + anti-metaphor-salad check.
-   - anti_niche_audit on first_experiment (who cares outside sub-niche, why not obvious, why not a narrow patch).
-3. Same-Test Prediction Rule: pairwise comparison over shared test keys with
-   directional synonym normalization (up/increase/+, down/decrease/-, flat/null/0).
-4. Researcher-stated ground-truth resources ('user_resources'): validates VRAM,
-   GPU-hours, disk space (GB), API dollar cap, Stage A budget share, and declared APIs.
-5. Literature review & scoop-check audit ('lit_review_audit'):
-   - Checks wide-scan breadth, full-text read depth, multi-basin coverage,
-     critical/negative-result stance diversity, and mandatory Turn-5 adversarial
-     scoop-check before committing to a Turn-6 test spec.
+   - Mandatory anti_niche_audit on main_spotlight_oral test specs.
+3. Same-Test Prediction Rule: strict {up, down, flat} normalization (rejects null/unrecognized
+   strings), pairwise comparison over shared keys, and >=2 shared tests on main-track specs.
+4. Researcher-stated ground-truth resources ('user_resources'): validates types/non-negativity,
+   VRAM, GPU-hours, disk space, API dollar cap, Stage A budget share (respecting experiment_stage),
+   declared available APIs, and CUMULATIVE Stage A + Stage B spend against total budget.
+5. Mandatory Literature Review & Turn-5 Scoop-Check audit ('lit_review_audit'):
+   - Errors if missing or scoop_check_done != true on any test spec; catches negative/impossible
+     counts (full_text > wide_scan) and duplicate/non-string queries.
 6. Hard Anti-Tunneling checks in 'iteration_context' (Rounds >= 2):
-   - Blocks repeating falsified hypotheses or re-entering 'abandoned_basins'.
-   - Errors on >=2 consecutive non-confirmed rounds staying in the same 'parent_basin'.
-7. Black-box vs. white-box access consistency with clause-level negation handling.
+   - Exact + fuzzy Jaccard check against falsified_hypotheses.
+   - Blocks re-entering abandoned_basins or staying in parent_basin past 2 non-confirmed rounds
+     (unless explicit consensus_refutation_pivot=true on a clean null with refutation archetype).
+   - Blocks omitting basin/parent_basin/consecutive_same_basin_rounds to bypass the brake.
+7. Black-box vs. white-box access consistency with tight local negation window and -free exclusion.
 """
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -40,6 +43,15 @@ VALID_ARCHETYPES = {
     "agentic_systems_principle",
 }
 
+CANONICAL_BASINS = (
+    "consensus_objective",
+    "data_distribution",
+    "inference_scaling",
+    "agent_coordination",
+    "evaluation_validity",
+    "representation_structure",
+)
+
 VALID_ITERATION_OUTCOMES = {
     "strong_support",
     "partial_or_regime_specific",
@@ -49,14 +61,16 @@ VALID_ITERATION_OUTCOMES = {
 }
 
 WHITE_BOX_HARD_PATTERNS = [
-    (r"\bgradient(s)?\b", "gradients"),
-    (r"\bbackprop(agation)?\b", "backpropagation"),
+    (r"\bgradient(s)?(?!-free\b)\b", "gradients"),
+    (r"\bbackprop(agation)?(?!-free\b)\b", "backpropagation"),
     (r"\bweight update(s)?\b", "weight updates"),
-    (r"\bmodel weights?\b", "model weights"),
+    (r"\bmodel weights?(?!-free\b)\b", "model weights"),
     (r"\bmonte carlo dropout\b", "Monte Carlo dropout"),
-    (r"\binternal activations?\b", "internal activations"),
+    (r"\binternal activations?\b|\bactivation patching\b", "internal activations"),
     (r"\bhidden states?\b", "hidden states"),
+    (r"\battention weights?\b|\bkv[\s-]?cache\b|\bsteering vectors?\b", "internal weights/states"),
     (r"\binfluence functions?\b", "influence functions"),
+    (r"\blora\b|\bqlora\b|\bpeft\b", "parameter-efficient fine-tuning (LoRA/PEFT)"),
     (r"\bcontrastive loss\b|\bloss function\b", "training loss function"),
 ]
 
@@ -76,7 +90,7 @@ METAPHOR_SMELL_PATTERNS = [
 ]
 
 INCREMENTAL_PITCH_PATTERNS = [
-    r"\bcombine\b.{0,40}\band\b",
+    r"\bcombin(e|es|ing)\b.{0,40}\band\b",
     r"\bslight(ly)?\s+improv",
     r"\bsmall\s+(gain|boost|improvement)\b",
     r"\bincremental\b",
@@ -91,7 +105,7 @@ NICHE_PATCHWORK_PATTERNS = [
 ]
 
 QUALIFIER_SUFFIX_RE = re.compile(
-    r"\b[a-z]+-(?:aware|guided|gated|driven|conditioned|isolated|enhanced|regularized|informed|modulated)\b",
+    r"\b[a-z]+[\s-](?:aware|guided|gated|driven|conditioned|isolated|enhanced|regularized|informed|modulated)\b",
     re.I,
 )
 
@@ -133,38 +147,67 @@ DIRECTION_MAP = {
     "neutral": "flat",
 }
 
-NEGATION_PREFIX = re.compile(
-    r"\b(no|not|never|without|avoid|avoids|avoiding|forbid|forbids|cannot|can't|doesn't|does not|do not|don't)\b",
+NEGATION_WORDS = re.compile(
+    r"\b(no|not|never|without|avoid|avoids|avoiding|forbid|forbids|cannot|can't|doesn't|does not|do not|don't|free)\b",
+    re.I,
+)
+ACTION_BREAK_WORDS = re.compile(
+    r"\b(use|uses|using|extract|extracts|extracting|compute|computes|computing|train|trains|training|access|accesses|accessing|probe|probes|probing|require|requires|estimate|estimates|apply|applies)\b",
     re.I,
 )
 
+STOPWORDS = {"a", "an", "the", "of", "for", "on", "in", "to", "with", "by", "and", "or", "is", "are", "via", "using", "across"}
+
 
 def _text(val: Any) -> str:
-    if val is None:
+    if val is None or isinstance(val, bool):
         return ""
     if isinstance(val, str):
         return val.strip()
-    if isinstance(val, (list, dict)):
-        return json.dumps(val, ensure_ascii=False)
+    if isinstance(val, list):
+        parts = [_text(x) for x in val]
+        parts = [p for p in parts if p]
+        return "; ".join(parts)
+    if isinstance(val, dict):
+        parts = [_text(v) for v in val.values()]
+        parts = [p for p in parts if p]
+        return "; ".join(parts)
     return str(val).strip()
 
 
 def _num(val: Any) -> Optional[float]:
     if val is None or isinstance(val, bool):
         return None
-    try:
-        return float(val)
-    except (TypeError, ValueError):
+    if not isinstance(val, (int, float)):
         return None
+    f = float(val)
+    return f if math.isfinite(f) else None
 
 
 def _norm_key(val: Any) -> str:
     return re.sub(r"\s+", " ", str(val).strip().lower())
 
 
-def _normalize_direction(raw: Any) -> str:
-    s = _norm_key(raw)
-    return DIRECTION_MAP.get(s, s)
+def _content_tokens(text: str) -> Set[str]:
+    return {t for t in re.findall(r"[a-z0-9]+", text.lower()) if len(t) > 2 and t not in STOPWORDS}
+
+
+def _jaccard(a: Set[str], b: Set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+def _check_placeholders(field_label: str, text: str, errors: List[str]) -> None:
+    if not text:
+        return
+    for pat in PLACEHOLDER_PATTERNS:
+        if re.search(pat, text, re.I):
+            errors.append(f"{field_label} contains placeholder token matching {pat}.")
+
+
+NEGATION_ADVERBS = {"directly", "ever", "really", "explicitly", "actually", "internally"}
+SUBJECT_BREAK_WORDS = {"we", "i", "it", "they", "this", "that", "model", "models", "method", "agent", "agents", "system"}
 
 
 def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> List[str]:
@@ -172,17 +215,53 @@ def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> Lis
     hits: List[str] = []
     for pat, label in patterns:
         regex = re.compile(pat, re.I)
+        found_positive = False
         for clause in clauses:
-            match = regex.search(clause)
-            if not match:
-                continue
-            prefix = clause[: match.start()]
-            if NEGATION_PREFIX.search(prefix):
-                continue
-            if label not in hits:
-                hits.append(label)
-            break
+            for match in regex.finditer(clause):
+                prefix = clause[: match.start()]
+                words = re.findall(r"[a-z']+", prefix.lower())
+                local_window = " ".join(words[-6:])
+                neg_m = list(NEGATION_WORDS.finditer(local_window))
+                if neg_m:
+                    after_tokens = re.findall(r"[a-z']+", local_window[neg_m[-1].end():])
+                    has_subject_break = any(t in SUBJECT_BREAK_WORDS for t in after_tokens)
+                    action_indices = [i for i, t in enumerate(after_tokens) if ACTION_BREAK_WORDS.fullmatch(t)]
+                    # Action verb governed directly by negation appears at idx 0 (or idx 1 after an adverb)
+                    action_after_noun = any(
+                        idx > (1 if (after_tokens and after_tokens[0] in NEGATION_ADVERBS) else 0)
+                        for idx in action_indices
+                    )
+                    if not has_subject_break and not action_after_noun:
+                        continue
+                found_positive = True
+                break
+            if found_positive:
+                break
+        if found_positive and label not in hits:
+            hits.append(label)
     return hits
+
+
+def _validate_user_resources(user_resources: Any, errors: List[str]) -> Optional[Dict[str, Any]]:
+    if user_resources is None:
+        return None
+    if not isinstance(user_resources, dict):
+        errors.append("'user_resources' must be a JSON object containing researcher-stated resource limits.")
+        return None
+
+    gc = user_resources.get("gpu_count")
+    if gc is not None and (type(gc) is not int or gc < 0):
+        errors.append(f"user_resources.gpu_count={gc!r}; expected non-negative integer.")
+    for fld in ("max_vram_gb", "gpu_hours_budget", "disk_budget_gb", "api_budget_usd"):
+        if fld in user_resources and user_resources[fld] is not None:
+            v = _num(user_resources[fld])
+            if v is None or v < 0:
+                errors.append(f"user_resources.{fld}={user_resources[fld]!r}; expected non-negative finite number.")
+    avail = user_resources.get("available_apis")
+    if avail is not None:
+        if not isinstance(avail, list) or any(not isinstance(a, str) or not a.strip() for a in avail):
+            errors.append("user_resources.available_apis must be a list of non-empty API name strings.")
+    return user_resources
 
 
 def _check_resource_estimate(
@@ -192,12 +271,12 @@ def _check_resource_estimate(
     errors: List[str],
     warnings: List[str],
     is_stage_a: bool = False,
-) -> None:
+) -> Optional[Dict[str, Optional[float]]]:
     if est is None:
-        return
+        return None
     if not isinstance(est, dict):
         errors.append(f"{label}.resource_estimate must be a JSON object.")
-        return
+        return None
 
     min_vram = _num(est.get("min_vram_gb"))
     gpu_hrs = _num(est.get("gpu_hours"))
@@ -212,24 +291,32 @@ def _check_resource_estimate(
         ("api_cost_usd", api_usd),
     ]:
         if est.get(fname) is not None and (fval is None or fval < 0):
-            errors.append(f"{label}.resource_estimate.{fname} must be a non-negative number.")
+            errors.append(f"{label}.resource_estimate.{fname} must be a non-negative finite number.")
 
-    if req_apis is not None and not isinstance(req_apis, list):
-        errors.append(f"{label}.resource_estimate.required_apis must be a list of API names.")
-        req_apis = []
+    clean_req_apis: List[str] = []
+    if req_apis is not None:
+        if not isinstance(req_apis, list):
+            errors.append(f"{label}.resource_estimate.required_apis must be a list of API names.")
+        else:
+            for item in req_apis:
+                if not isinstance(item, str) or not item.strip():
+                    errors.append(f"{label}.resource_estimate.required_apis contains non-string or empty entry ({item!r}).")
+                else:
+                    clean_req_apis.append(item.strip().upper())
 
+    parsed = {"min_vram_gb": min_vram, "gpu_hours": gpu_hrs, "disk_gb": disk_gb, "api_cost_usd": api_usd}
     if not isinstance(user_resources, dict):
-        return
+        return parsed
 
     gpu_count_raw = user_resources.get("gpu_count")
-    gpu_count = int(gpu_count_raw) if type(gpu_count_raw) is int else None
+    gpu_count = gpu_count_raw if type(gpu_count_raw) is int else None
     avail_vram = _num(user_resources.get("max_vram_gb"))
     gpu_hrs_budget = _num(user_resources.get("gpu_hours_budget"))
     disk_budget_gb = _num(user_resources.get("disk_budget_gb"))
     api_budget = _num(user_resources.get("api_budget_usd"))
     avail_apis_raw = user_resources.get("available_apis")
     avail_apis: Optional[Set[str]] = (
-        {str(a).strip().upper() for a in avail_apis_raw if str(a).strip()}
+        {a.strip().upper() for a in avail_apis_raw if isinstance(a, str) and a.strip()}
         if isinstance(avail_apis_raw, list)
         else None
     )
@@ -278,12 +365,19 @@ def _check_resource_estimate(
                 f"Oversized Stage A API spend ({label}): uses ${api_usd:.2f}/${api_budget:.2f} (>25% of API budget); shrink Stage A kill test."
             )
 
-    if req_apis and avail_apis is not None:
-        missing = [str(a).strip().upper() for a in req_apis if str(a).strip().upper() not in avail_apis]
-        if missing:
-            errors.append(
-                f"Missing API key(s) ({label}): requires {missing}, not listed in user_resources.available_apis."
+    if clean_req_apis:
+        if avail_apis is None:
+            warnings.append(
+                f"Unverified API keys ({label}): requires {clean_req_apis}, but user_resources.available_apis is unset."
             )
+        else:
+            missing = [a for a in clean_req_apis if a not in avail_apis]
+            if missing:
+                errors.append(
+                    f"Missing API key(s) ({label}): requires {missing}, not listed in user_resources.available_apis."
+                )
+
+    return parsed
 
 
 def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
@@ -320,16 +414,16 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         )
 
     # 0b. Researcher-stated ground-truth resources
-    user_resources = spec.get("user_resources")
-    if user_resources is not None and not isinstance(user_resources, dict):
-        errors.append("'user_resources' must be a JSON object containing researcher-stated resource limits.")
-        user_resources = None
+    user_resources = _validate_user_resources(spec.get("user_resources"), errors)
 
-    # 0c. Optional iteration context (Rounds >= 2 from ml-result-iteration) & Anti-Tunneling
+    # 0c. Optional iteration context (Rounds >= 2) & Anti-Tunneling
     falsified_names: Set[str] = set()
+    falsified_token_sets: List[Tuple[str, Set[str]]] = []
     abandoned_basins: Set[str] = set()
-    parent_basin: str = ""
+    parent_basin = ""
+    iter_outcome = ""
     tunneling_brake_active = False
+    refutation_pivot_allowed = False
 
     iter_ctx = spec.get("iteration_context")
     if iter_ctx is not None:
@@ -339,42 +433,64 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
             rnd = iter_ctx.get("round")
             if type(rnd) is not int or rnd < 2:
                 errors.append(f"iteration_context.round={rnd!r}; expected integer >= 2 for post-result iterations.")
-            outcome = _text(iter_ctx.get("observed_outcome")).lower()
-            if outcome not in VALID_ITERATION_OUTCOMES:
+                rnd = None
+            iter_outcome = _text(iter_ctx.get("observed_outcome")).lower()
+            if iter_outcome not in VALID_ITERATION_OUTCOMES:
                 errors.append(
-                    f"iteration_context.observed_outcome='{outcome}' invalid; expected one of {sorted(VALID_ITERATION_OUTCOMES)}."
+                    f"iteration_context.observed_outcome='{iter_outcome}' invalid; expected one of {sorted(VALID_ITERATION_OUTCOMES)}."
                 )
-            if not _text(iter_ctx.get("key_lesson")):
+            lesson = _text(iter_ctx.get("key_lesson"))
+            if not lesson:
                 errors.append("iteration_context.key_lesson is missing or empty; state what the previous round proved or ruled out.")
+            else:
+                _check_placeholders("iteration_context.key_lesson", lesson, errors)
 
             f_list = iter_ctx.get("falsified_hypotheses", [])
             if not isinstance(f_list, list):
                 errors.append("iteration_context.falsified_hypotheses must be a list of strings.")
             else:
-                falsified_names = {_norm_key(x) for x in f_list if str(x).strip()}
+                for x in f_list:
+                    if isinstance(x, str) and x.strip():
+                        falsified_names.add(_norm_key(x))
+                        falsified_token_sets.append((x.strip(), _content_tokens(x)))
 
             ab_list = iter_ctx.get("abandoned_basins", [])
             if not isinstance(ab_list, list):
                 errors.append("iteration_context.abandoned_basins must be a list of retired basin names.")
             else:
-                abandoned_basins = {_norm_key(x) for x in ab_list if str(x).strip()}
+                abandoned_basins = {_norm_key(x) for x in ab_list if isinstance(x, str) and x.strip()}
 
             parent_basin = _norm_key(iter_ctx.get("parent_basin") or "")
             consec = iter_ctx.get("consecutive_same_basin_rounds")
+            refutation_pivot_allowed = (
+                iter_ctx.get("consensus_refutation_pivot") is True and iter_outcome == "null_or_negative"
+            )
+
+            if rnd is not None and rnd >= 3:
+                if consec is None:
+                    errors.append("iteration_context.consecutive_same_basin_rounds is required for round >= 3 to enforce the anti-tunneling brake.")
+                if not parent_basin:
+                    errors.append("iteration_context.parent_basin is required for round >= 3.")
+
             if consec is not None:
                 if type(consec) is not int or consec < 0:
                     errors.append(f"iteration_context.consecutive_same_basin_rounds={consec!r}; expected non-negative integer.")
-                elif consec >= 2 and outcome != "strong_support":
-                    tunneling_brake_active = True
-                    if not parent_basin:
+                else:
+                    if rnd is not None and consec > rnd - 1:
                         errors.append(
-                            "Local-minimum tunneling violation: consecutive_same_basin_rounds >= 2 without strong_support; "
-                            "declare parent_basin, retire it in abandoned_basins, and jump to an orthogonal basin."
+                            f"iteration_context.consecutive_same_basin_rounds={consec} exceeds previous rounds completed ({rnd - 1})."
                         )
-                    elif parent_basin not in abandoned_basins:
-                        warnings.append(
-                            f"consecutive_same_basin_rounds={consec} without strong_support: add parent_basin '{parent_basin}' to abandoned_basins."
-                        )
+                    if consec >= 2 and iter_outcome != "strong_support":
+                        tunneling_brake_active = True
+                        if not parent_basin:
+                            errors.append(
+                                "Local-minimum tunneling violation: consecutive_same_basin_rounds >= 2 without strong_support; "
+                                "declare parent_basin, retire it in abandoned_basins, and jump to an orthogonal basin."
+                            )
+                        elif not refutation_pivot_allowed and parent_basin not in abandoned_basins:
+                            errors.append(
+                                f"Local-minimum tunneling violation: consecutive_same_basin_rounds={consec} without strong_support requires retiring parent_basin '{parent_basin}' into abandoned_basins (or setting consensus_refutation_pivot=true on a clean null)."
+                            )
 
     # 1. Validate hypotheses, Anti-Niche / Basin Diversity, and Same-Test Prediction Matrix
     if has_hypotheses:
@@ -402,34 +518,30 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 preds = h.get("predictions")
                 is_mundane = h.get("is_mundane_baseline") is True
 
+                _check_placeholders(f"{hid}.name", name, errors)
+                _check_placeholders(f"{hid}.mechanism", mech, errors)
+
                 if is_mundane:
                     has_mundane = True
                 if not mech:
                     errors.append(f"{hid}: missing mechanistic explanation ('mechanism').")
 
                 if not is_mundane and name:
-                    if _norm_key(name) in falsified_names:
+                    nk = _norm_key(name)
+                    if nk in falsified_names:
                         errors.append(
                             f"{hid}: repeats previously falsified hypothesis '{name}' from iteration_context.falsified_hypotheses."
                         )
+                    else:
+                        toks = _content_tokens(name)
+                        for old_name, old_toks in falsified_token_sets:
+                            if len(toks) >= 3 and _jaccard(toks, old_toks) >= 0.65:
+                                errors.append(
+                                    f"{hid}: '{name}' closely repeats falsified hypothesis '{old_name}' (high token overlap); pivot substantially."
+                                )
+                                break
 
                 if not is_mundane:
-                    basin = _norm_key(h.get("basin") or "")
-                    if not basin:
-                        warnings.append(
-                            f"{hid}: missing 'basin' tag (e.g., data_distribution, training_dynamics, inference_scaling, agent_coordination, evaluation_validity) to track macro diversity."
-                        )
-                    else:
-                        non_mundane_basins.append(basin)
-                        if basin in abandoned_basins:
-                            errors.append(
-                                f"{hid}: re-entered abandoned local-minimum basin '{basin}' (listed in iteration_context.abandoned_basins)."
-                            )
-                        if tunneling_brake_active and parent_basin and basin == parent_basin:
-                            errors.append(
-                                f"{hid}: local-minimum tunneling violation — stayed in '{parent_basin}' after >=2 consecutive non-confirmed rounds; jump to an orthogonal basin."
-                            )
-
                     arch = _text(h.get("archetype")).lower()
                     if not arch:
                         warnings.append(
@@ -440,7 +552,30 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                             f"{hid}: unrecognized archetype '{arch}'; expected one of {sorted(VALID_ARCHETYPES)}."
                         )
 
+                    basin = _norm_key(h.get("basin") or "")
+                    if not basin:
+                        if tunneling_brake_active or abandoned_basins:
+                            errors.append(
+                                f"{hid}: missing 'basin' is forbidden while anti-tunneling or abandoned_basins is active."
+                            )
+                        else:
+                            warnings.append(
+                                f"{hid}: missing 'basin' tag (canonical basins: {', '.join(CANONICAL_BASINS)})."
+                            )
+                    else:
+                        non_mundane_basins.append(basin)
+                        pivot_ok = refutation_pivot_allowed and arch in ("consensus_refutation", "evaluation_expose")
+                        if basin in abandoned_basins and not pivot_ok:
+                            errors.append(
+                                f"{hid}: re-entered abandoned local-minimum basin '{basin}' (listed in iteration_context.abandoned_basins)."
+                            )
+                        if tunneling_brake_active and parent_basin and basin == parent_basin and not pivot_ok:
+                            errors.append(
+                                f"{hid}: local-minimum tunneling violation — stayed in '{parent_basin}' after >=2 consecutive non-confirmed rounds; jump to an orthogonal basin."
+                            )
+
                     pitch = _text(h.get("sac_significance_pitch"))
+                    _check_placeholders(f"{hid}.sac_significance_pitch", pitch, errors)
                     if not pitch:
                         if track == "main_spotlight_oral":
                             errors.append(
@@ -451,7 +586,10 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 f"{hid}: missing 'sac_significance_pitch' explaining why this deserves a Workshop Oral."
                             )
                     else:
+                        is_refuting_pitch = bool(re.search(r"\b(refut|falsif|disprov|fails?\s+to|overturn)\b", pitch, re.I))
                         for ipat in INCREMENTAL_PITCH_PATTERNS:
+                            if ipat.startswith(r"\bcombin") and is_refuting_pitch:
+                                continue
                             if re.search(ipat, pitch, re.I):
                                 warnings.append(
                                     f"{hid}: sac_significance_pitch sounds incremental/poster-ceiling ({ipat}); elevate framing or pivot archetype."
@@ -459,20 +597,25 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 break
 
                     hallway = _text(h.get("hallway_pitch"))
-                    if hallway and len(hallway.split()) > 28:
+                    _check_placeholders(f"{hid}.hallway_pitch", hallway, errors)
+                    if not hallway and track == "main_spotlight_oral":
                         warnings.append(
-                            f"{hid}: hallway_pitch has {len(hallway.split())} words (>28); tighten to a crisp ~15-20 word claim for the 3-second human sniff test."
+                            f"{hid}: missing 'hallway_pitch' (<=20 plain words for the 3-second human sniff test)."
+                        )
+                    elif hallway and len(hallway.split()) > 25:
+                        warnings.append(
+                            f"{hid}: hallway_pitch has {len(hallway.split())} words (>25); tighten to a crisp <=20-word claim for the 3-second human sniff test."
                         )
 
                     # Qualifier-stacking & hyper-niche patchwork smell detector
-                    name_and_pitch = f"{name} {pitch}"
-                    qual_hits = QUALIFIER_SUFFIX_RE.findall(name_and_pitch)
-                    if len(set(q.lower() for q in qual_hits)) >= 2:
+                    name_quals = {q.lower() for q in QUALIFIER_SUFFIX_RE.findall(name)}
+                    both_quals = {q.lower() for q in QUALIFIER_SUFFIX_RE.findall(f"{name} {pitch}")}
+                    if len(name_quals) >= 2 or len(both_quals) >= 3:
                         warnings.append(
-                            f"{hid}: qualifier-stacking niche-drift smell ({qual_hits}); simplify to a clean macro question."
+                            f"{hid}: qualifier-stacking niche-drift smell ({sorted(both_quals)}); simplify to a clean macro question."
                         )
                     for npat, nlabel in NICHE_PATCHWORK_PATTERNS:
-                        if re.search(npat, name_and_pitch, re.I):
+                        if re.search(npat, f"{name} {pitch}", re.I):
                             warnings.append(
                                 f"{hid}: niche/patchwork local-minimum smell ({nlabel}); check whether a human researcher would dismiss this as overly niche."
                             )
@@ -483,13 +626,23 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                         f"{hid}: missing 'predictions' dict mapping shared test names to directional outcomes."
                     )
                 else:
-                    norm_preds = {
-                        str(k).strip().lower(): _normalize_direction(v)
-                        for k, v in preds.items()
-                        if str(k).strip()
-                    }
+                    norm_preds: Dict[str, str] = {}
+                    for k, v in preds.items():
+                        ks = str(k).strip().lower()
+                        if not ks:
+                            continue
+                        if v is None or isinstance(v, bool) or not isinstance(v, str) or not v.strip():
+                            errors.append(f"{hid}: prediction for '{ks}' must be a non-empty directional string (up/down/flat), got {v!r}.")
+                            continue
+                        nv = DIRECTION_MAP.get(_norm_key(v))
+                        if nv is None:
+                            errors.append(
+                                f"{hid}: unrecognized direction '{v}' for test '{ks}'; use standard directional values (up/down/flat or synonyms)."
+                            )
+                            continue
+                        norm_preds[ks] = nv
                     if not norm_preds:
-                        errors.append(f"{hid}: 'predictions' has no non-empty test keys.")
+                        errors.append(f"{hid}: 'predictions' has no valid directional entries.")
                     else:
                         all_test_keys.update(norm_preds.keys())
                         valid_hyps.append((hid, h, norm_preds))
@@ -515,6 +668,10 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 )
 
             if len(valid_hyps) >= 2:
+                if has_experiment and track == "main_spotlight_oral" and len(all_test_keys) < 2:
+                    warnings.append(
+                        "Same-Test Prediction Matrix has only 1 shared test key; add >=2 shared tests (including a control/ablation) to prevent a 1-cell tautology."
+                    )
                 for hid, _, norm_preds in valid_hyps:
                     missing = sorted(all_test_keys - set(norm_preds.keys()))
                     if missing:
@@ -539,7 +696,10 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 f"on shared tests ({sig}). Merge as variants or add a discriminating test."
                             )
 
-    # 2. Validate Stage A ('first_experiment') test design + anti_niche_audit
+    # 2. Validate Stage A ('first_experiment') test design + anti_niche_audit + Stage B
+    stage_a_est: Optional[Dict[str, Optional[float]]] = None
+    stage_b_est: Optional[Dict[str, Optional[float]]] = None
+
     if has_experiment:
         exp = spec["first_experiment"]
         if not isinstance(exp, dict):
@@ -565,18 +725,14 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 if not val:
                     errors.append(f"first_experiment.{field} is missing or empty.")
                 else:
-                    for pat in PLACEHOLDER_PATTERNS:
-                        if re.search(pat, val, re.I):
-                            errors.append(
-                                f"first_experiment.{field} contains placeholder token matching {pat}."
-                            )
+                    _check_placeholders(f"first_experiment.{field}", val, errors)
 
             # Anti-niche human sniff-test audit
             anti_niche = exp.get("anti_niche_audit")
             if anti_niche is None:
                 if track == "main_spotlight_oral":
-                    warnings.append(
-                        "first_experiment.anti_niche_audit missing (add who_cares_outside_subniche, why_not_obvious_to_human, why_not_narrow_patch to guard against niche local minima)."
+                    errors.append(
+                        "first_experiment.anti_niche_audit is required for main_spotlight_oral (add who_cares_outside_subniche, why_not_obvious_to_human, why_not_narrow_patch)."
                     )
             elif not isinstance(anti_niche, dict):
                 errors.append("first_experiment.anti_niche_audit must be a JSON object.")
@@ -586,11 +742,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     if not aval:
                         errors.append(f"first_experiment.anti_niche_audit.{afield} is missing or empty.")
                     else:
-                        for pat in PLACEHOLDER_PATTERNS:
-                            if re.search(pat, aval, re.I):
-                                errors.append(
-                                    f"first_experiment.anti_niche_audit.{afield} contains placeholder token matching {pat}."
-                                )
+                        _check_placeholders(f"first_experiment.anti_niche_audit.{afield}", aval, errors)
 
             deterministic_eval = exp.get("deterministic_eval") is True
             seeds = exp.get("num_seeds")
@@ -601,7 +753,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 )
             elif seeds < 3 and not deterministic_eval:
                 warnings.append(
-                    f"first_experiment.num_seeds={seeds}; recommend >= 3 seeds (or set deterministic_eval=true with bootstrap CI)."
+                    f"first_experiment.num_seeds={seeds}; recommend >= 3 seeds (or set deterministic_eval=true with paired/bootstrap CI)."
                 )
 
             falsif = _text(exp.get("falsification_criterion"))
@@ -612,39 +764,70 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     "first_experiment.falsification_criterion lacks a concrete numerical or directional threshold."
                 )
 
+            exp_stage = _text(exp.get("experiment_stage") or "stage_a").lower()
+            is_stage_a = exp_stage != "stage_b"
             if "resource_estimate" not in exp and isinstance(user_resources, dict):
                 warnings.append(
                     "first_experiment.resource_estimate missing while user_resources was supplied; add min_vram_gb, gpu_hours, disk_gb, api_cost_usd, and required_apis."
                 )
-            _check_resource_estimate(
-                "first_experiment", exp.get("resource_estimate"), user_resources, errors, warnings, is_stage_a=True
+            stage_a_est = _check_resource_estimate(
+                "first_experiment", exp.get("resource_estimate"), user_resources, errors, warnings, is_stage_a=is_stage_a
             )
 
-        # 2b. Stage B Spotlight/Oral escalation plan for main_spotlight_oral
-        stage_b = spec.get("stage_b_spotlight_plan")
-        if track == "main_spotlight_oral":
-            if not isinstance(stage_b, dict):
-                warnings.append(
-                    "main_spotlight_oral spec is missing 'stage_b_spotlight_plan' (generalization axes, ablations, and failure boundary unlocked if Stage A passes)."
-                )
-            else:
-                for bf in ("generalization_axes", "key_ablations", "failure_boundary_test"):
-                    if not _text(stage_b.get(bf)):
-                        warnings.append(f"stage_b_spotlight_plan.{bf} is empty; define it before full-scale testing.")
-                _check_resource_estimate(
-                    "stage_b_spotlight_plan", stage_b.get("resource_estimate"), user_resources, errors, warnings
-                )
-        elif isinstance(stage_b, dict):
-            _check_resource_estimate(
+    # 2b. Validate Stage B plan (even if first_experiment is omitted) + cumulative budget check
+    stage_b = spec.get("stage_b_spotlight_plan")
+    if stage_b is not None:
+        if not isinstance(stage_b, dict):
+            errors.append("'stage_b_spotlight_plan' must be a JSON object.")
+        else:
+            for bf in ("generalization_axes", "key_ablations", "failure_boundary_test"):
+                bval = _text(stage_b.get(bf))
+                if not bval:
+                    warnings.append(f"stage_b_spotlight_plan.{bf} is empty; define it before full-scale testing.")
+                else:
+                    _check_placeholders(f"stage_b_spotlight_plan.{bf}", bval, errors)
+            stage_b_est = _check_resource_estimate(
                 "stage_b_spotlight_plan", stage_b.get("resource_estimate"), user_resources, errors, warnings
+            )
+    elif has_experiment and track == "main_spotlight_oral":
+        exp_stage = _text(spec["first_experiment"].get("experiment_stage") or "stage_a").lower() if isinstance(spec["first_experiment"], dict) else "stage_a"
+        if exp_stage != "stage_b":
+            warnings.append(
+                "main_spotlight_oral spec is missing 'stage_b_spotlight_plan' (generalization axes, ablations, and failure boundary unlocked if Stage A passes)."
+            )
+
+    # Cumulative Stage A + Stage B budget check against user_resources
+    if stage_a_est and stage_b_est and isinstance(user_resources, dict):
+        api_budget = _num(user_resources.get("api_budget_usd"))
+        gpu_hrs_budget = _num(user_resources.get("gpu_hours_budget"))
+        disk_budget_gb = _num(user_resources.get("disk_budget_gb"))
+
+        a_api, b_api = stage_a_est.get("api_cost_usd"), stage_b_est.get("api_cost_usd")
+        if api_budget is not None and a_api is not None and b_api is not None and (a_api + b_api) > api_budget:
+            errors.append(
+                f"Cumulative API budget violation: Stage A (${a_api:.2f}) + Stage B (${b_api:.2f}) = ${a_api + b_api:.2f} exceeds stated api_budget_usd=${api_budget:.2f}."
+            )
+
+        a_gpu, b_gpu = stage_a_est.get("gpu_hours"), stage_b_est.get("gpu_hours")
+        if gpu_hrs_budget is not None and a_gpu is not None and b_gpu is not None and (a_gpu + b_gpu) > gpu_hrs_budget:
+            errors.append(
+                f"Cumulative GPU-hours violation: Stage A ({a_gpu}) + Stage B ({b_gpu}) = {a_gpu + b_gpu} exceeds stated gpu_hours_budget={gpu_hrs_budget}."
+            )
+
+        a_disk, b_disk = stage_a_est.get("disk_gb"), stage_b_est.get("disk_gb")
+        if disk_budget_gb is not None and a_disk is not None and b_disk is not None and (a_disk + b_disk) > disk_budget_gb:
+            warnings.append(
+                f"Cumulative disk usage note: Stage A ({a_disk} GB) + Stage B ({b_disk} GB) = {a_disk + b_disk} GB exceeds disk_budget_gb={disk_budget_gb} GB unless Stage A artifacts are cleaned first."
             )
 
     # 3. Black-box vs. white-box access consistency
     access = _text(spec.get("model_access")).lower()
+    gc_val = user_resources.get("gpu_count") if isinstance(user_resources, dict) else None
     inferred_blackbox = (
         not access
         and isinstance(user_resources, dict)
-        and user_resources.get("gpu_count") == 0
+        and type(gc_val) is int
+        and gc_val == 0
         and isinstance(user_resources.get("available_apis"), list)
         and len(user_resources.get("available_apis")) > 0
     )
@@ -654,6 +837,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         if has_hypotheses and isinstance(spec["hypotheses"], list):
             for h in spec["hypotheses"]:
                 if isinstance(h, dict):
+                    scoped_chunks.append(_text(h.get("name")))
                     scoped_chunks.append(_text(h.get("mechanism")))
         if has_experiment and isinstance(spec["first_experiment"], dict):
             exp = spec["first_experiment"]
@@ -665,6 +849,9 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 "pilot_kill_test",
             ):
                 scoped_chunks.append(_text(exp.get(f)))
+        if isinstance(stage_b, dict):
+            for bf in ("generalization_axes", "key_ablations", "failure_boundary_test"):
+                scoped_chunks.append(_text(stage_b.get(bf)))
         corpus = "\n".join(c for c in scoped_chunks if c)
 
         hard_hits = _find_non_negated_matches(corpus, WHITE_BOX_HARD_PATTERNS)
@@ -674,7 +861,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 f"references white-box operations: {hard_hits}."
             )
         soft_hits = _find_non_negated_matches(corpus, WHITE_BOX_SOFT_PATTERNS)
-        if soft_hits and not re.search(r"\bopen[\s-]?(source|weight|weights)\b", corpus, re.I):
+        if soft_hits and not re.search(r"\bopen[\s-]?weights?\b", corpus, re.I):
             warnings.append(
                 f"Potential black-box API limit: model_access='{access_label}' mentions {soft_hits}."
             )
@@ -687,9 +874,9 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
 
     lit_audit = spec.get("lit_review_audit")
     if lit_audit is None:
-        if has_experiment and track == "main_spotlight_oral":
-            warnings.append(
-                "lit_review_audit missing on main_spotlight_oral test spec: record wide_scan_papers, full_text_papers_read, basins_covered, critical_negative_papers, and scoop_check_done."
+        if has_experiment:
+            errors.append(
+                "lit_review_audit is required on test specs (Turn-5 adversarial scoop_check_done=true is mandatory before running experiments)."
             )
     elif not isinstance(lit_audit, dict):
         errors.append("'lit_review_audit' must be a JSON object.")
@@ -699,22 +886,42 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         crit_n = lit_audit.get("critical_negative_papers")
         basins_cov = lit_audit.get("basins_covered")
 
+        for fname, fval in [
+            ("wide_scan_papers", wide_n),
+            ("full_text_papers_read", ft_n),
+            ("critical_negative_papers", crit_n),
+        ]:
+            if fval is not None and (type(fval) is not int or fval < 0):
+                errors.append(f"lit_review_audit.{fname}={fval!r}; expected non-negative integer.")
+
+        if type(wide_n) is int and type(ft_n) is int and ft_n > wide_n:
+            errors.append(f"lit_review_audit impossible counts: full_text_papers_read ({ft_n}) > wide_scan_papers ({wide_n}).")
+        if type(wide_n) is int and type(crit_n) is int and crit_n > wide_n:
+            errors.append(f"lit_review_audit impossible counts: critical_negative_papers ({crit_n}) > wide_scan_papers ({wide_n}).")
+
+        clean_basins: List[str] = []
+        if basins_cov is not None:
+            if not isinstance(basins_cov, list) or any(not isinstance(b, str) or not b.strip() for b in basins_cov):
+                errors.append("lit_review_audit.basins_covered must be a list of non-empty basin strings.")
+            else:
+                clean_basins = list({b.strip().lower() for b in basins_cov})
+
         if track == "main_spotlight_oral":
-            if type(wide_n) is int and wide_n < 25:
+            if wide_n is None or (type(wide_n) is int and wide_n < 25):
                 warnings.append(
-                    f"Shallow wide literature scan (wide_scan_papers={wide_n}); recommend scanning 40-80 unique papers across >=3 basins."
+                    f"Shallow wide literature scan (wide_scan_papers={wide_n!r}); recommend scanning 40-80 unique papers across >=3 basins."
                 )
-            if type(ft_n) is int and ft_n < 8:
+            if ft_n is None or (type(ft_n) is int and ft_n < 8):
                 warnings.append(
-                    f"Thin full-text reading (full_text_papers_read={ft_n}); inspect >=10-15 full texts (Methods, Tables, Limitations, Appendices) before committing."
+                    f"Thin full-text reading (full_text_papers_read={ft_n!r}); inspect >=10-15 full texts (Methods, Tables, Limitations, Appendices) before committing."
                 )
-            if isinstance(basins_cov, list) and len({str(b).strip().lower() for b in basins_cov if str(b).strip()}) < 3:
+            if len(clean_basins) < 3:
                 warnings.append(
-                    f"Narrow literature basins_covered={basins_cov}; cover >=3 orthogonal macro basins to prevent local-minimum anchoring."
+                    f"Narrow literature basins_covered={clean_basins}; cover >=3 orthogonal macro basins to prevent local-minimum anchoring."
                 )
-            if type(crit_n) is int and crit_n < 2:
+            if crit_n is None or (type(crit_n) is int and crit_n < 2):
                 warnings.append(
-                    f"Echo-chamber risk (critical_negative_papers={crit_n}); include >=3-5 negative-result, critique, or benchmark-expose papers."
+                    f"Echo-chamber risk (critical_negative_papers={crit_n!r}); include >=3-5 negative-result, critique, or benchmark-expose papers."
                 )
 
         if has_experiment:
@@ -723,17 +930,21 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     "Adversarial Turn-5 scoop-check not completed (lit_review_audit.scoop_check_done != true): run targeted direct + adjacent-field synonym prior-work search before burning compute/API budget."
                 )
             sc_queries = lit_audit.get("scoop_check_queries")
-            if lit_audit.get("scoop_check_done") is True and (not isinstance(sc_queries, list) or len([q for q in sc_queries if str(q).strip()]) < 2):
-                warnings.append(
-                    "lit_review_audit.scoop_check_queries has fewer than 2 queries; include both direct mechanism queries and adjacent-subfield synonym queries."
-                )
+            if sc_queries is not None and (not isinstance(sc_queries, list) or any(not isinstance(q, str) or not q.strip() for q in sc_queries)):
+                errors.append("lit_review_audit.scoop_check_queries must be a list of non-empty query strings.")
+            elif lit_audit.get("scoop_check_done") is True:
+                uniq_q = {q.strip().lower() for q in (sc_queries or []) if isinstance(q, str) and q.strip()}
+                if len(uniq_q) < 2:
+                    warnings.append(
+                        "lit_review_audit.scoop_check_queries has fewer than 2 distinct queries; include both direct mechanism queries and adjacent-subfield synonym queries."
+                    )
 
     return errors, warnings
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Validate an anti-drift Spotlight/Oral empirical ML hypothesis, user_resources, and iteration spec JSON."
+        description="Validate an anti-drift Spotlight/Oral empirical ML hypothesis, user_resources, lit_review_audit, and iteration spec JSON."
     )
     parser.add_argument("--input", required=True, help="Path to hypothesis/iteration spec JSON file.")
     parser.add_argument("--json", action="store_true", help="Emit validation report as JSON.")

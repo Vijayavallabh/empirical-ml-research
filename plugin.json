@@ -2,14 +2,14 @@
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
   "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources with 3-point 4-axis literature harvesting (arXiv + OpenAlex), multi-basin macro search, human anti-niche filters, and anti-tunneling post-result iteration.",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
     "url": "https://github.com/Vijayavallabh"
   },
   "homepage": "https://github.com/Vijayavallabh/empirical-ml-research",
-  "repository": "https://github.com/Vijayavallabh/empirical-ml-research.git",
+  "repository": "https://github.com/Vijayavallabh/empirical-ml-research",
   "suggestedPrompts": [
     "Here are my research interest areas and ground-truth resources—map big field-wide debates across distinct basins (avoid niche micro-tweaks) and find a Spotlight/Oral hypothesis",
     "My candidate hypotheses feel too niche or stuck in a local minimum—diagnose the drift, retire the dead basin, and jump to an orthogonal macro question within my stated resources",

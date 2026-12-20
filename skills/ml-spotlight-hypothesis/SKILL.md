@@ -13,24 +13,26 @@ description: >-
 
 Start when the researcher brings **only broad interest areas** and **ground-truth resources** (no initial hypothesis, no initial code). Treat researcher-stated compute, disk space, API keys/dollar budget, and timeline as ground truth—never profile hardware or read `.env`. Stop cleanly at a validated falsifiable hypothesis + test spec ready for the researcher to run.
 
-**Core Anti-Drift & Brutal Honesty Law:** Agents drift into *suboptimal, hyper-niche local minima*, read too few positive-only papers, and sycophantically praise weak ideas. Prevent all three structurally: **harvest wide across 4 diversity axes FIRST; ask a field-wide macro question across >=3 orthogonal basins SECOND (shrinking only apparatus, never question importance); run an adversarial scoop-check BEFORE locking experiments; and tell the researcher bluntly whenever an idea is dead-on-arrival, obvious, already done, or Poster-Ceiling.**
+**Core Anti-Drift & Brutal Honesty Law:** Agents drift into *suboptimal, hyper-niche local minima*, scan too few positive-only papers, and sycophantically praise weak ideas. Prevent all three structurally: **harvest wide across 4 diversity axes FIRST; ask a field-wide macro question across >=3 orthogonal basins SECOND (shrinking only apparatus, never question importance); run an adversarial scoop-check BEFORE locking experiments; and tell the researcher bluntly whenever an idea is dead-on-arrival, obvious, already done, or Poster-Ceiling.**
 
 - **Anti-drift examples & archetypes × stated resources:** [archetypes-and-resources.md](./references/archetypes-and-resources.md)
 - **JSON schema for deterministic validation:** [spec-schema.json](./references/spec-schema.json)
 - **Standalone copy-paste prompts (Turns 0–6):** [prompt-templates.md](./references/prompt-templates.md)
 - **Empirical evidence & NeurIPS/ICLR/ICML Oral/Spotlight criteria:** [source-evidence.md](./references/source-evidence.md)
 
-## Script Path Resolution
+## Cross-Platform Script & Subagent Resolution
 
-- **Claude Code:** `"${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py"` (`lit_harvest.py`, `validate_hypothesis_spec.py`)
-- **Antigravity:** `<plugin_root>/scripts/<script>.py` (two directories above this `SKILL.md`)
+Resolve `<PLUGIN_ROOT>` once for your environment (use `python` on Windows, `python3` on macOS/Linux; keep CLI commands single-line so they work in both bash and Windows PowerShell):
+- **Claude Code (bash):** `"$CLAUDE_PLUGIN_ROOT"`
+- **Claude Code (Windows PowerShell):** `"$env:CLAUDE_PLUGIN_ROOT"`
+- **Antigravity:** absolute directory two levels above this `SKILL.md`
 
 ## Entry-Point Router
 
 | What the researcher has right now | Start at |
 | :--- | :--- |
-| Broad interest areas + stated resources (no papers/hypothesis yet) | **Turn 0** (Macro Debates & 4-Axis Wide Harvest Plan) |
-| Harvested corpus (`lit_harvest.json`) ready to triage | **Turn 1** (2-Tier Funnel: 40–80 Scan → 10–15 Full-Text Reads) |
+| Broad interest areas + stated resources (no papers/hypothesis yet) | **Turn 0** (Macro Debates, State Ledger & 4-Axis Wide Harvest) |
+| Harvested corpus (`lit_wide_scan.json`) ready to triage | **Turn 1** (2-Tier Funnel: 40–80 Scan → 10–15 Full-Text Reads) |
 | Grounded Frontier Map (no chosen gap yet) | **Turn 2** (Anti-Niche Gap Filter + Optional Micro-Probe) |
 | Verified macro gaps / failure slices across basins | **Turn 3** (Multi-Basin Portfolio of Competing Hypotheses) |
 | Too-niche, obvious, or **Poster-Ceiling** candidate batch | **Turn 4** (Local-Minimum Diagnosis & Hard Basin Jump) |
@@ -41,72 +43,67 @@ Start when the researcher brings **only broad interest areas** and **ground-trut
 
 Execute **one turn at a time**, pause for human taste/steering, and enforce `rules/AGENTS.md` strictly.
 
-### Turn 0 — Macro Debates & 4-Axis Wide Literature Harvest (Point 1 Lit Review)
-Collect only missing context: `interest_areas`, ground-truth `user_resources` (GPUs/VRAM, GPU-hours, disk GB, API keys & USD cap, model access, timeline), and `target_track` (`main_spotlight_oral` default; `workshop_oral` *only* when explicitly targeting a workshop).
-1. **Macro-First Mapping:** List **5 big, high-stakes debates or widely assumed beliefs** inside `interest_areas` spanning **>=3 orthogonal problem basins** (`consensus_objective`, `data_distribution`, `inference_scaling`, `agent_coordination`, `evaluation_validity`, `representation_structure`).
-2. **Brutal Resource Reality Check:** Be blunt up front if their preferred sub-problem cannot yield a Main Spotlight/Oral on their stated VRAM, disk GB, or API budget—pivot to feasible high-leverage archetypes (or ask explicitly about `workshop_oral`).
-3. **Wide 4-Axis Harvest (Target: 40–80 unique scanned papers across 9–12 queries):** Design queries spanning **all 4 mandatory diversity axes**:
-   - **Axis 1 — Basins:** >=3 orthogonal macro basins.
-   - **Axis 2 — Stance (Pro + Contra):** At least **3–4 queries explicitly targeting negative results, failure analyses, critiques, or benchmark flaws** (`"fails"`, `"rethinking"`, `"illusion"`, `"bias"`, `"without"`, `"matched compute"`).
-   - **Axis 3 — Time Horizon:** Bleeding-edge arXiv preprints (last 6–12 months) + canonical accepted NeurIPS/ICLR/ICML papers (1–3 yrs) + foundational classics (3+ yrs via backward citation snowballing).
+### Turn 0 — Macro Debates, Persistent Ledger Init & 4-Axis Wide Harvest (Point 1 Lit Review)
+Collect only missing context: `interest_areas`, ground-truth `user_resources` (GPUs/VRAM, GPU-hours, disk GB, API keys & USD cap, model access, timeline), and `target_track` (`main_spotlight_oral` default; `workshop_oral` *only* when explicitly targeting a workshop—record `workshop_justification`).
+1. **Initialize `hypothesis_ledger.md` at Turn 0** (so state survives Turn 4 fresh-session resets and carries into `ml-result-iteration`): record the **Budget Ledger** (`initial`, `cumulative_spent_incl_crashes = 0`, `remaining`), empty **Abandoned Basins**, and **Verified Literature Registry**.
+2. **Macro-First Mapping:** List **5 big, high-stakes debates or widely assumed beliefs** inside `interest_areas` spanning **>=3 canonical orthogonal basins** (`consensus_objective`, `data_distribution`, `inference_scaling`, `agent_coordination`, `evaluation_validity`, `representation_structure`).
+3. **Brutal Resource Reality Check:** Be blunt up front if their preferred sub-problem cannot yield a Main Spotlight/Oral on their stated VRAM, disk GB, or API budget—pivot to feasible high-leverage archetypes (or ask explicitly about `workshop_oral`).
+4. **Wide 4-Axis Harvest (Target: 40–80 unique scanned papers across 9–12 queries):** Write queries to `queries.json` (`{basin: [q1, q2, ...]}`) spanning **all 4 mandatory diversity axes**:
+   - **Axis 1 — Basins:** >=3 canonical orthogonal basins.
+   - **Axis 2 — Stance (Pro + Contra):** >=3–4 queries explicitly targeting negative results, failure analyses, critiques, or benchmark flaws (`"fails"`, `"rethinking"`, `"illusion"`, `"judge bias"`, `"matched compute"`).
+   - **Axis 3 — Time Horizon:** Bleeding-edge arXiv preprints (last 6–12 months) + canonical accepted NeurIPS/ICLR/ICML papers (1–3 yrs) + foundational classics (4+ yrs via backward citation snowballing).
    - **Axis 4 — Cross-Subfield Synonyms & Artifacts:** Alternative terminology from adjacent fields (RL/control/statistics/systems/HCI), OpenReview critiques, and public repos/benchmarks.
-4. **Execute deterministically when online** via `lit_harvest.py` (public arXiv + OpenAlex, zero API keys needed):
-   ```bash
-   python "${CLAUDE_PLUGIN_ROOT}/scripts/lit_harvest.py" search \
-     --query "agent_coordination::multi-agent LLM debate reasoning" \
-     --query "agent_coordination::multi-agent debate fails matched compute" \
-     --query "evaluation_validity::LLM benchmark judge bias leakage" \
-     --query "inference_scaling::test-time compute parallel sampling scaling" \
-     --per-query 8 --snowball-top 3 --mode wide_scan \
-     --output lit_wide_scan.json --markdown-out lit_wide_scan.md
+5. **Execute deterministically when online** via `lit_harvest.py` (single-line command, works in bash & PowerShell; add `--arxiv-cats cs.LG,cs.CL,cs.AI,stat.ML` to filter out non-ML noise):
+   ```text
+   python "<PLUGIN_ROOT>/scripts/lit_harvest.py" search --queries-file queries.json --arxiv-cats cs.LG,cs.CL,cs.AI,stat.ML --per-query 8 --snowball-top 3 --mode wide_scan --output lit_wide_scan.json --markdown-out lit_wide_scan.md
    ```
    *(If offline, emit the exact queries and ask the user for papers—never fabricate citations from memory.)*
 
 ### Turn 1 — 2-Tier Funnel: Triage 40–80 Scan → 10–15 Deep Full-Text Reads
-1. Inspect `lit_wide_scan.md` and `diversity_report` (fix any warning: `<30` unique papers, `<3` basins, `<3` critical/negative papers, or missing bleeding-edge/foundational coverage).
-2. Select the **10–15 highest-signal papers** (3–5 per basin, including **>=4 critical/negative-stance papers** and top OpenReview/GitHub baselines) and read their **actual full texts** (Methods, Experiment Tables, Limitations, Appendices—admit plainly whenever only an abstract was read, tagging `[ABSTRACT ONLY]`).
-3. Output a grounded **Multi-Basin Frontier Map**:
-   `Basin | Paper & Year | Stance (Pro/Critique) | Widely Assumed Claim | Strongest Public Baseline | Public Dataset & Disk GB | Documented Contradiction/Crack | Provenance`.
+1. Inspect `lit_wide_scan.md` and `diversity_report` (fix any warning: `<30` unique papers, `<3` basins, `<3` critical/negative papers, high Jaccard basin overlap, or missing bleeding-edge/foundational coverage).
+2. Select the **10–15 highest-signal papers** (3–5 per basin, including **>=4 critical/negative-stance papers** and top public baselines) and inspect their **actual full texts** (Methods, Experiment Tables, Limitations, Appendices). Set `grounding_mode: "full_text"` ONLY when full texts were inspected; otherwise honestly set `grounding_mode: "abstract_only"` and label every abstract-only entry `[ABSTRACT ONLY]`.
+3. Output a grounded **Multi-Basin Frontier Map** (and log key papers/URLs in `hypothesis_ledger.md`):
+   `Basin | Paper & Year | Stance (Pro/Critique) | Widely Assumed Claim | Strongest Public Baseline | Exact Public Dataset & Disk GB | Documented Contradiction/Crack | Provenance`.
    Exclude datasets/baselines exceeding stated `user_resources`. Label recalled facts `[UNVERIFIED — CHECK MANUALLY]`.
 
 ### Turn 2 — Human Anti-Niche Gap Filter + Optional Micro-Probe
 Extract 3–5 macro gaps spanning **>=2 distinct basins** anchored strictly to inspected evidence (else `"NOT DOCUMENTED IN INPUTS"`). Before keeping ANY gap, run the **4 Human Anti-Niche Filters** and DELETE failures:
-1. **15-Word Hallway Filter:** Understandable outside your sub-sub-field in <=15 plain words?
+1. **<=20-Word Hallway Filter:** Understandable outside your sub-sub-field in <=20 plain words?
 2. **Not-Obvious Filter:** Would a senior researcher be surprised by at least one outcome rather than saying *"obviously true"*?
 3. **No Micro-Corner / Qualifier-Stacking Filter:** Kill tiny percentile subsets, 4-adjective stacks, or `"combine X + Y"` tweaks.
 4. **High-Stakes Filter:** Does resolving it change how practitioners train, prompt, evaluate, or spend compute/API dollars?
-- *Optional Zero-Hypothesis Micro-Probe:* If papers alone are thin, suggest ONE tiny diagnostic (50–200 examples on one public baseline) to expose a real macro anomaly before Turn 3.
+- *Optional Zero-Hypothesis Micro-Probe:* If papers alone are thin, suggest ONE tiny diagnostic (50–200 examples on a dedicated discovery split—never the final evaluation split!) to expose a real macro anomaly before Turn 3.
 
 ### Turn 3 — Multi-Basin Portfolio Synthesis (Diverge BEFORE Converging!)
-Generate **3–4 Spotlight-caliber hypotheses spanning AT LEAST 2–3 ORTHOGONAL BASINS**, paired with a mundane/confounder baseline (`is_mundane_baseline: true`):
-1. **`basin`** & **`archetype`** matching stated resources.
+Generate **3–4 Spotlight-caliber hypotheses spanning AT LEAST 2–3 CANONICAL BASINS**, paired with a mundane/confounder baseline (`is_mundane_baseline: true`):
+1. **`basin`** (canonical basin tag) & **`archetype`** matching stated resources. (If `consensus_refutation`, cite >=2 real papers asserting the consensus and require faithful reference-baseline parity—never a strawman.)
 2. **`hallway_pitch`** (<=20 plain words, zero jargon).
 3. **`sac_significance_pitch`** (1-sentence community impact) & plain 1–2 sentence **`mechanism`**.
-4. **Resource Footprint Estimate:** `min_vram_gb`, `gpu_hours`, `disk_gb`, `api_cost_usd`, `required_apis` fitting stated `user_resources`.
-5. **Same-Test Prediction Matrix:** Competing explanations inside each test must predict **different directional outcomes (`up | down | flat`) under the exact same controlled test**. Do not force a winner before human steering.
+4. **Resource Footprint Estimate:** `min_vram_gb`, `gpu_hours`, `disk_gb`, `api_cost_usd`, `required_apis` fitting stated `user_resources` (explicitly check arithmetic: `conditions * tasks * seeds * cost_per_task * 1.3_retry_factor`).
+5. **Same-Test Prediction Matrix:** Use strict directional values (`up | down | flat`) across **>=2 shared diagnostic tests** (including at least 1 control/ablation test where competing or mundane hypotheses diverge). Do not force a winner before human steering.
 
 ### Turn 4 — Local-Minimum Diagnosis & Hard Basin Jump
-Whenever a batch smells **too niche, obvious, patched together, or Poster-Ceiling**, open a **fresh session** carrying only `user_resources`, verified Frontier Map/slices, and the drifted batch:
-1. **Drift Autopsy:** Name the exact drift cause and **retire the drifted basin explicitly (`abandoned_basins`)**.
-2. **Two Hard Basin Jumps:** **(A)** Invert a field-wide consensus belief; **(B)** Leap to an untouched macro basin testable cleanly within stated resources. (If leaping to an unharvested basin, run `lit_harvest.py search --mode basin_jump` before Turn 5!)
+Whenever a batch smells **too niche, obvious, patched together, or Poster-Ceiling**, open a **fresh session** carrying ONLY `hypothesis_ledger.md` (with `user_resources` and retired basins), verified Frontier Map/slices, and the drifted batch:
+1. **Drift Autopsy:** Name the exact drift cause and **record the drifted basin in `hypothesis_ledger.md`'s Abandoned Basins** *(note: `iteration_context.abandoned_basins` is serialized into JSON starting on Round >= 2)*.
+2. **Two Hard Basin Jumps:** **(A)** Invert a field-wide consensus belief; **(B)** Leap to an untouched canonical basin testable cleanly within stated resources. (Run `lit_harvest.py search --mode basin_jump` on any unharvested basin before Turn 5!)
 3. **Honesty Gate:** If nothing clears the bar, say plainly **"NO SPOTLIGHT-CALIBER HYPOTHESIS YET"** (or **"NO WORKSHOP-ORAL HYPOTHESIS YET"**) and state why running any current candidate wastes compute/API budget. Never silently downgrade `main_spotlight_oral` to `workshop_oral`.
 
 ### Turn 5 — Mandatory Adversarial Scoop-Check (Point 2 Lit Review) + Brutally Honest SAC Kill-Gate
-**Never skip the fresh scoop-check—Turn 1's 40–80 paper scan will NOT catch adjacent-field synonyms or last-month preprints matching a newly synthesized hypothesis!**
-1. Run an **Adversarial Scoop-Check (15–30 targeted papers across 4–6 queries)** specifically trying to **KILL / SCOOP** each surviving hypothesis using exact mechanism terms, recent arXiv preprints, **2–3 adjacent-subfield synonym translations**, and specific ablation/baseline terms:
-   ```bash
-   python "${CLAUDE_PLUGIN_ROOT}/scripts/lit_harvest.py" search \
-     --query "direct_mechanism::<exact mechanism + baseline>" \
-     --query "synonym_adjacent_field::<what RL/stats/systems calls the same idea>" \
-     --query "recent_scoop_check::<specific claim + negative/ablation keywords>" \
-     --per-query 8 --sort recent --mode scoop_check \
-     --output lit_scoop_check.json --markdown-out lit_scoop_check.md
+**Never skip the fresh scoop-check—Turn 1's scan will NOT catch adjacent-field synonyms or last-month preprints matching a newly synthesized hypothesis!**
+1. Run an **Adversarial Scoop-Check (15–30 targeted papers across 4–6 queries)** specifically trying to **KILL / SCOOP** each surviving hypothesis using exact mechanism terms, recent arXiv preprints (`--sort recent --mode scoop_check`), **2–3 adjacent-subfield synonym translations**, and specific ablation/baseline terms:
+   ```text
+   python "<PLUGIN_ROOT>/scripts/lit_harvest.py" search --queries-file scoop_queries.json --arxiv-cats cs.LG,cs.CL,cs.AI,stat.ML --per-query 8 --sort recent --mode scoop_check --output lit_scoop_check.json --markdown-out lit_scoop_check.md
    ```
-2. Delegate top 1–3 survivors + `user_resources` + Frontier Map + `lit_scoop_check.md` to **`ml-sac-reviewer`** (read-only fresh context) to run the **3-Second Human Sniff Test**, blunt **3/10 rejection meta-review**, prior-work overlap audit, matched-baseline/Popperian check, and hard resource check. Hold ground under pushback unless new evidence closes the fatal flaw.
+2. **Run the Fresh-Context Senior Area Chair Kill-Gate** (passing ONLY the top 1–3 candidates, `user_resources`, Frontier Map, and `lit_scoop_check.json`/`md`—never the ideation chat history!):
+   - **Claude Code:** Delegate to read-only subagent `empirical-ml-research:ml-sac-reviewer`.
+   - **Antigravity:** Read `<PLUGIN_ROOT>/agents/ml-sac-reviewer.md` and spawn a fresh read-only subagent via `invoke_subagent` with that rubric + the isolated artifacts above. *(If subagents are unavailable, ask the user to paste Turn 5 from `prompt-templates.md` into a fresh chat.)*
+   Audit the **3-Second Human Sniff Test**, blunt **3/10 rejection meta-review**, `queries_executed` inside `lit_scoop_check.json` (catching cherry-picked queries), strongest matched baseline, dataset/snapshot/tuning/harness parity, Popperian validity, and resource math. Hold ground under pushback unless new evidence closes the fatal flaw.
 
 ### Turn 6 — Falsifiable Test Design (`spec.json`) & Deterministic Validation
-Serialize the winning hypothesis, `user_resources`, `lit_review_audit` (`wide_scan_papers`, `full_text_papers_read`, `basins_covered`, `critical_negative_papers`, `scoop_check_done: true`, `scoop_check_queries`), `first_experiment` (with `anti_niche_audit`, Stage A `<=10–15%` kill test), and `stage_b_spotlight_plan` (for `main_spotlight_oral`) conforming to [spec-schema.json](./references/spec-schema.json), and validate deterministically:
-```bash
-python "${CLAUDE_PLUGIN_ROOT}/scripts/validate_hypothesis_spec.py" --input <path/to/spec.json>
+Serialize the winning hypothesis, `user_resources`, `grounding_mode` (`full_text | abstract_only`), optional `workshop_justification` (if `workshop_oral`), `lit_review_audit` (`wide_scan_papers`, `full_text_papers_read`, `basins_covered`, `critical_negative_papers`, `scoop_check_done: true`, `scoop_check_queries`), `first_experiment` (with exact named datasets/splits, pinned model snapshots, tuning & harness parity, `anti_niche_audit`, `experiment_stage: "stage_a"`, `df`-aware `p < 0.05` / paired-item CI falsification criterion, Stage A `<=10–15%` kill test), and `stage_b_spotlight_plan` (for `main_spotlight_oral`, with `Stage A + Stage B <= total budget`) conforming to [spec-schema.json](./references/spec-schema.json).
+
+Validate deterministically (single-line command):
+```text
+python "<PLUGIN_ROOT>/scripts/validate_hypothesis_spec.py" --input spec.json
 ```
-Resolve every `[ERROR]` (including missing `scoop_check_done: true`) and inspect every `[WARN]`. Once the researcher executes the experiment and brings back results, switch to **`ml-result-iteration`**.
+Resolve every `[ERROR]` (including cumulative budget overruns, missing `lit_review_audit`/`scoop_check_done`, missing `anti_niche_audit`, or non-standard prediction directions) and inspect every `[WARN]`. Once the researcher runs the test and brings back results, switch to **`ml-result-iteration`**.

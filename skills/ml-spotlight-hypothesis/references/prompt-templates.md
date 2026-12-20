@@ -57,7 +57,7 @@ Rules:
 From our Multi-Basin Frontier Map, extract 3–5 macro gaps spanning >=2 distinct basins capable of supporting [TARGET_TRACK] within [USER_RESOURCES]. Do NOT propose methods yet.
 
 Before listing ANY gap, apply the 4 Human Anti-Niche Filters and DELETE failures immediately:
-1. 15-Word Hallway Filter: Plain-English pitch understandable outside the sub-sub-field?
+1. <=20-Word Hallway Filter: Plain-English pitch understandable outside the sub-sub-field?
 2. Not-Obvious Filter: Would a senior PhD be surprised rather than saying "obviously true"?
 3. Anti-Patchwork Filter: Reject 4-adjective qualifier stacks, micro-percentile subsets, or "combine X + Y".
 4. High-Stakes Filter: Does it change how practitioners train, prompt, evaluate, or spend compute/API dollars?
@@ -137,11 +137,11 @@ Design the cleanest falsifiable test contract for [TARGET_TRACK] within [USER_RE
 
 Surviving hypothesis: [PASTE_SURVIVING_HYPOTHESIS]
 
-Output JSON conforming to spec-schema.json including user_resources and lit_review_audit (wide_scan_papers, full_text_papers_read, basins_covered, critical_negative_papers, scoop_check_done=true, scoop_check_queries):
-1. Stage A (first_experiment — <=10–15% of stated compute/API budget):
-   One-sentence hypothesis, conditions & seeds, strongest matched baseline & parity, primary + guardrail metrics, key control + Popperian implication check, numerical falsification bar, asymmetric null-result plan + bug-vs-null diagnostic, Stage A resource_estimate, AND anti_niche_audit (who_cares_outside_subniche, why_not_obvious_to_human, why_not_narrow_patch).
+Output JSON conforming to spec-schema.json including user_resources, grounding_mode ("full_text" or "abstract_only"), optional workshop_justification (if workshop_oral), and lit_review_audit (wide_scan_papers, full_text_papers_read, basins_covered, critical_negative_papers, scoop_check_done=true, scoop_check_queries):
+1. Stage A (first_experiment with experiment_stage="stage_a", <=10–15% of stated compute/API budget):
+   One-sentence hypothesis, exact named datasets & disjoint splits, pinned model snapshots, conditions & seeds, strongest matched baseline (compute/API/tuning/harness parity), primary + guardrail metrics, key control + Popperian implication check, numerical falsification bar using df-aware two-sided Welch p < 0.05 (e.g., t >= 2.78 at df=4 for n=3 seeds, plus paired item-level CI on fixed benchmarks), asymmetric null-result plan + bug-vs-null diagnostic, Stage A resource_estimate (verifying arithmetic), AND anti_niche_audit (who_cares_outside_subniche, why_not_obvious_to_human, why_not_narrow_patch).
 2. Stage B (stage_b_spotlight_plan — unlocked ONLY if Stage A passes; optional/lean if workshop_oral):
-   generalization_axes (>=2 model families/scales/domains), key_ablations, failure_boundary_test, and Stage B resource_estimate fitting remaining [USER_RESOURCES].
+   generalization_axes (>=2 pinned model families/scales/domains on disjoint Stage B splits), key_ablations, failure_boundary_test, and Stage B resource_estimate (verifying Stage A + Stage B <= total [USER_RESOURCES]).
 
 Stop after generating spec.json so we can validate it with validate_hypothesis_spec.py before I run the test.
 ```

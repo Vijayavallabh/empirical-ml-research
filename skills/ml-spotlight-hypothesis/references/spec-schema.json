@@ -51,8 +51,8 @@
       "resource_estimate": {
         "min_vram_gb": 0,
         "gpu_hours": 0,
-        "disk_gb": 2,
-        "api_cost_usd": 140,
+        "disk_gb": 5,
+        "api_cost_usd": 160,
         "required_apis": [
           "OPENAI_API_KEY",
           "ANTHROPIC_API_KEY"
@@ -72,19 +72,20 @@
     }
   ],
   "first_experiment": {
-    "one_sentence_hypothesis": "At equal API dollar spend, unverified multi-agent debate fails to beat single-agent best-of-N sampling, whereas execution-verified multi-agent loops outperform best-of-N by at least 8% pass@1.",
-    "conditions": "Single-agent best-of-N vs. 3-agent free-form debate vs. execution-verified agent on 100 verifiable coding and math tasks across 3 seeds.",
-    "strongest_baseline": "Dollar-matched single-agent best-of-N majority/verifier sampling with identical prompt quality and tool timeout.",
-    "baseline_compute_parity": "Matched $0.15/task average API spend, identical token caps, and identical sandbox runtime budget.",
-    "primary_metric": "Task pass@1 rate at matched API dollars (higher is better).",
+    "experiment_stage": "stage_a",
+    "one_sentence_hypothesis": "At equal API dollar spend, unverified multi-agent debate fails to beat single-agent best-of-N sampling, whereas execution-verified multi-agent loops outperform both best-of-N and dummy reflection by at least 8% pass@1.",
+    "conditions": "Four arms (single-agent best-of-N, 3-agent free-form debate, dummy reflection control, execution-verified loop) evaluated on a dedicated 50-task Stage A split (25 HumanEval+ and 25 MATH-500 held-out items, disjoint from Stage B) using pinned model snapshot gpt-4o-mini-2024-07-18 across 3 seeds with interleaved A/B calls and identical parser/sandbox harness.",
+    "strongest_baseline": "Dollar-matched single-agent best-of-N sampling tuned with the same prompt-engineering budget, exact model snapshot, and sandbox timeout as H1.",
+    "baseline_compute_parity": "Matched $0.03/task target API spend on Stage A mini-tier model (4 arms x 50 tasks x 3 seeds x $0.03 = $18.00 <= $20 cap), identical token caps, identical tuning iterations, and <=10% actual dollar variance across arms.",
+    "primary_metric": "Task pass@1 rate at matched API dollars (higher is better), scored with intent-to-treat fail_value=0.0 on timeouts/parse errors.",
     "guardrail_metric": "End-to-end latency and actual API dollars per solved task (<=10% variance from target spend).",
-    "key_control": "Dummy self-reflection loop matching turn count and tokens without external execution feedback.",
+    "key_control": "Dummy self-reflection loop matching turn count, tokens, and API dollars without external execution feedback.",
     "popperian_implication_check": "If extra reflection turns alone rather than external verification drive gains, the dummy reflection control matches H1 and falsifies the verification claim.",
-    "pilot_kill_test": "3-seed Stage A pilot on 50 held-out tasks capped at $20 total API spend comparing baseline, debate, dummy control, and verified loop.",
-    "falsification_criterion": "Unverified debate beats dollar-matched best-of-N by >= 5% OR verified loop fails to beat both best-of-N and dummy reflection by >= 8% (Welch t >= 1.96 across 3 seeds).",
+    "pilot_kill_test": "3-seed Stage A pilot on the 50-task split capped at $20 total API spend (10% of $200 budget) comparing baseline, debate, dummy control, and verified loop.",
+    "falsification_criterion": "Unverified debate beats dollar-matched best-of-N by >= 5% (two-sided Welch p < 0.05) OR verified loop fails to beat both best-of-N and dummy reflection by >= 8% at two-sided Welch p < 0.05 (t >= 2.78 at df=4 across 3 seeds, plus paired item-level bootstrap 95% CI > 0).",
     "null_result_rules_out": "External verification providing a superior return per API dollar over simple independent sampling on verifiable reasoning tasks.",
     "null_result_does_not_rule_out": "Benefits emerging only on very long-horizon (>30-step) tasks where single-shot sampling has near-zero success.",
-    "bug_vs_null_diagnostic": "Audit 10 trajectories to confirm verifier execution exit codes match ground-truth tests and verify actual per-task API dollar logs match within 5%.",
+    "bug_vs_null_diagnostic": "Audit 10 trajectories to confirm verifier execution exit codes match ground-truth tests, parser error rates match across arms, and logged per-task API dollars match within 10%.",
     "anti_niche_audit": {
       "who_cares_outside_subniche": "Every LLM agent, reasoning, and test-time compute researcher deciding whether multi-agent orchestration justifies its cost over parallel sampling.",
       "why_not_obvious_to_human": "Dozens of highly cited papers claim multi-agent debate improves reasoning, yet rarely control for exact dollar/token parity against simple parallel sampling.",
@@ -103,9 +104,9 @@
     }
   },
   "stage_b_spotlight_plan": {
-    "generalization_axes": "Replicate across two distinct frontier model families (OpenAI and Anthropic) on coding, math, and stateful tool-use benchmarks across 4 spend levels ($0.05 to $0.50/task).",
-    "key_ablations": "Vary agent count (2 vs 3 vs 5), verifier noise/false-positive rate, and heterogeneous-model debate vs. single-model parallel sampling.",
-    "failure_boundary_test": "Evaluate on open-ended tasks with noisy/unverifiable intermediate feedback, where H1 predicts execution verification collapses back to best-of-N.",
+    "generalization_axes": "Replicate on disjoint Stage B splits across two pinned frontier model families (OpenAI and Anthropic) on HumanEval+, MATH-500, and SWE-bench Lite across 3 spend levels ($0.05 to $0.25/task) with paired item-level bootstrap CIs.",
+    "key_ablations": "Vary agent count (2 vs 3 vs 5), verifier noise/false-positive rate, and heterogeneous-model debate vs. single-model parallel sampling at matched spend.",
+    "failure_boundary_test": "Evaluate on open-ended tasks with noisy/unverifiable intermediate feedback, where H1 predicts execution verification collapses back to best-of-N (verified via TOST equivalence).",
     "resource_estimate": {
       "min_vram_gb": 0,
       "gpu_hours": 0,

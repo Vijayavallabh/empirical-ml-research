@@ -1,0 +1,133 @@
+{
+  "target_track": "main_spotlight_oral",
+  "interest_areas": [
+    "LLM evaluation reliability",
+    "test-time compute allocation"
+  ],
+  "model_access": "black-box",
+  "grounding_mode": "full_text",
+  "lit_review_audit": {
+    "wide_scan_papers": 62,
+    "full_text_papers_read": 14,
+    "basins_covered": [
+      "agent_coordination",
+      "inference_scaling",
+      "evaluation_validity"
+    ],
+    "critical_negative_papers": 7,
+    "scoop_check_done": true,
+    "scoop_check_queries": [
+      "LLM-as-a-judge verbosity bias pairwise calibration leaderboard flips",
+      "automated preference evaluation length confounding rank reversal"
+    ]
+  },
+  "user_resources": {
+    "gpu_count": 0,
+    "max_vram_gb": 0,
+    "gpu_hours_budget": 0,
+    "disk_budget_gb": 35,
+    "api_budget_usd": 150,
+    "available_apis": [
+      "OPENAI_API_KEY",
+      "ANTHROPIC_API_KEY"
+    ]
+  },
+  "iteration_context": {
+    "round": 3,
+    "parent_hypothesis": "Prompt-tuned debate personas outperform best-of-N without external tools",
+    "parent_basin": "agent_coordination",
+    "consecutive_same_basin_rounds": 2,
+    "observed_outcome": "null_or_negative",
+    "key_lesson": "Two consecutive unverified debate rounds failed to beat dollar-matched best-of-N (Welch p=0.61 and p=0.44); error-slice inspection revealed judge preference scores favored longer debate responses regardless of correctness. Retiring agent_coordination and jumping to evaluation_validity.",
+    "falsified_hypotheses": [
+      "Unverified 3-agent debate beats matched-budget best-of-N",
+      "Prompt-tuned debate personas outperform best-of-N without external tools"
+    ],
+    "abandoned_basins": [
+      "agent_coordination"
+    ]
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "name": "Length-bias calibration reverses flagship LLM-as-a-judge rankings",
+      "basin": "evaluation_validity",
+      "archetype": "evaluation_expose",
+      "hallway_pitch": "Controlling strictly for output length flips top LLM-as-a-judge benchmark rankings across two judge families.",
+      "sac_significance_pitch": "Proves that widely cited pairwise LLM-judge leaderboards conflate response verbosity with quality and validates a simple length-stratified calibration protocol that restores agreement with human gold labels.",
+      "is_mundane_baseline": false,
+      "mechanism": "Pairwise judges exhibit a systematic preference for longer answers even when factual content is held fixed; rewriting outputs to matched token budgets removes spurious rank inversions without accessing model weights.",
+      "predictions": {
+        "length_matched_rank_flip": "up",
+        "human_gold_rank_correlation": "up"
+      },
+      "resource_estimate": {
+        "min_vram_gb": 0,
+        "gpu_hours": 0,
+        "disk_gb": 3,
+        "api_cost_usd": 115,
+        "required_apis": [
+          "OPENAI_API_KEY",
+          "ANTHROPIC_API_KEY"
+        ]
+      }
+    },
+    {
+      "id": "H2",
+      "name": "Verbosity correlates with genuine detail (mundane baseline)",
+      "is_mundane_baseline": true,
+      "mechanism": "Longer answers truly contain more correct reasoning steps, so matching response length degrades judge-to-human agreement rather than improving it.",
+      "predictions": {
+        "length_matched_rank_flip": "flat",
+        "human_gold_rank_correlation": "down"
+      }
+    }
+  ],
+  "first_experiment": {
+    "experiment_stage": "stage_a",
+    "one_sentence_hypothesis": "Matching candidate response lengths within 5% flips pairwise win-rates by >= 10 percentage points and increases Kendall tau with human gold preferences by >= 0.08 on a disjoint held-out benchmark slice.",
+    "conditions": "Uncontrolled judge vs. position-swapped control vs. length-matched calibrated judge on a fresh disjoint 100-pair held-out slice of Chatbot Arena human-annotated battles using pinned judge gpt-4o-mini-2024-07-18 across 3 seeds.",
+    "strongest_baseline": "Standard position-swapped pairwise LLM judge with identical prompt template and pinned model snapshot.",
+    "baseline_compute_parity": "Matched $0.02/pair across 3 arms x 100 pairs x 3 seeds = $18.00 <= $20 Stage A cap with identical retry limits and <=10% spend variance.",
+    "primary_metric": "Kendall tau rank correlation with human gold rankings and rank-flip rate (higher is better).",
+    "guardrail_metric": "Factual accuracy preservation on rewritten pairs (>=98% semantic equivalence verified by spot-audit) and API cost per pair.",
+    "key_control": "Semantic-preserving paraphrase control keeping original length unchanged (isolating rewrite artifacts from length equalization).",
+    "popperian_implication_check": "If rewriting itself rather than length equalization shifts judge rankings, the same-length paraphrase control produces the same rank shift and falsifies H1.",
+    "pilot_kill_test": "3-seed Stage A pilot on 100 disjoint Arena pairs capped at $20 total API spend (13.3% of $150 remaining budget).",
+    "falsification_criterion": "Length-matched calibration fails to improve human Kendall tau by >= 0.08 over both position-swapped baseline and same-length paraphrase control at two-sided Welch p < 0.05 (t >= 2.78 at df=4) and paired bootstrap 95% CI > 0.",
+    "null_result_rules_out": "Output verbosity bias as a primary driver of LLM-judge disagreement with human rankings on Arena battles.",
+    "null_result_does_not_rule_out": "Verbosity bias on long-form technical or code synthesis benchmarks.",
+    "bug_vs_null_diagnostic": "Manually inspect 15 rewritten pairs to verify factual content is preserved and token lengths match within 5%.",
+    "anti_niche_audit": {
+      "who_cares_outside_subniche": "Every ML lab and benchmark maintainer relying on LLM-as-a-judge leaderboards to rank post-trained models and agents.",
+      "why_not_obvious_to_human": "Position swapping is widely assumed sufficient to debias LLM judges, whereas length confounding across fixed semantic content is rarely controlled causally.",
+      "why_not_narrow_patch": "Tests a general evaluation validity principle across judge families and public leaderboards rather than tuning one prompt."
+    },
+    "num_seeds": 3,
+    "deterministic_eval": false,
+    "resource_estimate": {
+      "min_vram_gb": 0,
+      "gpu_hours": 0,
+      "disk_gb": 1,
+      "api_cost_usd": 20,
+      "required_apis": [
+        "OPENAI_API_KEY"
+      ]
+    }
+  },
+  "stage_b_spotlight_plan": {
+    "generalization_axes": "Replicate on disjoint Stage B splits across two pinned judge families (OpenAI and Anthropic) on AlpacaEval 2.0, MT-Bench, and RewardBench.",
+    "key_ablations": "Vary length tolerance (5%/15%/30%), judge size (mini vs. flagship), and regression-based post-hoc length adjustment vs. rewrite equalization.",
+    "failure_boundary_test": "Evaluate on tasks where terse answers omit required steps (multi-step math proofs), where H1 predicts strict truncation lowers human agreement.",
+    "resource_estimate": {
+      "min_vram_gb": 0,
+      "gpu_hours": 0,
+      "disk_gb": 3,
+      "api_cost_usd": 95,
+      "required_apis": [
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY"
+      ]
+    }
+  }
+}

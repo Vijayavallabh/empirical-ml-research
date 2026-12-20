@@ -1,3 +1,5 @@
+import datetime
+import importlib.util
 import json
 import re
 import subprocess
@@ -11,6 +13,7 @@ LIT_HARVEST = ROOT / "scripts" / "lit_harvest.py"
 VALIDATOR = ROOT / "scripts" / "validate_hypothesis_spec.py"
 AUDITOR = ROOT / "scripts" / "audit_results_log.py"
 SPEC_SCHEMA = ROOT / "skills" / "ml-spotlight-hypothesis" / "references" / "spec-schema.json"
+NEXT_ROUND_SCHEMA = ROOT / "skills" / "ml-result-iteration" / "references" / "next-round-spec-schema.json"
 
 ALLOWED_MANIFEST_KEYS = {
     "name",
@@ -25,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.3.0"
+EXPECTED_VERSION = "3.4.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -39,6 +42,13 @@ REMOVED_NAMES = [
     "profile_environment.py",
     "audit_latex_grounding.py",
 ]
+
+
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 class TestPluginStructure(unittest.TestCase):
@@ -60,6 +70,7 @@ class TestPluginStructure(unittest.TestCase):
         self.assertEqual(cc["version"], EXPECTED_VERSION)
         self.assertEqual(ag["description"], cc["description"])
         self.assertEqual(ag["description"], mkt["plugins"][0]["description"])
+        self.assertEqual(ag["repository"], cc["repository"])
         self.assertEqual(mkt["plugins"][0]["name"], "empirical-ml-research")
         self.assertEqual(mkt["plugins"][0]["source"], "./")
 
@@ -68,7 +79,7 @@ class TestPluginStructure(unittest.TestCase):
         self.assertTrue((ROOT / ag["logo"]).exists(), "Logo file missing")
         self.assertEqual(len(ag["suggestedPrompts"]), 3)
 
-    def test_lean_two_skill_layout_and_zero_stale_references(self):
+    def test_lean_two_skill_layout_cross_platform_cli_and_no_stale_refs(self):
         actual_skills = sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir())
         self.assertEqual(actual_skills, sorted(EXPECTED_SKILLS))
 
@@ -83,16 +94,22 @@ class TestPluginStructure(unittest.TestCase):
             for removed in REMOVED_NAMES:
                 self.assertNotIn(removed, text, f"Stale reference '{removed}' found in {md}")
 
+        # Verify SKILL.md CLI blocks are single-line (no bash '\' continuations or hardcoded ${CLAUDE_PLUGIN_ROOT})
+        for skill_name in EXPECTED_SKILLS:
+            text = (ROOT / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
+            self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", text, f"Hardcoded ${{CLAUDE_PLUGIN_ROOT}} breaks PowerShell/Antigravity in {skill_name}")
+            self.assertNotRegex(text, r"\\\s*\n\s*--", f"Backslash line continuation breaks PowerShell in {skill_name}")
+
     def test_skills_rules_and_readonly_sac_agent(self):
         rules = (ROOT / "rules" / "AGENTS.md").read_text(encoding="utf-8")
         self.assertFalse(rules.lstrip().startswith("---"), "rules/AGENTS.md must not have YAML frontmatter")
-        self.assertLess(len(rules.encode("utf-8")), 24000)
+        self.assertLess(len(rules.encode("utf-8")), 5000, "Keep always-on rules/AGENTS.md lean (<5 KB)")
 
         for skill_name in EXPECTED_SKILLS:
             skill_md = ROOT / "skills" / skill_name / "SKILL.md"
             self.assertTrue(skill_md.exists(), f"Missing {skill_md}")
             text = skill_md.read_text(encoding="utf-8")
-            self.assertTrue(text.startswith("---\n"), f"{skill_md} must start with YAML frontmatter")
+            self.assertTrue(text.startswith("---\n"))
             self.assertIn(f"name: {skill_name}", text)
             self.assertIn("description:", text)
 
@@ -103,16 +120,17 @@ class TestPluginStructure(unittest.TestCase):
         self.assertIsNotNone(tools_match)
         self.assertEqual([t.strip() for t in tools_match.group(1).split(",")], ["Read", "Grep", "Glob"])
 
-    def test_spec_schema_passes_with_zero_errors_and_warnings(self):
-        res = subprocess.run(
-            [sys.executable, str(VALIDATOR), "--input", str(SPEC_SCHEMA), "--json"],
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        rep = json.loads(res.stdout)
-        self.assertEqual(rep["errors"], [])
-        self.assertEqual(rep["warnings"], [])
+    def test_both_reference_schemas_pass_with_zero_errors_and_warnings(self):
+        for schema_path in (SPEC_SCHEMA, NEXT_ROUND_SCHEMA):
+            res = subprocess.run(
+                [sys.executable, str(VALIDATOR), "--input", str(schema_path), "--json"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, f"{schema_path}: {res.stdout}\n{res.stderr}")
+            rep = json.loads(res.stdout)
+            self.assertEqual(rep["errors"], [], f"Errors in {schema_path}: {rep['errors']}")
+            self.assertEqual(rep["warnings"], [], f"Warnings in {schema_path}: {rep['warnings']}")
 
 
 class TestHypothesisValidator(unittest.TestCase):
@@ -126,342 +144,166 @@ class TestHypothesisValidator(unittest.TestCase):
     def _run(self, payload, extra_args=None):
         return self._run_raw(json.dumps(payload), extra_args=extra_args)
 
-    def test_rejects_empty_invalid_track_missing_sac_pitch_and_malformed_json(self):
+    def test_rejects_empty_list_dict_nan_bypasses_and_missing_lit_audit(self):
         self.assertEqual(self._run({}, ["--json"]).returncode, 1)
         self.assertEqual(self._run_raw("{bad json").returncode, 2)
 
-        bad = {
-            "target_track": "poster",
-            "hypotheses": [
-                {"id": "H1", "mechanism": "M1", "predictions": {"t1": "up"}},
-                {"id": "H2", "is_mundane_baseline": True, "mechanism": "M2", "predictions": {"t1": "flat"}},
-            ],
-        }
-        res = self._run(bad, ["--json"])
+        # Empty list/dict must NOT pass required fields, and NaN must NOT pass budgets
+        spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        spec["first_experiment"]["one_sentence_hypothesis"] = []
+        spec["first_experiment"]["key_control"] = {}
+        spec["first_experiment"]["resource_estimate"]["api_cost_usd"] = "NaN"
+        del spec["lit_review_audit"]
+        res = self._run(spec, ["--json"])
         self.assertEqual(res.returncode, 1)
         errs = " | ".join(json.loads(res.stdout)["errors"])
-        self.assertIn("Invalid target_track", errs)
-        self.assertIn("missing 'sac_significance_pitch'", errs)
+        self.assertIn("one_sentence_hypothesis is missing or empty", errs)
+        self.assertIn("key_control is missing or empty", errs)
+        self.assertIn("api_cost_usd must be a non-negative finite number", errs)
+        self.assertIn("lit_review_audit is required", errs)
 
-    def test_user_resources_ground_truth_overrun_detection(self):
-        over = {
-            "target_track": "main_spotlight_oral",
-            "user_resources": {
-                "gpu_count": 1,
-                "max_vram_gb": 16,
-                "gpu_hours_budget": 10,
-                "disk_budget_gb": 30,
-                "api_budget_usd": 20,
-                "available_apis": ["OPENAI_API_KEY"],
-            },
-            "hypotheses": [
-                {
-                    "id": "H1",
-                    "archetype": "agentic_systems_principle",
-                    "sac_significance_pitch": "Structured tool verification halves error propagation across two model families at fixed API dollars.",
-                    "mechanism": "Verifier checks intermediate tool state before branching.",
-                    "predictions": {"t1": "up"},
-                    "resource_estimate": {
-                        "min_vram_gb": 80,
-                        "gpu_hours": 50,
-                        "disk_gb": 60,
-                        "api_cost_usd": 100,
-                        "required_apis": ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"],
-                    },
-                },
-                {"id": "H2", "is_mundane_baseline": True, "mechanism": "Best-of-N matches it.", "predictions": {"t1": "flat"}},
-            ],
-        }
-        res = self._run(over, ["--json"])
+    def test_cumulative_stage_a_plus_stage_b_budget_and_stage_b_flag(self):
+        spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        spec["user_resources"]["api_budget_usd"] = 150
+        spec["first_experiment"]["resource_estimate"]["api_cost_usd"] = 30
+        spec["stage_b_spotlight_plan"]["resource_estimate"]["api_cost_usd"] = 140
+        res = self._run(spec, ["--json"])
         self.assertEqual(res.returncode, 1)
         errs = " | ".join(json.loads(res.stdout)["errors"])
-        self.assertIn("80.0 GB VRAM", errs)
-        self.assertIn("50.0 GPU-hours", errs)
-        self.assertIn("60.0 GB exceeds stated disk_budget_gb", errs)
-        self.assertIn("$100.00 exceeds stated api_budget_usd=$20.00", errs)
-        self.assertIn("ANTHROPIC_API_KEY", errs)
+        self.assertIn("Cumulative API budget violation", errs)
 
-    def test_clean_api_only_ai_agent_spec_and_inferred_blackbox_catch(self):
-        good_agent = {
-            "target_track": "main_spotlight_oral",
-            "model_access": "black-box",
-            "grounding_mode": "full_text",
-            "lit_review_audit": {
-                "wide_scan_papers": 48,
-                "full_text_papers_read": 11,
-                "basins_covered": ["agent_coordination", "inference_scaling", "evaluation_validity"],
-                "critical_negative_papers": 4,
-                "scoop_check_done": True,
-                "scoop_check_queries": ["multi-agent debate vs best-of-N", "LLM self-correction without external feedback"],
-            },
-            "user_resources": {
-                "gpu_count": 0,
-                "max_vram_gb": 0,
-                "gpu_hours_budget": 0,
-                "disk_budget_gb": 40,
-                "api_budget_usd": 200,
-                "available_apis": ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"],
-            },
-            "hypotheses": [
-                {
-                    "id": "H1",
-                    "name": "External state verification breaks multi-agent error cascades",
-                    "basin": "agent_coordination",
-                    "archetype": "agentic_systems_principle",
-                    "hallway_pitch": "At equal API dollars, external execution verification beats both debate and independent sampling.",
-                    "sac_significance_pitch": "Replacing free-form peer debate with tool verification halves agent failure rates across two model families at matched API dollars.",
-                    "mechanism": "Free-form debate amplifies shared errors without accessing gradients or model weights; external tool verification interrupts cascades.",
-                    "predictions": {"error_recovery": "up", "matched_usd_pass": "up"},
-                    "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 2, "api_cost_usd": 140, "required_apis": ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]},
-                },
-                {
-                    "id": "H2",
-                    "name": "Dollar-matched best-of-N (mundane baseline)",
-                    "is_mundane_baseline": True,
-                    "mechanism": "Spending the same API budget on independent single-agent retries matches verification.",
-                    "predictions": {"error_recovery": "flat", "matched_usd_pass": "up"},
-                },
-            ],
-            "first_experiment": {
-                "one_sentence_hypothesis": "Schema-checked tool verification beats dollar-matched best-of-N by >= 8% pass@1 on stateful coding tasks.",
-                "conditions": "Best-of-N vs. peer debate vs. tool-verified agent on 100 sandboxed tasks across 3 seeds.",
-                "strongest_baseline": "Dollar-matched best-of-N single-agent sampling with identical sandbox tools.",
-                "baseline_compute_parity": "Matched $0.15/task average API spend and identical timeout.",
-                "primary_metric": "Task pass rate (higher is better).",
-                "guardrail_metric": "Latency and API dollars per solved task.",
-                "key_control": "Dummy reflection step matching turn count without external tool feedback.",
-                "popperian_implication_check": "If extra reflection turns rather than external verification drive gains, dummy reflection matches H1.",
-                "pilot_kill_test": "3-seed pilot on 50 held-out tasks capped at $20 total API spend.",
-                "falsification_criterion": "Fails to beat dollar-matched best-of-N by >= 8% with Welch t >= 1.96 across 3 seeds.",
-                "null_result_rules_out": "Execution verification outperforming equal-dollar sampling on this task family.",
-                "null_result_does_not_rule_out": "Long-horizon (>30-step) tasks with near-zero single-shot pass rate.",
-                "bug_vs_null_diagnostic": "Audit 10 trajectories to confirm verifier return codes match ground-truth tests.",
-                "anti_niche_audit": {
-                    "who_cares_outside_subniche": "Every LLM agent and test-time compute researcher evaluating multi-agent orchestration.",
-                    "why_not_obvious_to_human": "Highly cited debate frameworks rarely control for dollar-matched independent sampling.",
-                    "why_not_narrow_patch": "Tests a general coordination principle across model families rather than a prompt tweak.",
-                },
-                "num_seeds": 3,
-                "deterministic_eval": False,
-                "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 1, "api_cost_usd": 20, "required_apis": ["OPENAI_API_KEY"]},
-            },
-            "stage_b_spotlight_plan": {
-                "generalization_axes": "Replicate across OpenAI and Anthropic families on coding + web-tool benchmarks.",
-                "key_ablations": "Vary verifier frequency, tool noise, and matched spend curve ($0.05 to $0.50/task).",
-                "failure_boundary_test": "Tasks with non-deterministic/unverifiable intermediate states where execution checks cannot catch errors.",
-                "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 4, "api_cost_usd": 140, "required_apis": ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]},
-            },
-        }
-        res_ok = self._run(good_agent, ["--json"])
-        self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
-        rep = json.loads(res_ok.stdout)
-        self.assertEqual(rep["errors"], [])
-        self.assertEqual(rep["warnings"], [])
+        # experiment_stage="stage_b" must NOT emit Oversized Stage A warning
+        stage_b_run = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del stage_b_run["stage_b_spotlight_plan"]
+        stage_b_run["first_experiment"]["experiment_stage"] = "stage_b"
+        stage_b_run["first_experiment"]["resource_estimate"]["api_cost_usd"] = 120
+        res_sb = self._run(stage_b_run, ["--json"])
+        self.assertEqual(res_sb.returncode, 0, res_sb.stdout)
+        warns = " | ".join(json.loads(res_sb.stdout)["warnings"])
+        self.assertNotIn("Oversized Stage A", warns)
 
-        # Inferred black-box when gpu_count=0 + available_apis catches hidden states
-        inferred_bad = {
-            "target_track": "main_spotlight_oral",
-            "user_resources": {"gpu_count": 0, "available_apis": ["OPENAI_API_KEY"], "api_budget_usd": 50},
-            "hypotheses": [
-                {"id": "H1", "archetype": "minimal_mechanism", "sac_significance_pitch": "Sharp law.", "mechanism": "Avoid fine-tuning; compute hidden states.", "predictions": {"t1": "up"}},
-                {"id": "H2", "is_mundane_baseline": True, "mechanism": "Prompt length.", "predictions": {"t1": "flat"}},
-            ],
-        }
-        res_bad = self._run(inferred_bad, ["--json"])
-        self.assertEqual(res_bad.returncode, 1)
-        self.assertTrue(any("Model-access contradiction" in e for e in json.loads(res_bad.stdout)["errors"]))
-
-    def test_iteration_context_prevents_repeating_falsified_hypotheses(self):
-        repeat_dead = {
-            "target_track": "main_spotlight_oral",
-            "iteration_context": {
-                "round": 2,
-                "parent_hypothesis": "Old Dead Idea",
-                "observed_outcome": "null_or_negative",
-                "key_lesson": "Welch t=0.32 ruled out gradient spikes.",
-                "falsified_hypotheses": ["Old Dead Idea"],
-            },
-            "hypotheses": [
-                {
-                    "id": "H1",
-                    "name": "Old Dead Idea",
-                    "archetype": "consensus_refutation",
-                    "sac_significance_pitch": "Refutes popular clipping belief across benchmarks.",
-                    "mechanism": "Same dead mechanism.",
-                    "predictions": {"t1": "up"},
-                },
-                {"id": "H2", "is_mundane_baseline": True, "mechanism": "LR warmup.", "predictions": {"t1": "flat"}},
-            ],
-        }
-        res_dup = self._run(repeat_dead, ["--json"])
-        self.assertEqual(res_dup.returncode, 1)
-        self.assertTrue(any("repeats previously falsified hypothesis" in e for e in json.loads(res_dup.stdout)["errors"]))
-
-        clean_r2 = dict(repeat_dead)
-        clean_r2["hypotheses"] = [
-            {
-                "id": "H1",
-                "name": "Co-occurrence starvation drives tail error (fresh framing)",
-                "basin": "data_distribution",
-                "archetype": "consensus_refutation",
-                "sac_significance_pitch": "Proves tail-token error stems from context co-occurrence sparsity rather than gradient spikes, overturning standard clipping heuristics.",
-                "mechanism": "Tail tokens fail only when paired with unseen neighbor prefixes.",
-                "predictions": {"unseen_prefix_error": "down", "seen_prefix_error": "flat"},
-            },
-            {
-                "id": "H2",
-                "name": "Embedding norm decay (mundane confounder)",
-                "is_mundane_baseline": True,
-                "mechanism": "Weight decay shrinks rare-token embeddings equally regardless of prefix.",
-                "predictions": {"unseen_prefix_error": "down", "seen_prefix_error": "down"},
-            },
-        ]
-        res_ok = self._run(clean_r2, ["--json"])
-        self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
-        self.assertEqual(json.loads(res_ok.stdout)["warnings"], [])
-
-    def test_anti_niche_basin_collapse_qualifier_stacking_and_audit(self):
-        # 3 non-mundane candidates trapped in 1 basin + qualifier stacking + micro-percentile + long hallway pitch
-        drifted = {
-            "target_track": "main_spotlight_oral",
-            "hypotheses": [
-                {
-                    "id": "H1",
-                    "name": "Adaptive frequency-aware entropy-gated clipping for bottom-10% rare tokens",
-                    "basin": "training_micro",
-                    "archetype": "minimal_mechanism",
-                    "hallway_pitch": " ".join(["word"] * 32),
-                    "sac_significance_pitch": "Stabilizes rare-token optimization specifically for bottom-10% vocabulary slices.",
-                    "mechanism": "Clips rare gradients.",
-                    "predictions": {"t1": "up", "t2": "flat"},
-                },
-                {
-                    "id": "H2",
-                    "name": "Layer-norm clipping variant",
-                    "basin": "training_micro",
-                    "archetype": "minimal_mechanism",
-                    "sac_significance_pitch": "Alternative layer norm clip.",
-                    "mechanism": "Clips norm gradients.",
-                    "predictions": {"t1": "up", "t2": "down"},
-                },
-                {
-                    "id": "H3",
-                    "name": "Warmup clipping variant",
-                    "basin": "training_micro",
-                    "archetype": "minimal_mechanism",
-                    "sac_significance_pitch": "Clips early warmup gradients.",
-                    "mechanism": "Clips early steps.",
-                    "predictions": {"t1": "down", "t2": "flat"},
-                },
-                {
-                    "id": "H4",
-                    "name": "Global LR baseline",
-                    "is_mundane_baseline": True,
-                    "mechanism": "Global LR explains loss.",
-                    "predictions": {"t1": "flat", "t2": "flat"},
-                },
-            ],
-        }
-        res = self._run(drifted, ["--json"])
-        self.assertEqual(res.returncode, 0, res.stdout)
-        warns = " | ".join(json.loads(res.stdout)["warnings"])
-        self.assertIn("Local-minimum / basin-collapse risk", warns)
-        self.assertIn("qualifier-stacking niche-drift smell", warns)
-        self.assertIn("niche/patchwork local-minimum smell", warns)
-        self.assertIn("hallway_pitch has 32 words", warns)
-
-        # Empty field inside anti_niche_audit triggers ERROR (exit 1)
-        bad_audit = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bad_audit["first_experiment"]["anti_niche_audit"]["why_not_obvious_to_human"] = ""
-        res_bad = self._run(bad_audit, ["--json"])
-        self.assertEqual(res_bad.returncode, 1)
-        self.assertTrue(any("anti_niche_audit.why_not_obvious_to_human" in e for e in json.loads(res_bad.stdout)["errors"]))
-
-    def test_hard_anti_tunneling_brake_and_abandoned_basins(self):
-        # Staying in parent_basin after 2 non-confirmed rounds -> ERROR
-        tunneling = {
-            "target_track": "main_spotlight_oral",
-            "iteration_context": {
-                "round": 3,
-                "parent_hypothesis": "Clip v2",
-                "parent_basin": "training_micro",
-                "consecutive_same_basin_rounds": 2,
-                "observed_outcome": "null_or_negative",
-                "key_lesson": "Two clipping rounds produced t < 0.5.",
-                "falsified_hypotheses": ["Clip v1", "Clip v2"],
-                "abandoned_basins": ["training_micro"],
-            },
-            "hypotheses": [
-                {
-                    "id": "H1",
-                    "name": "Clip v3",
-                    "basin": "training_micro",
-                    "archetype": "minimal_mechanism",
-                    "sac_significance_pitch": "Third clipping attempt.",
-                    "mechanism": "Clips slightly differently.",
-                    "predictions": {"t1": "up"},
-                },
-                {"id": "H2", "is_mundane_baseline": True, "mechanism": "LR warmup.", "predictions": {"t1": "flat"}},
-            ],
-        }
-        res_tun = self._run(tunneling, ["--json"])
-        self.assertEqual(res_tun.returncode, 1)
-        errs = " | ".join(json.loads(res_tun.stdout)["errors"])
-        self.assertIn("re-entered abandoned local-minimum basin", errs)
-        self.assertIn("local-minimum tunneling violation", errs)
-
-        # Jumping cleanly to an orthogonal basin passes with 0 errors and 0 warnings
-        escaped = dict(tunneling)
-        escaped["hypotheses"] = [
-            {
-                "id": "H1",
-                "name": "LLM judges inflate verbose outputs across leaderboards",
-                "basin": "evaluation_validity",
-                "archetype": "evaluation_expose",
-                "hallway_pitch": "Verbosity bias alone reverses top leaderboard rankings unless length-calibrated.",
-                "sac_significance_pitch": "Exposes systematic length bias in flagship benchmarks and validates a simple pairwise calibration fix.",
-                "mechanism": "Pairwise judges reward response length independently of correctness.",
-                "predictions": {"length_matched_rank_shift": "up"},
-            },
-            {"id": "H2", "is_mundane_baseline": True, "mechanism": "Length correlates with actual detail.", "predictions": {"length_matched_rank_shift": "flat"}},
-        ]
-        res_ok = self._run(escaped, ["--json"])
-        self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
-        rep = json.loads(res_ok.stdout)
-        self.assertEqual(rep["errors"], [])
-        self.assertEqual(rep["warnings"], [])
-
-    def test_lit_review_audit_blocks_missing_scoop_check_and_warns_shallow_scan(self):
+    def test_lit_review_impossible_counts_and_non_string_queries(self):
         spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
         spec["lit_review_audit"] = {
-            "wide_scan_papers": 8,
-            "full_text_papers_read": 3,
-            "basins_covered": ["agent_coordination"],
-            "critical_negative_papers": 0,
-            "scoop_check_done": False,
+            "wide_scan_papers": 10,
+            "full_text_papers_read": 25,
+            "critical_negative_papers": -1,
+            "basins_covered": [None, 123],
+            "scoop_check_done": True,
+            "scoop_check_queries": ["same", "SAME"],
         }
         res = self._run(spec, ["--json"])
         self.assertEqual(res.returncode, 1)
         rep = json.loads(res.stdout)
         errs = " | ".join(rep["errors"])
         warns = " | ".join(rep["warnings"])
-        self.assertIn("Adversarial Turn-5 scoop-check not completed", errs)
-        self.assertIn("Shallow wide literature scan", warns)
-        self.assertIn("Thin full-text reading", warns)
-        self.assertIn("Narrow literature basins_covered", warns)
-        self.assertIn("Echo-chamber risk", warns)
+        self.assertIn("impossible counts: full_text_papers_read", errs)
+        self.assertIn("critical_negative_papers=-1", errs)
+        self.assertIn("basins_covered must be a list of non-empty basin strings", errs)
+        self.assertIn("fewer than 2 distinct queries", warns)
 
-    def test_same_test_synonyms_and_no_ellipsis_false_positive(self):
-        syn = {
+    def test_blackbox_gradient_free_and_unrelated_negation_and_bool_gpu(self):
+        # gradient-free must NOT trigger hard error
+        ok = {
             "target_track": "main_spotlight_oral",
+            "model_access": "black-box",
             "hypotheses": [
-                {"id": "H1", "archetype": "minimal_mechanism", "sac_significance_pitch": "Fixes instability across scales.", "mechanism": "Layers 1, 2, ..., L.", "predictions": {"t1": "increase", "t2": "no change"}},
-                {"id": "H2", "is_mundane_baseline": True, "mechanism": "M2", "predictions": {"t1": "up", "t2": "flat"}},
+                {
+                    "id": "H1",
+                    "name": "Gradient-free black-box search law",
+                    "basin": "inference_scaling",
+                    "archetype": "scaling_or_structural_law",
+                    "hallway_pitch": "Gradient-free search follows a predictable scaling law across black-box APIs.",
+                    "sac_significance_pitch": "Establishes a clean scaling law for gradient-free search across black-box models.",
+                    "mechanism": "Uses gradient-free zeroth-order sampling on text outputs.",
+                    "predictions": {"t1": "up", "t2": "flat"},
+                },
+                {"id": "H2", "is_mundane_baseline": True, "mechanism": "Random restarts.", "predictions": {"t1": "flat", "t2": "flat"}},
             ],
         }
-        res = self._run(syn, ["--json"])
-        self.assertEqual(res.returncode, 1)
-        self.assertTrue(any("Same-Test Prediction Rule violation" in e for e in json.loads(res.stdout)["errors"]))
+        res_ok = self._run(ok, ["--json"])
+        self.assertEqual(res_ok.returncode, 0, res_ok.stdout)
+        self.assertEqual(json.loads(res_ok.stdout)["errors"], [])
+
+        # Unrelated negation ("no extra tokens we extract hidden states") MUST still fail!
+        bad = json.loads(json.dumps(ok))
+        bad["hypotheses"][0]["mechanism"] = "With no extra tokens we extract hidden states from layer 12."
+        res_bad = self._run(bad, ["--json"])
+        self.assertEqual(res_bad.returncode, 1)
+        self.assertTrue(any("Model-access contradiction" in e for e in json.loads(res_bad.stdout)["errors"]))
+
+        # gpu_count=False must error as invalid gpu_count (not silently coerce to 0)
+        bad_bool = json.loads(json.dumps(ok))
+        del bad_bool["model_access"]
+        bad_bool["user_resources"] = {"gpu_count": False, "available_apis": ["OPENAI_API_KEY"]}
+        res_bool = self._run(bad_bool, ["--json"])
+        self.assertEqual(res_bool.returncode, 1)
+        self.assertTrue(any("gpu_count=False" in e for e in json.loads(res_bool.stdout)["errors"]))
+
+    def test_strict_directions_fuzzy_falsified_and_consensus_refutation_pivot(self):
+        # Reject null and unrecognized direction strings
+        bad_dir = {
+            "target_track": "main_spotlight_oral",
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "basin": "inference_scaling",
+                    "archetype": "minimal_mechanism",
+                    "hallway_pitch": "Clean pitch.",
+                    "sac_significance_pitch": "Broad impact.",
+                    "mechanism": "M1",
+                    "predictions": {"t1": "modest_gain", "t2": None},
+                },
+                {"id": "H2", "is_mundane_baseline": True, "mechanism": "M2", "predictions": {"t1": "strong_gain", "t2": "flat"}},
+            ],
+        }
+        res_dir = self._run(bad_dir, ["--json"])
+        self.assertEqual(res_dir.returncode, 1)
+        errs = " | ".join(json.loads(res_dir.stdout)["errors"])
+        self.assertIn("unrecognized direction 'modest_gain'", errs)
+        self.assertIn("must be a non-empty directional string", errs)
+
+        # Fuzzy falsified repetition & missing basin bypass caught; consensus_refutation_pivot=true allowed!
+        pivot_spec = {
+            "target_track": "main_spotlight_oral",
+            "iteration_context": {
+                "round": 3,
+                "parent_hypothesis": "Unverified multi-agent debate beats sampling",
+                "parent_basin": "agent_coordination",
+                "consecutive_same_basin_rounds": 2,
+                "observed_outcome": "null_or_negative",
+                "consensus_refutation_pivot": True,
+                "key_lesson": "Two clean nulls prove debate fails at equal budget.",
+                "falsified_hypotheses": ["Unverified multi-agent debate beats matched sampling"],
+                "abandoned_basins": [],
+            },
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "name": "Published multi-agent debate claims collapse under dollar parity",
+                    "basin": "agent_coordination",
+                    "archetype": "consensus_refutation",
+                    "hallway_pitch": "Multi-agent debate collapses under exact dollar parity across two model families.",
+                    "sac_significance_pitch": "Refutes a widely cited multi-agent paradigm across benchmarks via exact matched-dollar evaluation.",
+                    "mechanism": "Matched-budget best-of-N equals debate across verifiable tasks.",
+                    "predictions": {"matched_usd_gap": "flat", "unmatched_usd_gap": "up"},
+                },
+                {"id": "H2", "is_mundane_baseline": True, "mechanism": "Prompt sensitivity.", "predictions": {"matched_usd_gap": "up", "unmatched_usd_gap": "up"}},
+            ],
+        }
+        res_piv = self._run(pivot_spec, ["--json"])
+        self.assertEqual(res_piv.returncode, 0, res_piv.stdout)
+        self.assertEqual(json.loads(res_piv.stdout)["errors"], [])
+
+        # Without consensus_refutation_pivot=True, staying in parent_basin OR fuzzy-repeating falsified title errors!
+        bad_tun = json.loads(json.dumps(pivot_spec))
+        bad_tun["iteration_context"]["consensus_refutation_pivot"] = False
+        bad_tun["hypotheses"][0]["name"] = "Adaptive unverified multi-agent debate beats matched sampling"
+        res_bad = self._run(bad_tun, ["--json"])
+        self.assertEqual(res_bad.returncode, 1)
+        errs2 = " | ".join(json.loads(res_bad.stdout)["errors"])
+        self.assertIn("closely repeats falsified hypothesis", errs2)
+        self.assertIn("local-minimum tunneling violation", errs2)
 
 
 class TestResultsAuditor(unittest.TestCase):
@@ -475,151 +317,177 @@ class TestResultsAuditor(unittest.TestCase):
         finally:
             tmp.unlink(missing_ok=True)
 
-    def test_per_condition_welch_t_discard_exclusion_and_strong_support_branch(self):
-        csv_data = (
-            "\ufeffcondition,seed,accuracy,latency_ms,api_cost_usd,status\n"
-            "\n"
-            "baseline,1,0.600,100,1.00,ok\n"
-            "baseline,2,0.605,101,1.02,ok\n"
-            "baseline,3,0.595,99,0.98,ok\n"
-            "dummy_control,1,0.602,100,1.00,ok\n"
-            "dummy_control,2,0.599,100,1.01,ok\n"
-            "dummy_control,3,0.601,100,0.99,ok\n"
-            "baseline + verifier,1,0.720,104,1.05,ok\n"
-            "baseline + verifier,2,0.725,103,1.04,ok\n"
-            "baseline + verifier,3,0.715,102,1.06,ok\n"
-            "overfit_hack,1,0.950,100,5.00,discard\n"
+    def test_exact_welch_df_small_sample_and_holm_bonferroni_and_zero_variance(self):
+        # n=3 with t=2.205 (df=4, true two-sided p=0.0921 > 0.05) MUST NOT be STRONG_SUPPORT!
+        small_n = (
+            "condition,seed,accuracy,status\n"
+            "baseline,1,0.60,ok\nbaseline,2,0.62,ok\nbaseline,3,0.58,ok\n"
+            "treat,1,0.636,ok\ntreat,2,0.656,ok\ntreat,3,0.616,ok\n"
         )
-        res = self._run_file(
-            csv_data, ".csv",
-            [
-                "--metric", "accuracy", "--direction", "higher",
-                "--guardrail-col", "latency_ms", "--guardrail-direction", "lower", "--guardrail-max-regression", "5",
-                "--cost-col", "api_cost_usd", "--cost-budget", "20.0",
-                "--json",
-            ],
-        )
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        res = self._run_file(small_n, ".csv", ["--metric", "accuracy", "--direction", "higher", "--json"])
+        self.assertEqual(res.returncode, 0, res.stdout)
         rep = json.loads(res.stdout)
-        self.assertAlmostEqual(rep["baseline_mean"], 0.6, places=4)
-        self.assertEqual(rep["best_condition"], "baseline + verifier")
-        self.assertEqual(rep["iteration_branch"], "STRONG_SUPPORT")
-        # Per-condition stats computed for BOTH dummy_control and verifier
-        self.assertGreater(rep["summary"]["baseline + verifier"]["welch_t"], 10.0)
-        self.assertLess(abs(rep["summary"]["dummy_control"]["welch_t"]), 1.0)
-        # Cumulative spend includes discarded $5.00 row
-        self.assertAlmostEqual(rep["total_cost"], 14.15, places=2)
-        self.assertEqual(rep["warnings"], [])
+        self.assertAlmostEqual(rep["welch_df"], 4.0, places=1)
+        self.assertGreater(rep["t_crit_05"], 2.75)
+        self.assertGreater(rep["p_value"], 0.08)
+        self.assertEqual(rep["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
 
-    def test_branches_for_null_cost_parity_and_low_power(self):
-        # Null result -> NULL_OR_NEGATIVE
-        null_csv = (
+        # Zero variance (std=0) must NOT silently return STRONG_SUPPORT without --deterministic-eval
+        zero_var = (
             "condition,seed,accuracy,status\n"
-            "baseline,1,0.70,ok\nbaseline,2,0.71,ok\nbaseline,3,0.69,ok\n"
-            "treatment,1,0.68,ok\ntreatment,2,0.69,ok\ntreatment,3,0.67,ok\n"
+            "baseline,1,0.600,ok\nbaseline,2,0.600,ok\nbaseline,3,0.600,ok\n"
+            "treat,1,0.601,ok\ntreat,2,0.601,ok\ntreat,3,0.601,ok\n"
         )
-        res_null = self._run_file(null_csv, ".csv", ["--metric", "accuracy", "--direction", "higher", "--json"])
-        self.assertEqual(res_null.returncode, 0)
-        self.assertEqual(json.loads(res_null.stdout)["iteration_branch"], "NULL_OR_NEGATIVE")
+        res_zv = self._run_file(zero_var, ".csv", ["--metric", "accuracy", "--direction", "higher", "--json"])
+        self.assertEqual(res_zv.returncode, 0)
+        rep_zv = json.loads(res_zv.stdout)
+        self.assertEqual(rep_zv["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+        self.assertTrue(any("Zero variance" in w for w in rep_zv["warnings"]))
 
-        # Unmatched cost parity -> GUARDRAIL_OR_COST_REGRESSION
-        cost_csv = (
-            "condition,seed,accuracy,api_cost_usd,status\n"
-            "baseline,1,0.60,1.0,ok\nbaseline,2,0.61,1.0,ok\nbaseline,3,0.59,1.0,ok\n"
-            "expensive,1,0.75,3.0,ok\nexpensive,2,0.76,3.0,ok\nexpensive,3,0.74,3.0,ok\n"
+    def test_survivorship_bias_negative_controls_subgroups_and_tost(self):
+        # Survivorship bias: 50% timeouts dropped -> warning & NOT STRONG_SUPPORT; with --fail-value 0.0 -> NULL_OR_NEGATIVE
+        surv_csv = (
+            "condition,seed,pass_at_1,status\n"
+            "baseline,1,0.60,ok\nbaseline,2,0.61,ok\nbaseline,3,0.59,ok\nbaseline,4,0.60,ok\nbaseline,5,0.60,ok\nbaseline,6,0.60,ok\n"
+            "agent,1,0.80,ok\nagent,2,0.81,ok\nagent,3,0.79,ok\nagent,4,0.00,timeout\nagent,5,0.00,timeout\nagent,6,0.00,timeout\n"
         )
-        res_cost = self._run_file(
-            cost_csv, ".csv",
-            ["--metric", "accuracy", "--direction", "higher", "--cost-col", "api_cost_usd", "--cost-budget", "20", "--json"],
-        )
-        self.assertEqual(res_cost.returncode, 0)
-        self.assertEqual(json.loads(res_cost.stdout)["iteration_branch"], "GUARDRAIL_OR_COST_REGRESSION")
+        res_drop = self._run_file(surv_csv, ".csv", ["--metric", "pass_at_1", "--direction", "higher", "--json"])
+        rep_drop = json.loads(res_drop.stdout)
+        self.assertEqual(rep_drop["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+        self.assertTrue(any("Survivorship bias" in w for w in rep_drop["warnings"]))
 
-        # Noisy overlap -> INCONCLUSIVE_LOW_POWER
-        noisy_csv = (
-            "condition,seed,accuracy,status\n"
-            "baseline,1,0.65,ok\nbaseline,2,0.75,ok\nbaseline,3,0.70,ok\n"
-            "noisy,1,0.67,ok\nnoisy,2,0.77,ok\nnoisy,3,0.72,ok\n"
+        res_itt = self._run_file(surv_csv, ".csv", ["--metric", "pass_at_1", "--direction", "higher", "--fail-value", "0.0", "--json"])
+        self.assertEqual(json.loads(res_itt.stdout)["iteration_branch"], "NULL_OR_NEGATIVE")
+
+        # Negative control matching treatment falsifies mechanism -> NULL_OR_NEGATIVE
+        ctrl_csv = (
+            "condition,seed,pass_at_1,status\n"
+            "baseline,1,0.60,ok\nbaseline,2,0.61,ok\nbaseline,3,0.59,ok\n"
+            "dummy_control,1,0.72,ok\ndummy_control,2,0.73,ok\ndummy_control,3,0.71,ok\n"
+            "verified_agent,1,0.73,ok\nverified_agent,2,0.74,ok\nverified_agent,3,0.72,ok\n"
         )
-        res_noisy = self._run_file(noisy_csv, ".csv", ["--metric", "accuracy", "--direction", "higher", "--json"])
-        self.assertEqual(res_noisy.returncode, 0)
-        self.assertEqual(json.loads(res_noisy.stdout)["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+        res_ctrl = self._run_file(
+            ctrl_csv, ".csv",
+            ["--metric", "pass_at_1", "--direction", "higher", "--control-labels", "dummy_control", "--json"],
+        )
+        rep_ctrl = json.loads(res_ctrl.stdout)
+        self.assertEqual(rep_ctrl["iteration_branch"], "NULL_OR_NEGATIVE")
+        self.assertTrue(any("Negative-control failure" in w for w in rep_ctrl["warnings"]))
+
+        # Subgroup heterogeneity -> PARTIAL_OR_REGIME_SPECIFIC
+        sg_csv = (
+            "condition,domain,seed,pass_at_1,status\n"
+            "baseline,coding,1,0.50,ok\nbaseline,coding,2,0.51,ok\nbaseline,coding,3,0.49,ok\n"
+            "baseline,math,1,0.50,ok\nbaseline,math,2,0.51,ok\nbaseline,math,3,0.49,ok\n"
+            "agent,coding,1,0.80,ok\nagent,coding,2,0.81,ok\nagent,coding,3,0.79,ok\n"
+            "agent,math,1,0.45,ok\nagent,math,2,0.46,ok\nagent,math,3,0.44,ok\n"
+        )
+        res_sg = self._run_file(
+            sg_csv, ".csv",
+            ["--metric", "pass_at_1", "--direction", "higher", "--subgroup-col", "domain", "--json"],
+        )
+        rep_sg = json.loads(res_sg.stdout)
+        self.assertEqual(rep_sg["iteration_branch"], "PARTIAL_OR_REGIME_SPECIFIC")
+        self.assertTrue(rep_sg["subgroup_summary"]["coding"]["significant_win"])
+        self.assertFalse(rep_sg["subgroup_summary"]["math"]["significant_win"])
+
+    def test_zero_baseline_cost_parity_and_malformed_csv_overflow(self):
+        # Zero baseline metric (rel_pct=None, no bogus small-gain warning) + zero baseline cost vs $5 treatment
+        zero_base = (
+            "condition,seed,score,api_cost_usd,status\n"
+            "baseline,1,0.0,0.0,ok\nbaseline,2,0.0,0.0,ok\nbaseline,3,0.0,0.0,ok\n"
+            "agent,1,0.48,5.0,ok\nagent,2,0.50,5.0,ok\nagent,3,0.52,5.0,ok\n"
+        )
+        res_zb = self._run_file(
+            zero_base, ".csv",
+            ["--metric", "score", "--direction", "higher", "--cost-col", "api_cost_usd", "--json"],
+        )
+        rep_zb = json.loads(res_zb.stdout)
+        self.assertIsNone(rep_zb["summary"]["agent"]["rel_pct"])
+        self.assertFalse(any("gain is small" in w for w in rep_zb["warnings"]))
+        self.assertTrue(any("zero-cost baseline" in w for w in rep_zb["warnings"]))
+        self.assertEqual(rep_zb["iteration_branch"], "GUARDRAIL_OR_COST_REGRESSION")
+
+        # Extra unquoted comma in CSV row must fail cleanly with exit 2 (not silently shift columns)
+        bad_csv = "condition,seed,accuracy,status\nbaseline,1,0.60,ok\nmethod, v2,1,0.80,ok\n"
+        res_bad = self._run_file(bad_csv, ".csv", ["--metric", "accuracy", "--direction", "higher"])
+        self.assertEqual(res_bad.returncode, 2)
+        self.assertIn("extra unquoted delimiter", res_bad.stderr)
 
 
 class TestLitHarvester(unittest.TestCase):
-    def test_arxiv_openalex_parsing_dedup_and_stance_tagging(self):
-        import importlib.util
+    def test_arxiv_query_builder_error_entry_and_stance_precision(self):
+        mod = _load_module("lit_harvest", LIT_HARVEST)
 
-        spec_mod = importlib.util.spec_from_file_location("lit_harvest", LIT_HARVEST)
-        mod = importlib.util.module_from_spec(spec_mod)
-        spec_mod.loader.exec_module(mod)
+        q = mod.build_arxiv_search_query("multi-agent LLM debate", since_year=2025, categories=["cs.LG", "cs.AI"])
+        self.assertIn('all:"multi-agent"', q)
+        self.assertIn(" AND all:LLM AND all:debate", q)
+        self.assertIn("(cat:cs.LG OR cat:cs.AI)", q)
+        self.assertIn("submittedDate:[202501010000 TO 999912312359]", q)
 
-        arxiv_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
-        <feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
-          <entry>
-            <id>http://arxiv.org/abs/2501.12345v2</id>
-            <title>Does Multi-Agent Debate Really Beat Sampling?</title>
-            <summary>We show debate fails under matched compute and release our benchmark on github.com/example/repo.</summary>
-            <published>2025-01-15T00:00:00Z</published>
-            <author><name>Alice Smith</name></author>
-            <category term="cs.LG"/>
-          </entry>
-        </feed>"""
+        # HTTP-200 arXiv error entry MUST raise ValueError
+        err_xml = b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/api/errors#bad</id><title>Error</title><summary>bad query</summary></entry></feed>'
+        with self.assertRaises(ValueError):
+            mod.parse_arxiv_atom(err_xml, "a", "q")
 
-        oa_payload = {
-            "results": [
-                {
-                    "id": "https://openalex.org/W999",
-                    "display_name": "Does Multi-Agent Debate Really Beat Sampling?",
-                    "publication_year": 2025,
-                    "doi": "https://doi.org/10.48550/arXiv.2501.12345",
-                    "ids": {"arxiv": "https://arxiv.org/abs/2501.12345"},
-                    "cited_by_count": 42,
-                    "primary_location": {"source": {"display_name": "ICLR 2025"}},
-                    "authorships": [{"author": {"display_name": "Alice Smith"}}],
-                    "abstract_inverted_index": {"Debate": [0], "fails": [1], "at": [2], "equal": [3], "budget.": [4]},
-                },
-                {
-                    "id": "https://openalex.org/W100",
-                    "display_name": "Foundational Ensemble Theory",
-                    "publication_year": 2019,
-                    "cited_by_count": 500,
-                    "primary_location": {"source": {"display_name": "NeurIPS 2019"}},
-                    "authorships": [{"author": {"display_name": "Bob Lee"}}],
-                    "abstract_inverted_index": {"Theoretical": [0], "analysis": [1], "of": [2], "ensembles.": [3]},
-                },
-            ]
+        # Stance precision: positive paper with "without", "limitations", "challenging", "inductive bias" is NOT critical
+        pos = mod._detect_stance_signals(
+            "FastNet: SOTA Vision Transformer",
+            "We achieve SOTA without fine-tuning on challenging benchmarks, overcoming prior limitations and inductive bias.",
+        )
+        self.assertEqual(pos, [])
+
+        # True critical paper IS flagged
+        neg = mod._detect_stance_signals(
+            "Does Multi-Agent Debate Really Beat Sampling?",
+            "Debate fails to outperform matched-budget best-of-N due to verbosity bias.",
+        )
+        self.assertTrue(len(neg) >= 2)
+
+    def test_transitive_dedup_recency_sort_and_null_author_safety(self):
+        mod = _load_module("lit_harvest", LIT_HARVEST)
+
+        # Null author display_name in OpenAlex must not crash
+        oa_null = {
+            "results": [{
+                "id": "https://openalex.org/W1",
+                "display_name": "Paper One",
+                "publication_year": 2024,
+                "doi": "https://doi.org/10.1000/xyz",
+                "cited_by_count": 500,
+                "authorships": [{"author": {"display_name": None}}],
+                "abstract_inverted_index": {"Simple": [0], "test.": [1]},
+            }]
         }
+        parsed = mod.parse_openalex_works(oa_null, "b1", "q1")
+        self.assertEqual(parsed[0]["authors"], [])
 
-        p1 = mod.parse_arxiv_atom(arxiv_xml, axis="agent_coordination", query="debate")
-        p2 = mod.parse_openalex_works(oa_payload, axis="inference_scaling", query="sampling")
-        merged = mod.merge_and_deduplicate(p1 + p2, current_year=2026)
-
+        # 3-way transitive dedup: A{arxiv_v1} + B{doi} + C{arxiv_v2, doi} -> 1 merged paper!
+        raw = [
+            {"title": "Study A", "arxiv_id": "2501.12345v1", "year": 2025, "published_date": "2025-01-10", "sources": ["arxiv"], "matched_axes": ["b1"]},
+            {"title": "Study A (Camera Ready)", "doi": "https://doi.org/10.1234/abc", "year": 2025, "cited_by_count": 50, "sources": ["openalex"], "matched_axes": ["b2"]},
+            {"title": "Study A", "arxiv_id": "2501.12345v2", "doi": "10.1234/abc", "year": 2025, "sources": ["arxiv"], "matched_axes": ["b3"]},
+            {"title": "Brand New Uncited Preprint", "arxiv_id": "2601.99999v1", "year": 2026, "published_date": "2026-01-15", "cited_by_count": None, "sources": ["arxiv"], "matched_axes": ["b1"]},
+        ]
+        merged = mod.merge_and_deduplicate(raw, current_year=2026, sort_mode="recent")
         self.assertEqual(len(merged), 2)
-        debate = next(p for p in merged if p["arxiv_id"] == "2501.12345")
-        self.assertEqual(set(debate["sources"]), {"arxiv", "openalex"})
-        self.assertEqual(set(debate["matched_axes"]), {"agent_coordination", "inference_scaling"})
-        self.assertEqual(debate["cited_by_count"], 42)
-        self.assertEqual(debate["venue"], "ICLR 2025")
-        self.assertEqual(debate["time_bucket"], "bleeding_edge")
-        self.assertTrue(debate["is_critical_or_negative"])
-        self.assertTrue(debate["has_code_or_benchmark_hint"])
+        # In recency/scoop mode, uncited 2026 arXiv preprint MUST rank FIRST (ahead of 50-cite 2025 paper)
+        self.assertEqual(merged[0]["arxiv_id"], "2601.99999")
+        study_a = merged[1]
+        self.assertEqual(set(study_a["matched_axes"]), {"b1", "b2", "b3"})
+        self.assertEqual(study_a["cited_by_count"], 50)
 
-        found = next(p for p in merged if p["title"] == "Foundational Ensemble Theory")
-        self.assertEqual(found["time_bucket"], "foundational")
-        self.assertFalse(found["is_critical_or_negative"])
-
-    def test_audit_corpus_cli_quotas(self):
-        # Diverse 36-paper corpus across 3 basins, pro+contra, bleeding_edge+canonical -> 0 warnings
+    def test_audit_corpus_cli_dynamic_years_and_invalid_sources(self):
+        cur_yr = datetime.date.today().year
         basins = ["agent_coordination", "inference_scaling", "evaluation_validity"]
         good_papers = []
         for i in range(36):
-            yr = 2026 if i % 3 == 0 else (2024 if i % 3 == 1 else 2020)
-            crit_word = "fails due to bias" if i % 5 == 0 else "improves accuracy"
+            yr = cur_yr if i % 3 == 0 else (cur_yr - 2 if i % 3 == 1 else cur_yr - 6)
+            crit_text = "Method fails to outperform baseline due to verbosity bias." if i % 5 == 0 else "Method improves accuracy."
             good_papers.append({
                 "title": f"Paper {i} on {basins[i % 3]}",
                 "year": yr,
-                "abstract": f"Method {crit_word} on benchmark.",
+                "abstract": crit_text,
                 "matched_axes": [basins[i % 3]],
                 "sources": ["openalex"],
             })
@@ -638,18 +506,14 @@ class TestLitHarvester(unittest.TestCase):
             self.assertEqual(rep_ok["distinct_basins"], 3)
             self.assertEqual(rep_ok["warnings"], [])
 
-            # Shallow 4-paper single-basin positive-only corpus -> warns on all axes
-            bad_p = Path(tmpdir) / "bad.json"
-            bad_p.write_text(json.dumps(good_papers[:4]), encoding="utf-8")
-            res_bad = subprocess.run(
-                [sys.executable, str(LIT_HARVEST), "audit-corpus", "--input", str(bad_p), "--mode", "wide_scan", "--json"],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(res_bad.returncode, 0)
-            warns = " | ".join(json.loads(res_bad.stdout)["warnings"])
-            self.assertIn("Shallow wide scan", warns)
-            self.assertIn("Echo-chamber risk", warns)
+        # Invalid --sources typo must exit 2
+        res_src = subprocess.run(
+            [sys.executable, str(LIT_HARVEST), "search", "--query", "b1::test", "--sources", "arvix"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_src.returncode, 2)
+        self.assertIn("invalid --sources", res_src.stderr)
 
 
 if __name__ == "__main__":

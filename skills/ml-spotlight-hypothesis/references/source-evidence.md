@@ -1,6 +1,6 @@
 # Source Evidence Base: Oral/Spotlight Criteria & Empirical LLM-for-ML Studies
 
-Every guardrail in `empirical-ml-research` v3.0.0 is grounded in official venue criteria and directly inspected firsthand studies.
+Every guardrail in `empirical-ml-research` is grounded in official venue criteria and directly inspected firsthand studies.
 
 ## 1. NeurIPS / ICLR / ICML Oral & Spotlight Selection Criteria
 
