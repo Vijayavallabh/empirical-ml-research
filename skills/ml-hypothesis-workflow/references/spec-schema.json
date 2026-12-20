@@ -1,0 +1,44 @@
+{
+  "model_access": "open-weights",
+  "grounding_mode": "full_text",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "name": "Plain technical title for primary mechanism",
+      "is_mundane_baseline": false,
+      "mechanism": "1-2 sentence causal mechanism explaining the verified gap.",
+      "predictions": {
+        "shared_test_1": "down",
+        "shared_test_2": "flat"
+      }
+    },
+    {
+      "id": "H2",
+      "name": "Mundane confounder or tuning baseline",
+      "is_mundane_baseline": true,
+      "mechanism": "Simpler alternative (e.g., LR schedule, data artifact, or metric flaw).",
+      "predictions": {
+        "shared_test_1": "down",
+        "shared_test_2": "down"
+      }
+    }
+  ],
+  "first_experiment": {
+    "one_sentence_hypothesis": "Single plain-English falsifiable prediction.",
+    "conditions": "Independent variable, model, dataset split, sample size.",
+    "strongest_baseline": "Toughest fair baseline within compute budget.",
+    "baseline_compute_parity": "Matched parameters, FLOPs, tokens, or API calls.",
+    "primary_metric": "Exact metric name and better direction (lower/higher).",
+    "guardrail_metric": "Secondary metric guarding utility, cost, or calibration.",
+    "key_control": "Control isolating the hypothesized mechanism from confounds.",
+    "popperian_implication_check": "Why a false main hypothesis cannot produce a positive result under this test.",
+    "pilot_kill_test": "Cheapest 1-day minimal-compute test and sanity checks.",
+    "falsification_criterion": "Concrete numerical/directional threshold that refutes the hypothesis (e.g. >= 0.01 gain across 3 seeds).",
+    "null_result_rules_out": "Which mechanism or assumption a null result eliminates.",
+    "null_result_does_not_rule_out": "Remaining scopes/regimes not ruled out by a null result.",
+    "bug_vs_null_diagnostic": "Diagnostic log or sanity check distinguishing implementation bugs from a false hypothesis.",
+    "num_seeds": 3,
+    "deterministic_eval": false,
+    "eval_harness_readonly": true
+  }
+}

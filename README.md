@@ -2,9 +2,7 @@
 
 A dual-compatible plugin for **Claude Code** and **Google Antigravity** built for empirical machine learning researchers targeting **NeurIPS, ICLR, and ICML main-track** submissions (testable predictions about models, data, training, or evaluation—not mathematical conjectures or proof plans).
 
-Every workflow gate, weak-batch recovery strategy, subagent rubric, and deterministic validator in this bundle is grounded in verified firsthand sources:
-- **Main-track ML conference studies:** Si et al. (*ICLR 2025 Poster* & *ICLR 2026: The Ideation–Execution Gap*), Wijk et al. (*RE-Bench, ICML 2025 Spotlight*), Huang et al. (*POPPER, ICML 2025*), Starace et al. (*PaperBench, ICML 2025*), Huang et al. (*MLAgentBench, ICML 2024*), Tang et al. (*HKUDS AI-Researcher, NeurIPS 2025 Spotlight*).
-- **Additional peer-reviewed & firsthand engineering sources:** Liu et al. (*HypoRefine, ACL 2025*) / Zhou et al. (*HypoGeniC, EMNLP 2024 Workshop*), Sakana AI (*The AI Scientist* v1/v2 & ICLR 2025 *ICBINB* Workshop Experiment), Andrej Karpathy (`karpathy/autoresearch`, `program.md`), Nicholas Carlini (*"How I Use 'AI'"*), and Anthropic Engineering (*Best practices for Claude Code*).
+Every workflow gate, recovery protocol, subagent rubric, and deterministic validator in this bundle is grounded in directly inspected firsthand sources ([source-evidence.md](./skills/ml-hypothesis-workflow/references/source-evidence.md)).
 
 ## What's Inside
 
@@ -17,19 +15,23 @@ empirical-ml-research/
 ├── assets/logo.svg                                 # High-contrast square vector icon
 ├── rules/AGENTS.md                                 # Always-on epistemic guardrails (Antigravity)
 ├── agents/
-│   └── ml-area-chair.md                            # Fresh-context NeurIPS/ICLR/ICML Area Chair subagent
+│   └── ml-area-chair.md                            # Strictly read-only fresh-context Area Chair subagent (Claude Code)
+├── scripts/
+│   ├── validate_hypothesis_spec.py                 # Validates Same-Test Prediction Matrix, Turn 6 spec & access consistency
+│   ├── audit_results_log.py                        # Audits TSV/CSV/JSON logs (baseline parity, Welch SE_diff, guardrails)
+│   └── audit_latex_grounding.py                    # Audits .tex/.bib citations, figures, duplicate sections & placeholders
 └── skills/
-    ├── ml-hypothesis-workflow/                     # 6-turn hypothesis & first kill-test workflow
+    ├── ml-hypothesis-workflow/                     # 6-turn hypothesis & kill-test workflow (with entry router)
     │   ├── SKILL.md
-    │   ├── references/prompt-templates.md          # Copy-paste prompts + recovery follow-ups
-    │   ├── references/source-evidence.md           # Verified empirical numbers & failure taxonomy
-    │   └── scripts/validate_hypothesis_spec.py     # Deterministic JSON spec validator
-    ├── ml-stage-playbooks/                         # 7-stage inputs, checks & failure playbooks
+    │   └── references/
+    │       ├── spec-schema.json                    # Concrete JSON schema for validate_hypothesis_spec.py
+    │       ├── prompt-templates.md                 # Standalone copy-paste templates
+    │       └── source-evidence.md                  # Verified empirical findings + URLs + power caveats
+    ├── ml-stage-playbooks/                         # 7-stage input contracts, understanding checks & deliverables
     │   ├── SKILL.md
     │   └── references/stage-prompts-and-failures.md
-    └── ml-experiment-audit/                        # Pre-flight, diff & post-run Area Chair audit
-        ├── SKILL.md
-        └── scripts/audit_results_log.py            # Deterministic TSV/CSV/JSON results auditor
+    └── ml-experiment-audit/                        # Orchestrates deterministic validators + ml-area-chair review
+        └── SKILL.md
 ```
 
 ---
@@ -46,13 +48,13 @@ claude plugin marketplace add Vijayavallabh/empirical-ml-research
 claude plugin install empirical-ml-research@empirical-ml-research-marketplace
 ```
 
-Or inside an interactive Claude Code session:
+Or inside a Claude Code session:
 ```text
 /plugin marketplace add Vijayavallabh/empirical-ml-research
 /plugin install empirical-ml-research@empirical-ml-research-marketplace
 ```
 
-#### Option 2: Load a Local Clone Directly (No Marketplace)
+#### Option 2: Load a Local Clone Directly
 
 ```bash
 git clone https://github.com/Vijayavallabh/empirical-ml-research.git
@@ -61,17 +63,14 @@ claude --plugin-dir ./empirical-ml-research
 
 #### Available Claude Code Slash Commands & Subagent
 
-Once installed, the plugin exposes:
-- `/empirical-ml-research:ml-hypothesis-workflow` — Run the 6-turn hypothesis & kill-test workflow
-- `/empirical-ml-research:ml-stage-playbooks` — Stage-specific inputs, understanding checks, and failure playbooks
-- `/empirical-ml-research:ml-experiment-audit` — Pre-flight, diff, and post-run results audit
-- **`empirical-ml-research:ml-area-chair`** subagent — Delegate independent, fresh-context NeurIPS/ICLR/ICML Area Chair reviews (`"Use the ml-area-chair agent to audit my experiment plan and diff"`)
+- `/empirical-ml-research:ml-hypothesis-workflow` — Interactive 6-turn hypothesis & kill-test workflow
+- `/empirical-ml-research:ml-stage-playbooks` — Stage input contracts, understanding checks, and deliverable schemas
+- `/empirical-ml-research:ml-experiment-audit` — Pre-flight, diff, log, and LaTeX audit orchestration
+- **`empirical-ml-research:ml-area-chair`** subagent — Strictly read-only (`Read, Grep, Glob`), fresh-context Area Chair reviewer
 
 #### Optional: Always-On `CLAUDE.md` + Read-Only Eval Harness Guard
 
-Because Claude Code plugins load skills and agents on demand rather than injecting global `CLAUDE.md` rules, copy [rules/AGENTS.md](./rules/AGENTS.md) into your ML project's `CLAUDE.md` if you want those 5 epistemic guardrails active on every turn.
-
-To deterministically lock a read-only evaluation script (e.g., `prepare.py` or `eval/`) in a research repo, add a `deny` rule to your project's `.claude/settings.json`:
+Copy [rules/AGENTS.md](./rules/AGENTS.md) into your ML project's `CLAUDE.md` to enforce the 5 epistemic rules on every turn, and add a `deny` rule in `.claude/settings.json` to deterministically lock evaluation scripts:
 
 ```json
 {
@@ -85,8 +84,7 @@ To deterministically lock a read-only evaluation script (e.g., `prepare.py` or `
 
 ### Google Antigravity
 
-#### Option 1: Install globally in Antigravity
-
+#### Global Install
 ```bash
 # macOS / Linux
 git clone https://github.com/Vijayavallabh/empirical-ml-research.git ~/.gemini/config/plugins/empirical-ml-research
@@ -95,34 +93,32 @@ git clone https://github.com/Vijayavallabh/empirical-ml-research.git ~/.gemini/c
 git clone https://github.com/Vijayavallabh/empirical-ml-research.git "$env:USERPROFILE\.gemini\config\plugins\empirical-ml-research"
 ```
 
-#### Option 2: Install inside a single research workspace
-
+#### Single-Workspace Install
 ```bash
 git clone https://github.com/Vijayavallabh/empirical-ml-research.git .agents/plugins/empirical-ml-research
 ```
 
 ---
 
-## Core Guardrails Built Into This Plugin
-
-1. **Same-Test Prediction Rule:** Competing hypotheses must predict *different* empirical outcomes under the same controlled test; terminology or method swaps with identical test predictions are flagged and merged.
-2. **Escape Weak First Batches Without "Try Harder":** Replaces generic "be more creative" prompts (empirically shown to collapse to ~5% unique ideas and degrade post-execution scores) with shared-assumption negation, contradictory/mispredicted error-slice grounding, fresh context resets, and an explicit `"NO TEST-WORTHY HYPOTHESIS YET"` gate.
-3. **Fresh-Context Area Chair Review & Deterministic Verification:** Ships an isolated `ml-area-chair` subagent plus deterministic Python validators checking black-box/white-box consistency, baseline-first logging, multi-seed variance, Popperian implication validity, and raw execution evidence.
-
 ## Running Validators & Tests
 
 ```bash
-# Validate a hypothesis + Turn 6 pre-registration JSON spec
-python skills/ml-hypothesis-workflow/scripts/validate_hypothesis_spec.py --input path/to/spec.json
+# 1. Validate a Turn 3/4/6 hypothesis & pre-registration JSON spec
+python scripts/validate_hypothesis_spec.py \
+  --input skills/ml-hypothesis-workflow/references/spec-schema.json
 
-# Audit a results.tsv / CSV / JSON experiment log
-python skills/ml-experiment-audit/scripts/audit_results_log.py \
-  --input path/to/results.tsv --metric val_bpb --direction lower
+# 2. Audit experiment logs (TSV, CSV, or JSON) with guardrail regression check
+python scripts/audit_results_log.py \
+  --input path/to/results.tsv \
+  --metric val_bpb --direction lower \
+  --guardrail-col memory_gb --guardrail-direction lower --guardrail-max-regression 10
 
-# Run the plugin self-test suite
+# 3. Audit LaTeX manuscript citations, figures, sections, and environments
+python scripts/audit_latex_grounding.py \
+  --tex path/to/paper.tex --bib path/to/references.bib --fig-dir path/to/figures
+
+# 4. Run full self-test suite + strict Claude Code manifest validation
 python -m unittest discover -s tests -v
-
-# Validate Claude Code plugin & marketplace manifests
 claude plugin validate --strict .
 ```
 

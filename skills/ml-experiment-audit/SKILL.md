@@ -1,55 +1,55 @@
 ---
 name: ml-experiment-audit
 description: >-
-  Audits empirical machine learning proposals, code diffs, and experiment
-  results logs like a harsh NeurIPS, ICLR, or ICML Area Chair. Use before
-  spending GPU hours (pre-flight audit of baselines, controls, datasets,
-  metrics, and access consistency) or after running experiments (post-run audit
-  of raw results.tsv/JSON logs, multi-seed variance, simplicity trade-offs,
-  shortcuts/stubs, and paper claim grounding).
+  Orchestrates deterministic verification scripts and fresh-context Area Chair
+  audits for empirical ML research across three modes: pre-flight proposal
+  checks, implementation/diff integrity checks, and post-run log and LaTeX
+  grounding audits. Use before burning GPU hours, after coding an experiment,
+  or before drafting/submitting NeurIPS, ICLR, or ICML results.
 ---
 
 # Empirical ML Experiment & Results Audit
 
-Run this skill to catch fatal methodological, implementation, and reporting flaws early—before burning compute or submitting to NeurIPS, ICLR, or ICML. Focus strictly on **correctness, empirical soundness, and evidence grounding**; skip style/formatting nitpicks.
+Run deterministic checks first, capture raw tool output, and then delegate an independent, substance-only review to the read-only `ml-area-chair` subagent (or apply its rubric in a fresh turn when subagent delegation is unavailable).
 
-## Mode A: Pre-Flight Audit (Before Running Compute)
+**Script path resolution:**
+- **Claude Code:** `"${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py"`
+- **Antigravity:** `<plugin_root>/scripts/<script>.py` (two directories above this `SKILL.md`)
 
-Check the proposal or experiment plan against these 7 concrete rejection triggers:
+## Mode A — Pre-Flight Audit (Before Compute)
 
-1. **Prior-work overlap:** Compare *Problem + Mechanism + Empirical Claim* against the closest cited papers. Label any memory-recalled work `[UNVERIFIED — CHECK MANUALLY]`.
-2. **Weak or unfair baseline:** Verify the strongest feasible baseline is included with matched parameters, FLOPs, tokens, wall-clock budget, or API calls.
-3. **Dataset / metadata validity:** Confirm every dataset exists, has the claimed fields/modalities, and is not leaked or saturated.
-4. **Access & compute consistency:** Confirm zero white-box operations (gradients, hidden states, fine-tuning, MC dropout) under black-box API assumptions, and confirm hardware/runtime fits the stated budget.
-5. **Metric & Popperian implication validity:** Confirm the metric directly measures the claim, includes a guardrail metric, and cannot yield a positive result when the main hypothesis is false.
-6. **Test-case leakage:** Check worked examples to ensure the proposed method's input does not smuggle ground-truth labels or hints unavailable at inference time.
-7. **Deterministic validation (if JSON spec exists):**
+1. If a structured JSON hypothesis/experiment spec exists, run:
    ```bash
-   python ../ml-hypothesis-workflow/scripts/validate_hypothesis_spec.py --input <spec.json>
+   python "${CLAUDE_PLUGIN_ROOT}/scripts/validate_hypothesis_spec.py" --input <spec.json>
    ```
+2. Gather the proposal/plan, closest retrieved prior papers, dataset schema, and validator output.
+3. Delegate to **`ml-area-chair`** (read-only fresh context) asking for a substance-only verdict (`DROP | REVISE SPECIFIC FLAW | READY FOR PILOT`) covering prior-work overlap, compute-matched baselines, access/dataset consistency, Popperian implication validity, and test-case label leakage.
 
-Issue an explicit verdict: `[DROP | REVISE SPECIFIC FLAW | READY FOR PILOT]`.
+## Mode B — Implementation & Diff Audit (During / After Coding)
 
-## Mode B: Implementation & Diff Audit (During / After Coding)
+1. Collect raw evidence directly from the repo:
+   - `git diff` and `git status --short` (confirming locked eval/split/timeout files were untouched).
+   - Exact command and raw stdout/stderr from running the **unmodified baseline** and the **treatment** (never accept `"all tests pass"` without output).
+2. Delegate the spec, diff, and raw command output to **`ml-area-chair`** to audit for stubs/mocks, evaluation tampering, metric-definition drift, and missing baseline parity.
 
-Inspect the actual code diff and raw terminal output—never trust a summary claiming `"all tests pass"`:
+## Mode C — Post-Run Results & Manuscript Grounding Audit
 
-1. **Read-only boundary check:** Verify evaluation harnesses, scoring scripts, timeouts, and test splits were NOT modified.
-2. **Anti-stub / anti-cheat check:** Search diff for hardcoded metrics, mock returns, skipped loops, copied reference checkpoints, truncated datasets, or disabled assertions.
-3. **Baseline-first verification:** Confirm the unmodified baseline ran cleanly in the same environment and logged a concrete reference number before treatment changes.
-4. **Clean-environment reproducibility:** Confirm a single entry command (e.g., `reproduce.sh` or `uv run train.py`) runs end-to-end without hidden manual state.
-
-## Mode C: Post-Run Results & Claim Grounding Audit
-
-Run the deterministic log auditor on `results.tsv`, `.csv`, or `.json` experiment logs before drafting claims:
-
-```bash
-python scripts/audit_results_log.py --input <path/to/results.tsv> --metric <metric_col> --direction <lower|higher>
-```
-
-Then verify manually:
-1. **Multi-seed stability:** Flag any headline winner tested on only 1 seed or where gain is smaller than cross-seed standard deviation.
-2. **Metric parity:** Confirm baseline and treatment used the exact same loss/eval function and sample count.
-3. **Simplicity criterion:** Flag tiny improvements (`< 0.5%` relative or within noise) bought with disproportionate complexity or runtime overhead.
-4. **Null-first honesty:** If results fail to beat the baseline or violate guardrail metrics, record a clear negative/null verdict without rationalizing.
-5. **Claim-to-log traceability (for manuscript text):** Map every number and citation in draft text to an exact log line or verified `.bib` entry; mark anything else `[UNSUPPORTED]`.
+1. **Audit experiment logs** (`results.tsv`, `.csv`, or `.json`):
+   ```bash
+   python "${CLAUDE_PLUGIN_ROOT}/scripts/audit_results_log.py" \
+     --input <path/to/results.tsv> \
+     --metric <primary_metric> \
+     --direction <lower|higher> \
+     --guardrail-col <optional_guardrail> \
+     --guardrail-direction <lower|higher>
+   ```
+   Verify baseline presence (exact label match), discarded/crashed rows excluded from winners, multi-seed standard error of the difference (`SE_diff`), guardrail regressions, and simplicity trade-offs.
+2. **Audit LaTeX manuscript integrity** (if `.tex` draft exists):
+   ```bash
+   python "${CLAUDE_PLUGIN_ROOT}/scripts/audit_latex_grounding.py" \
+     --tex <path/to/paper.tex> \
+     --bib <optional/references.bib> \
+     --fig-dir <optional/figures_dir>
+   ```
+   Catches undefined `\cite{}` keys, `?` placeholders, missing or duplicate `\includegraphics{}`, duplicate `\section{}` headers, unclosed environments, and `TODO`/`TBD` markers.
+3. Delegate both validator reports + raw logs + draft Results/Claims section to **`ml-area-chair`** to verify every headline number traces to a real log entry and that null/negative outcomes are reported without rationalization.

@@ -1,15 +1,14 @@
 {
   "name": "empirical-ml-research-marketplace",
-  "description": "Empirical ML research workflows, hypothesis validators, and Area Chair auditing tools for NeurIPS, ICLR, and ICML main-track submissions.",
+  "description": "Source-backed empirical ML research workflows, Area Chair review, and deterministic validators for NeurIPS, ICLR, and ICML main-track submissions.",
   "owner": {
-    "name": "Vijayavallabh",
-    "email": "be23b041@smail.iitm.ac.in"
+    "name": "Vijayavallabh"
   },
   "plugins": [
     {
       "name": "empirical-ml-research",
       "source": "./",
-      "description": "Source-backed 6-turn empirical ML hypothesis workflow, weak-batch recovery, 7-stage verification playbooks, Area Chair subagent, and deterministic experiment validators."
+      "description": "Source-backed empirical ML research workflow for NeurIPS, ICLR, and ICML main-track submissions: 6-turn hypothesis development, weak-batch recovery, 7-stage playbooks, fresh-context Area Chair review, and deterministic validators."
     }
   ]
 }
