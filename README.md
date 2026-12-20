@@ -1,86 +1,72 @@
-# Empirical ML Spotlight & Oral Research — Plugin for Claude Code & Antigravity
+# Empirical ML Spotlight & Oral Research — Zero-to-Spotlight Plugin for Claude Code & Antigravity
 
-A dual-compatible **v2.0.0** plugin for **Claude Code** and **Google Antigravity** built for empirical machine learning and AI-agent researchers targeting **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with an explicit, opt-in **`workshop_oral`** track strictly for workshop submissions).
+A dual-compatible **v2.1.0** plugin for **Claude Code** and **Google Antigravity** built for **greenfield** empirical ML and AI-agent research—starting when you have **only broad interest areas and preferences (no initial hypothesis and no initial codebase)**—and driving all the way to **NeurIPS, ICLR, or ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track).
 
-Every workflow stage—from hypothesis ideation to Stage A kill tests, Stage B scaling/generalization, manuscript grounding, and rebuttal prep—is **dynamically adapted to verified compute (GPUs/VRAM/hours), disk space (GB), and available AI-agent API keys and dollar budgets**.
+Every step—territory scoping, frontier paper harvesting, optional zero-hypothesis micro-probes, competing hypothesis discovery, greenfield repo & baseline bootstrapping, Stage A/B execution, LaTeX writing, and rebuttal defense—is **dynamically gated on verified compute (GPUs/VRAM/hours), disk space (GB), and AI-agent API keys/budgets**.
 
 ## What's Inside
 
 ```text
 empirical-ml-research/
 ├── .claude-plugin/
-│   ├── plugin.json                                     # Claude Code plugin manifest (v2.0.0)
+│   ├── plugin.json                                     # Claude Code plugin manifest (v2.1.0)
 │   └── marketplace.json                                # Claude Code marketplace catalog
-├── plugin.json                                         # Antigravity plugin manifest (v2.0.0)
+├── plugin.json                                         # Antigravity plugin manifest (v2.1.0)
 ├── assets/logo.svg                                     # Vector plugin icon
-├── rules/AGENTS.md                                     # Always-on resource, Spotlight/Oral & epistemic rules
+├── rules/AGENTS.md                                     # Always-on greenfield, resource, Spotlight/Oral & epistemic rules
 ├── agents/
 │   └── ml-sac-reviewer.md                              # Read-only Senior Area Chair / Oral Committee subagent (Claude Code)
 ├── scripts/
 │   ├── profile_environment.py                          # Secret-safe GPU/VRAM, disk space & API-key presence profiler
-│   ├── validate_hypothesis_spec.py                     # Validates Spotlight/Oral bar, resource envelope, Same-Test Matrix & Stage A/B spec
+│   ├── validate_hypothesis_spec.py                     # Validates Spotlight/Oral bar, resource envelope, greenfield bootstrap & Stage A/B spec
 │   ├── audit_results_log.py                            # Audits TSV/CSV/JSON logs (Welch SE_diff, guardrails, API/compute cost parity, Kill/Escalate gate)
-│   └── audit_latex_grounding.py                        # Audits .tex/.bib citations, figures, sections, uncertainty & Limitations readiness
+│   └── audit_latex_grounding.py                        # Audits .tex/.bib citations, figures, uncertainty & Limitations readiness
 └── skills/
-    ├── ml-resource-profiler/                           # Step 0: Profile GPUs, disk space & API keys -> map feasible Spotlight/Oral archetypes
+    ├── ml-resource-profiler/                           # Step 0: Profile GPUs, disk space & API keys + map interest areas -> feasible Spotlight niches
     │   ├── SKILL.md
     │   └── references/resource-archetype-matrix.md
-    ├── ml-spotlight-ideation/                          # Steps 1–5: Gap mining, competing hypotheses, weak-batch/poster-ceiling escape & Stage A/B pre-reg
+    ├── ml-spotlight-ideation/                          # Steps 1–6: Interest areas -> frontier harvest -> micro-probe -> competing hypotheses -> Stage A/B pre-reg
     │   ├── SKILL.md
     │   └── references/
-    │       ├── spec-schema.json                        # Concrete v2.0.0 JSON schema (Spotlight/Oral + resource footprint + Stage A/B)
-    │       ├── prompt-templates.md                     # Standalone copy-paste 6-turn templates
+    │       ├── spec-schema.json                        # Concrete v2.1.0 JSON schema (Spotlight/Oral + greenfield bootstrap + resource footprint + Stage A/B)
+    │       ├── prompt-templates.md                     # Standalone copy-paste zero-hypothesis templates (Turns 0–6)
     │       └── source-evidence.md                      # Primary empirical ML evidence + NeurIPS/ICLR/ICML Oral/Spotlight criteria
-    ├── ml-experiment-execution/                        # Steps 6–8: Read-only eval locking, disk-safe checkpoints, AI-agent API caching & Stage A->B gate
+    ├── ml-experiment-execution/                        # Steps 7–9: Empty dir -> repo scaffold -> verified baseline -> locked eval harness -> Stage A->B execution
     │   ├── SKILL.md
     │   └── references/execution-protocols.md
-    ├── ml-oral-writing-rebuttal/                       # Steps 9–11: Spotlight/Oral framing, claim-to-log provenance, red-team rebuttal & talk storyboard
+    ├── ml-oral-writing-rebuttal/                       # Steps 10–12: Zero-draft LaTeX/.bib bootstrap -> claim provenance -> red-team rebuttal & talk storyboard
     │   └── SKILL.md
-    └── ml-experiment-audit/                            # Cross-cutting 4-mode deterministic audit + ml-sac-reviewer fresh-context review
+    └── ml-experiment-audit/                            # Cross-cutting 4-mode deterministic audit (including greenfield baseline-verified diff check) + ml-sac-reviewer
         └── SKILL.md
 ```
 
 ---
 
-## Core Design Principles
+## Greenfield Zero-to-Spotlight Pipeline
 
-1. **Resource-First Ideation (Compute + Space + API Keys):** Low compute or tight disk does *not* block a Spotlight/Oral paper—trying to run a mismatched archetype does. `profile_environment.py` classifies your machine/cluster (`T0`–`T4` compute, `S0`–`S3` disk space, `A0`–`A3` API/agent budget) without ever reading or printing secret values, and `validate_hypothesis_spec.py --env-profile` deterministically blocks proposals that exceed VRAM, GPU-hours, 75% free disk, dollar caps, or missing API keys.
-2. **Main Spotlight/Oral Default; `workshop_oral` Strictly Workshop-Only:** By default, proposals are judged against the NeurIPS/ICLR/ICML Main-Track Spotlight/Oral bar (high Significance + Originality + bulletproof Soundness), rejecting incremental "combine X+Y" poster-ceiling ideas. `workshop_oral` is enabled *only* when you explicitly target a workshop—never as a silent downgrade.
-3. **Two-Stage Kill-Test → Escalation Ladder:** Stage A spends ≤10–15% of compute/API budget to try to falsify the core mechanism against the strongest compute/cost-matched baseline. Stage B (cross-model, cross-domain, scaling, and failure-boundary evidence for Main Spotlight/Oral—or crisp focused ablations for Workshop Oral) unlocks only if Stage A passes statistical, guardrail, and cost-parity audits.
+1. **Step 0 (`ml-resource-profiler`):** Input only your **broad interest areas** (+ target track/deadline). Profiles local or cluster GPUs/VRAM (`T0`, `T1A <=8GB`, `T1B 12–24GB`, `T2`–`T4`), 75% safe free disk (`S0`–`S3`), and boolean-only API keys/USD caps (`A0`–`A3`), then identifies asymmetric winning sub-niches and feasible Spotlight/Oral archetypes.
+2. **Steps 1–6 (`ml-spotlight-ideation`):** Starts with **zero human hypothesis**—harvests real recent papers/datasets/baselines (never hallucinated from memory), runs an optional 1–2h **zero-hypothesis exploratory micro-probe** to collect real failure slices when literature is thin, generates competing Spotlight/Oral hypotheses with Same-Test Prediction Matrices, rescues Poster-Ceiling batches, runs the SAC kill-gate, and outputs a greenfield Stage A/B pre-registration JSON.
+3. **Steps 7–9 (`ml-experiment-execution`):** Starts from an **empty directory (zero initial code)**—scaffolds a clean git repo, verifies real datasets & split hashes within disk limits, builds and reproduces the strongest matched baseline first (`baseline-verified`), locks `eval/` read-only, wires SQLite API caching + dollar circuit-breakers for AI agents, and gates Stage A → Stage B strictly on statistical, guardrail, and cost-parity audits.
+4. **Steps 10–12 (`ml-oral-writing-rebuttal`):** Starts with **zero initial manuscript**—bootstraps conference `.tex` + verified `.bib` + log-driven plotting scripts from scratch, enforces Claim-to-Provenance mapping, audits LaTeX grounding, preps red-team rebuttals, and storyboards 5-min Spotlight / 15-min Oral talks.
+5. **Cross-Cutting (`ml-experiment-audit` + `ml-sac-reviewer`):** 4-mode deterministic scripts + strictly read-only fresh-context Senior Area Chair reviews at every gate.
 
 ---
 
 ## Installation
 
 ### Claude Code
-
-#### Option 1: Install from GitHub Marketplace (Recommended)
 ```bash
 claude plugin marketplace add Vijayavallabh/empirical-ml-research
 claude plugin install empirical-ml-research@empirical-ml-research-marketplace
 ```
-Or update an existing install:
+To update an existing install:
 ```bash
 claude plugin marketplace update empirical-ml-research-marketplace
 claude plugin update empirical-ml-research@empirical-ml-research-marketplace
 ```
-
-#### Option 2: Load a Local Clone Directly
-```bash
-git clone https://github.com/Vijayavallabh/empirical-ml-research.git
-claude --plugin-dir ./empirical-ml-research
-```
-
-#### Claude Code Slash Commands & Subagent
-- `/empirical-ml-research:ml-resource-profiler` — Profile GPUs, disk space, and API keys/budgets & pick feasible archetypes
-- `/empirical-ml-research:ml-spotlight-ideation` — 6-turn Spotlight/Oral (or Workshop Oral) hypothesis & Stage A/B pre-registration workflow
-- `/empirical-ml-research:ml-experiment-execution` — Resource-safe coding, read-only eval locking, API caching & Stage A→B gating
-- `/empirical-ml-research:ml-oral-writing-rebuttal` — Spotlight/Oral paper structure, claim grounding, rebuttal defense & talk storyboard
-- `/empirical-ml-research:ml-experiment-audit` — 4-mode deterministic verification + Senior Area Chair review
-- **`empirical-ml-research:ml-sac-reviewer`** — Strictly read-only (`Read, Grep, Glob`) Senior Area Chair / Oral Committee reviewer
+Available slash commands: `/empirical-ml-research:ml-resource-profiler`, `/empirical-ml-research:ml-spotlight-ideation`, `/empirical-ml-research:ml-experiment-execution`, `/empirical-ml-research:ml-oral-writing-rebuttal`, `/empirical-ml-research:ml-experiment-audit`, plus subagent `empirical-ml-research:ml-sac-reviewer`.
 
 ### Google Antigravity
-
 ```bash
 # macOS / Linux
 git clone https://github.com/Vijayavallabh/empirical-ml-research.git ~/.gemini/config/plugins/empirical-ml-research
@@ -91,7 +77,7 @@ git clone https://github.com/Vijayavallabh/empirical-ml-research.git "$env:USERP
 
 ---
 
-## Running Deterministic Profilers, Validators & Tests
+## Running Profilers, Validators & Tests
 
 ```bash
 # 1. Profile local machine (or pass cluster overrides) — strictly boolean API presence, zero secrets printed
@@ -100,7 +86,7 @@ python scripts/profile_environment.py \
   --gpu-hours 40 --api-budget-usd 50 --timeline-days 30 \
   --output resource_profile.json
 
-# 2. Validate hypothesis & Stage A/B spec against Spotlight/Oral criteria + resource profile
+# 2. Validate greenfield hypothesis & Stage A/B spec against resource profile
 python scripts/validate_hypothesis_spec.py \
   --input skills/ml-spotlight-ideation/references/spec-schema.json \
   --env-profile resource_profile.json

@@ -1,5 +1,10 @@
 {
   "target_track": "main_spotlight_oral",
+  "starting_codebase": "none",
+  "interest_areas": [
+    "language model optimization stability",
+    "long-tail token learning dynamics"
+  ],
   "model_access": "open-weights",
   "grounding_mode": "full_text",
   "hypotheses": [
@@ -39,7 +44,7 @@
     "one_sentence_hypothesis": "Frequency-isolated gradient clipping reduces rare-token validation bits-per-byte by at least 0.015 without degrading head-token loss or throughput at matched FLOPs.",
     "conditions": "Standard AdamW vs. tuned global clipping vs. frequency-isolated clipping on a 125M causal LM trained for 500M tokens on a fixed split.",
     "strongest_baseline": "Cosine-warmup AdamW with swept global gradient norm clipping at matched effective step size.",
-    "baseline_compute_parity": "Identical 500M tokens, batch size, sequence length, and H100/A10G wall-clock budget.",
+    "baseline_compute_parity": "Identical 500M tokens, batch size, sequence length, and wall-clock GPU budget.",
     "primary_metric": "Rare-token (bottom-10% frequency) validation val_bpb (lower is better).",
     "guardrail_metric": "Head-token val_bpb and tokens/sec throughput (no >2% throughput drop).",
     "key_control": "Global norm clipping calibrated to the exact per-step effective update norm of H1.",
@@ -52,6 +57,11 @@
     "num_seeds": 3,
     "deterministic_eval": false,
     "eval_harness_readonly": true,
+    "bootstrap_plan": {
+      "dataset_source": "HuggingFace FineWeb-Edu 10BT sample streamed via datasets(streaming=True) with fixed 500M-token train and 20M-token val shards (~4 GB cached).",
+      "baseline_source": "Clean GPT-2 125M PyTorch training script built from scratch (or minimal nanoGPT reference) verified against published val_bpb curve before modifications.",
+      "eval_harness_plan": "Write standalone eval/score_bpb.py + SHA-256 split manifest, tag commit baseline-verified, and lock eval/ read-only before coding H1."
+    },
     "resource_estimate": {
       "min_vram_gb": 16,
       "gpu_hours": 3,

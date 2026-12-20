@@ -2,13 +2,14 @@
 name: ml-experiment-audit
 description: >-
   Cross-cutting 4-mode deterministic audit orchestrator paired with fresh-context
-  Senior Area Chair (ml-sac-reviewer) review: Mode A profiles resources and
-  validates Spotlight/Oral hypothesis specs; Mode B audits code diffs and
-  read-only eval harnesses; Mode C audits multi-seed logs, guardrails, and
-  compute/API spend; Mode D audits LaTeX grounding and submission readiness.
+  Senior Area Chair (ml-sac-reviewer) review across the full greenfield lifecycle:
+  Mode A audits resource profiles, frontier grounding, and Spotlight/Oral specs
+  (including greenfield bootstrap plans); Mode B audits greenfield baseline
+  reproduction, locked eval hashes, and diffs; Mode C audits multi-seed logs,
+  guardrails, and compute/API spend; Mode D audits greenfield LaTeX and BibTeX.
 ---
 
-# Empirical ML 4-Mode Deterministic & SAC Audit
+# Empirical ML 4-Mode Greenfield Deterministic & SAC Audit
 
 Run deterministic verification scripts first, capture raw tool output, and delegate independent, substance-only review to the strictly read-only **`ml-sac-reviewer`** subagent (or apply its rubric in a fresh turn when subagent delegation is unavailable).
 
@@ -16,29 +17,29 @@ Run deterministic verification scripts first, capture raw tool output, and deleg
 - **Claude Code:** `"${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py"`
 - **Antigravity:** `<plugin_root>/scripts/<script>.py` (two directories above this `SKILL.md`)
 
-## Mode A — Resource & Pre-Flight Proposal Audit (Before Compute / API Spend)
+## Mode A — Resource, Frontier Grounding & Pre-Flight Proposal Audit
 
-1. Verify or generate the hardware, disk-space, and API-key profile (boolean presence only; never expose secrets):
+1. Verify or generate the hardware, disk-space, and API-key profile (boolean presence only; zero secrets exposed):
    ```bash
    python "${CLAUDE_PLUGIN_ROOT}/scripts/profile_environment.py" \
      --target-track <main_spotlight_oral|workshop_oral> \
      --output resource_profile.json
    ```
-2. Validate the hypothesis & Stage A/B pre-registration JSON against the resource profile:
+2. Validate the greenfield hypothesis, `bootstrap_plan`, and Stage A/B pre-registration JSON against `resource_profile.json`:
    ```bash
    python "${CLAUDE_PLUGIN_ROOT}/scripts/validate_hypothesis_spec.py" \
      --input <path/to/spec.json> \
      --env-profile resource_profile.json
    ```
-3. Delegate `resource_profile.json`, `<spec.json>`, closest retrieved prior papers, and validator output to **`ml-sac-reviewer`** for a Tier Verdict (`REJECT | POSTER-CEILING | REVISE SPECIFIC FLAW | SPOTLIGHT/ORAL CONTENDER`) and Resource Feasibility Verdict.
+3. Delegate `resource_profile.json`, `<spec.json>`, harvested Frontier Map (or micro-probe logs), and validator output to **`ml-sac-reviewer`** to verify real literature/dataset grounding (no hallucinated papers/benchmarks), Spotlight/Oral vs. Poster-Ceiling caliber, and resource feasibility.
 
-## Mode B — Implementation, Diff & Harness Audit (During / After Coding)
+## Mode B — Greenfield Bootstrap, Eval-Lock & Implementation Diff Audit
 
 1. Capture raw repository and execution evidence directly:
-   - `git diff` and `git status --short` (confirm read-only eval scripts, splits, and timeouts were untouched).
-   - Exact command, exit code, and raw stdout/stderr from running the **unmodified baseline** and **treatment**.
-   - Verification of disk-quota checkpoint limits (`S0`/`S1`) and deterministic API caching + dollar circuit-breaker (for AI-agent runs).
-2. Delegate the spec, diff, and raw command output to **`ml-sac-reviewer`** to catch mocks/stubs, metric drift, leakage, or missing baseline parity.
+   - Verify the `baseline-verified` git tag/commit exists and inspect `git diff --stat baseline-verified..HEAD` + full `git diff baseline-verified..HEAD` (confirming `eval/` and `eval/split_manifest.json` were untouched after locking).
+   - Inspect raw command, exit code, and stdout/stderr from BOTH the **unmodified baseline** (reproduced from scratch) and the **treatment**.
+   - Confirm real dataset/benchmark loading (zero synthetic stubs pretending to be benchmarks), `S0`/`S1` disk-quota checkpoint guards, and SQLite/JSONL API caching + dollar circuit-breaker code for AI-agent runs.
+2. Delegate `spec.json`, diffs, and raw stdout/stderr to **`ml-sac-reviewer`** to catch mocks/stubs, leakage, metric drift, or unmatched baseline budgets.
 
 ## Mode C — Post-Run Multi-Seed Log, Guardrail & Spend Audit (Stage A→B Gate)
 
@@ -51,18 +52,18 @@ Run deterministic verification scripts first, capture raw tool output, and deleg
      --guardrail-max-regression <pct> \
      --cost-col <optional_api_cost_or_gpu_hours> --cost-budget <optional_cap>
    ```
-   Verifies exact baseline presence, crash/discard exclusion, two-sample `SE_diff` & Welch `t`, guardrail regressions, cumulative spend (including crashed runs), spend parity (`<=1.2x` baseline), and emits `stage_gate_recommendation` (`ESCALATE_TO_STAGE_B | KILL_OR_PIVOT_NULL | HOLD_LOW_POWER_OR_NOISE | HOLD_GUARDRAIL_OR_COST_REGRESSION`).
-2. Delegate the auditor report and raw log slices to **`ml-sac-reviewer`** to confirm whether Stage B should unlock or whether the hypothesis must be killed/pivoted.
+   Verifies exact baseline presence, crash/discard exclusion, two-sample `SE_diff` & Welch `t`, guardrail regressions, cumulative spend across *all* rows (including crashes), spend parity (`<=1.2x` baseline), and emits `stage_gate_recommendation`.
+2. Delegate the auditor report and raw log slices to **`ml-sac-reviewer`** to confirm whether Stage B unlocks or whether the hypothesis must be killed/pivoted.
 
-## Mode D — Manuscript, LaTeX & Submission-Readiness Audit
+## Mode D — Greenfield Manuscript, BibTeX & Submission-Readiness Audit
 
-1. Audit the compiled-ready `.tex` draft, `.bib`, and figure directory:
+1. Audit the generated `.tex`, `.bib`, and figure directory:
    ```bash
    python "${CLAUDE_PLUGIN_ROOT}/scripts/audit_latex_grounding.py" \
      --tex <path/to/paper.tex> \
-     --bib <optional/references.bib> \
-     --fig-dir <optional/figures_dir> \
+     --bib <path/to/references.bib> \
+     --fig-dir <path/to/figures_dir> \
      --track <main_spotlight_oral|workshop_oral>
    ```
-   Catches undefined `\cite{}`, `[?]`/`??`, missing/duplicate `\includegraphics`, duplicate `\section`, unclosed environments, `</end` HTML tags, numeric tables missing `\pm`/uncertainty, leftover `TODO`/`TBD`/`XX`, and missing Limitations sections on main-track drafts.
-2. Delegate the LaTeX report, raw logs, and draft Results/Limitations sections to **`ml-sac-reviewer`** to verify 100% claim-to-log provenance before submission.
+   Verifies citation/figure integrity, balanced environments, numeric table uncertainty markers, zero `TODO`/`TBD`/`XX`, and Limitations/Reproducibility readiness on `main_spotlight_oral`.
+2. Verify every figure/table traces to a deterministic plotting script reading from `results/`, confirm zero leaked secrets in git history, and delegate the final draft + logs to **`ml-sac-reviewer`**.

@@ -1,6 +1,6 @@
 {
   "name": "empirical-ml-research-marketplace",
-  "description": "Resource-aware empirical ML workflows for NeurIPS, ICLR, and ICML Spotlight/Oral (and explicit Workshop Oral) submissions with Senior Area Chair review and deterministic validators.",
+  "description": "Zero-to-Spotlight empirical ML & AI-agent research workflows starting from interest areas only (no initial code or hypothesis), with compute/disk/API profiling, Senior Area Chair review, and deterministic validators.",
   "owner": {
     "name": "Vijayavallabh"
   },
@@ -8,7 +8,7 @@
     {
       "name": "empirical-ml-research",
       "source": "./",
-      "description": "Resource-aware empirical ML research suite for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals): profiles compute, disk space, and AI-agent API keys/budgets, synthesizes high-impact hypotheses, runs Stage A/B kill tests, audits multi-seed logs and LaTeX, and preps rebuttals."
+      "description": "Zero-to-Spotlight empirical ML & AI-agent research suite for NeurIPS, ICLR, and ICML (and explicit Workshop Orals) starting from broad interest areas only—no initial code or hypothesis required. Profiles compute, disk space, and API keys, harvests frontier literature, discovers high-impact hypotheses, bootstraps clean baselines/harnesses from scratch, audits logs/LaTeX, and preps rebuttals."
     }
   ]
 }

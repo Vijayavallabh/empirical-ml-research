@@ -1,18 +1,19 @@
 ---
 name: ml-resource-profiler
 description: >-
-  Profiles available GPUs/VRAM, free disk space (GB), wall-clock hours, and
-  AI-agent API keys/budgets without reading or exposing secrets, then maps the
-  environment to feasible NeurIPS/ICLR/ICML Spotlight/Oral (or explicit
-  Workshop Oral) research archetypes. Use as Step 0 before generating
-  hypotheses, scoping datasets/checkpoints, or planning AI-agent sweeps.
+  Step 0 for greenfield empirical ML & AI-agent research when the user has only
+  broad interest areas (no initial hypothesis and no initial codebase). Profiles
+  available GPUs/VRAM, free disk space (GB), wall-clock hours, and AI-agent API
+  keys/budgets without exposing secrets, then maps the user's interest areas to
+  asymmetric, feasible NeurIPS/ICLR/ICML Spotlight/Oral (or explicit Workshop
+  Oral) sub-niches and archetypes.
 ---
 
-# Resource, Storage & API Profiler (Step 0)
+# Greenfield Resource & Interest-Area Scoping Profiler (Step 0)
 
-Run this skill **before** hypothesis generation so every proposed mechanism, dataset, checkpoint policy, and AI-agent benchmark fits the researcher's actual compute, disk space, and API envelope.
+Assume the researcher starts with **only broad interest areas and related notes—no hypothesis and no existing code**. Run this skill first to verify hardware, disk space, API keys/budgets, and available search tools, then translate vague interest areas into concrete, resource-feasible Spotlight/Oral territories.
 
-- **Detailed tier-to-archetype lookup & cost formulas:** [resource-archetype-matrix.md](./references/resource-archetype-matrix.md)
+- **Tier-to-archetype lookup & cost/storage formulas:** [resource-archetype-matrix.md](./references/resource-archetype-matrix.md)
 
 ## Script Path Resolution
 
@@ -21,37 +22,36 @@ Run this skill **before** hypothesis generation so every proposed mechanism, dat
 
 ## Procedure
 
-### 1. Gather Target Track & External Budgets
-Ask the user only for fields not already stated:
-- **`target_track`:** Default to **`main_spotlight_oral`** (NeurIPS/ICLR/ICML main-track Spotlight/Oral). Set **`workshop_oral`** *strictly* if the user explicitly targets a workshop submission.
-- **Execution target:** Local machine (auto-detected) or remote cluster/cloud (`--gpus`, `--vram-gb-per-gpu`, `--disk-budget-gb`).
-- **Hard caps:** Total `--gpu-hours`, `--api-budget-usd` (for LLM/AI-agent runs), `--timeline-days`, and any remote `--available-apis` env-var names (e.g., `OPENAI_API_KEY,ANTHROPIC_API_KEY,HF_TOKEN`).
+### 1. Collect Minimal Greenfield Inputs (No Code or Hypothesis Required)
+Ask only for what the user has not already mentioned:
+- **Interest areas & related context:** Broad themes, phenomena, model/agent families, liked papers, or open curiosities.
+- **`target_track`:** Default **`main_spotlight_oral`** (NeurIPS/ICLR/ICML Main-Track Spotlight/Oral). Set **`workshop_oral`** *strictly* if the user explicitly targets a workshop submission.
+- **Execution environment & hard caps:** Local machine (auto-detected) or remote cluster overrides (`--gpus`, `--vram-gb-per-gpu`, `--disk-budget-gb`), total `--gpu-hours`, `--api-budget-usd`, `--timeline-days`, and remote `--available-apis` env-var names.
 
 ### 2. Run Secret-Safe Deterministic Profiler
-Execute `profile_environment.py` (checks **boolean presence only** on standard public ML/agent env vars; never reads `.env` or prints secret values):
+Run `profile_environment.py` (boolean-only presence checks on standard public ML/agent env vars; never reads `.env` or prints secret values):
 
 ```bash
 python "${CLAUDE_PLUGIN_ROOT}/scripts/profile_environment.py" \
   --target-track main_spotlight_oral \
   --gpu-hours <HOURS_OR_OMIT> \
-  --api-budget-usd <USD_OR_0> \
+  --api-budget-usd <USD_OR_OMIT> \
   --timeline-days <DAYS_OR_OMIT> \
   --output resource_profile.json
 ```
 
-For remote cluster planning from a laptop, add `--gpus <N> --vram-gb-per-gpu <GB> --disk-budget-gb <GB> --available-apis <COMMA_LIST>`.
+For remote cluster planning from a laptop, pass `--gpus <N> --vram-gb-per-gpu <GB> --disk-budget-gb <GB> --available-apis <COMMA_LIST>`.
 
-### 3. Compute Hard Envelope & Cost/Space Equations
-Present a concise **Resource Contract** from `resource_profile.json`:
-- **Compute Tier (`T0`–`T4`):** Max VRAM/GPU, total VRAM, GPU-hours cap, and Stage A kill-test allocation (`<= 10–15%` of total GPU-hours).
-- **Storage Tier (`S0`–`S3`):** Free disk GB and **75% safe ceiling** (`model_weights_gb + dataset_gb + checkpoint_gb * retained_ckpts + activation_cache_gb <= safe_budget_gb`). Under `S0` (`<50 GB`), mandate streaming datasets and single-best rolling checkpoints.
-- **API / AI-Agent Tier (`A0`–`A3`):** Present LLM & tool APIs, dollar cap, and Stage A spend cap (`<= 10–15%` of USD budget). For AI-agent hypotheses, enforce:
-  `num_agents * turns_per_episode * avg_tokens_per_turn * num_tasks * num_seeds * retry_factor * price_per_token <= api_budget_usd`
+### 3. Deliver the Greenfield Resource & Territory Contract
+Present four crisp outputs derived from `resource_profile.json` + the user's interest areas:
+1. **Verified Resource Envelope:**
+   - **Compute (`T0`, `T1A <=8GB`, `T1B 12–24GB`, `T2`–`T4`):** Max VRAM/GPU, GPU-hours cap, and Stage A kill-test cap (`<=10–15%`).
+   - **Disk Space (`S0`–`S3`):** Free GB and **75% safe ceiling** (`weights + datasets + checkpoints + caches <= safe_budget_gb`). On `S0`/`S1`, mandate dataset streaming and single-best rolling checkpoints.
+   - **APIs & AI Agents (`A0`–`A3`):** Present LLM/tool APIs, dollar cap (flag explicitly if unspecified!), and multi-turn cost equation:
+     `num_agents * turns_per_episode * avg_tokens * num_tasks * num_seeds * retry_factor * price_per_token <= api_budget_usd`.
+   - **Literature Discovery Access:** Note whether live web/arXiv/OpenAlex/Semantic Scholar search is available so ideation never fabricates citations.
+2. **2–3 Asymmetric Winning Sub-Niches inside the User's Interest Areas:** Concrete research territories where this exact `(T, S, A)` profile can legitimately beat frontier labs on Spotlight/Oral impact (paired with specific archetypes from [resource-archetype-matrix.md](./references/resource-archetype-matrix.md)).
+3. **Resource Traps to Avoid:** Sub-problems inside those same interest areas that are dead-on-arrival given VRAM, disk GB, or API budget (e.g., multi-billion pretraining on `T1A`/`T1B`, multi-hundred-GB unsharded datasets on `S0`, uncached frontier-API sweeps on `A0`/`A1`).
+4. **Track Discipline Check:** Keep `main_spotlight_oral` by pivoting to high-leverage feasible archetypes (e.g., `consensus_refutation`, `evaluation_expose`, `agentic_systems_principle`, `scaling_or_structural_law`). Only ask about `workshop_oral` if the timeline or budget truly cannot support Stage B generalization—never silently downgrade.
 
-### 4. Select Feasible Spotlight/Oral Archetypes
-Using [resource-archetype-matrix.md](./references/resource-archetype-matrix.md), list:
-1. **Top 2–3 recommended Spotlight/Oral archetypes** that maximize Significance & Originality *inside* this exact `(T, S, A)` envelope.
-2. **Explicitly forbidden patterns** (e.g., no 70B full fine-tuning on `T1`, no multi-TB checkpoints on `S0/S1`, no multi-frontier-API sweeps on `A0`).
-3. **Track honesty check:** If `main_spotlight_oral` looks feasible via a sharp diagnostic/refutation/scaling/evaluation archetype, stay on `main_spotlight_oral`. Only ask about `workshop_oral` if timeline or resources genuinely cannot support Stage B generalization—never silently downgrade.
-
-Hand off `resource_profile.json` directly to **`ml-spotlight-ideation`**.
+Hand off `resource_profile.json` + selected interest sub-niches directly to **`ml-spotlight-ideation`**.

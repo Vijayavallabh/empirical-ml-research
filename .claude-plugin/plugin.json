@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight & Oral Research",
-  "version": "2.0.0",
-  "description": "Resource-aware empirical ML research suite for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals): profiles compute, disk space, and AI-agent API keys/budgets, synthesizes high-impact hypotheses, runs Stage A/B kill tests, audits multi-seed logs and LaTeX, and preps rebuttals.",
+  "version": "2.1.0",
+  "description": "Zero-to-Spotlight empirical ML & AI-agent research suite for NeurIPS, ICLR, and ICML (and explicit Workshop Orals) starting from broad interest areas only—no initial code or hypothesis required. Profiles compute, disk space, and API keys, harvests frontier literature, discovers high-impact hypotheses, bootstraps clean baselines/harnesses from scratch, audits logs/LaTeX, and preps rebuttals.",
   "author": {
     "name": "Vijayavallabh",
     "url": "https://github.com/Vijayavallabh"
@@ -19,6 +19,7 @@
     "spotlight",
     "oral",
     "ai-agents",
+    "greenfield",
     "hypothesis-generation",
     "empirical-ml"
   ]

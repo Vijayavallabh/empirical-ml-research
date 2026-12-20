@@ -27,7 +27,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "2.0.0"
+EXPECTED_VERSION = "2.1.0"
 EXPECTED_SKILLS = [
     "ml-resource-profiler",
     "ml-spotlight-ideation",
@@ -364,6 +364,12 @@ class TestHypothesisValidator(unittest.TestCase):
                 "num_seeds": 3,
                 "deterministic_eval": False,
                 "eval_harness_readonly": True,
+                "bootstrap_plan": {
+                    "dataset_source": "Public SWE-bench Lite 100-task subset verified via HuggingFace datasets (~0.5 GB).",
+                    "baseline_source": "Minimal single-agent best-of-N tool loop implemented cleanly in baselines/.",
+                    "eval_harness_plan": "Docker sandbox verifier in eval/score.py + SHA-256 task split manifest locked at baseline-verified.",
+                    "api_cache_and_cap_plan": "SQLite prompt-response cache in cache/api_cache.sqlite + hard $20 Stage A / $140 Stage B circuit-breaker.",
+                },
                 "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 1, "api_cost_usd": 20, "required_apis": ["OPENAI_API_KEY"]},
             },
             "stage_b_spotlight_plan": {
@@ -378,6 +384,44 @@ class TestHypothesisValidator(unittest.TestCase):
         rep = json.loads(res.stdout)
         self.assertEqual(rep["errors"], [])
         self.assertEqual(rep["warnings"], [])
+
+    def test_greenfield_bootstrap_plan_validation(self):
+        base_exp = {
+            "one_sentence_hypothesis": "P",
+            "conditions": "C",
+            "strongest_baseline": "B",
+            "baseline_compute_parity": "Matched",
+            "primary_metric": "Acc (higher)",
+            "guardrail_metric": "Cost",
+            "key_control": "Ctrl",
+            "popperian_implication_check": "Null stays null.",
+            "pilot_kill_test": "Small pilot.",
+            "falsification_criterion": "Fails by >= 5%.",
+            "null_result_rules_out": "M1",
+            "null_result_does_not_rule_out": "Scale",
+            "bug_vs_null_diagnostic": "Overfit check",
+            "num_seeds": 3,
+            "eval_harness_readonly": True,
+            "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 2, "api_cost_usd": 15, "required_apis": []},
+        }
+        # Missing bootstrap_plan on greenfield warns
+        res_miss = self._run({"target_track": "workshop_oral", "workshop_justification": "Targeted workshop.", "starting_codebase": "none", "first_experiment": base_exp}, extra_args=["--json"])
+        self.assertEqual(res_miss.returncode, 0)
+        self.assertTrue(any("bootstrap_plan" in w for w in json.loads(res_miss.stdout)["warnings"]))
+
+        # Placeholder inside bootstrap_plan errors (exit 1)
+        bad_exp = dict(base_exp, bootstrap_plan={"dataset_source": "TBD", "baseline_source": "", "eval_harness_plan": "eval/"})
+        res_bad = self._run({"target_track": "workshop_oral", "workshop_justification": "Targeted workshop.", "starting_codebase": "none", "first_experiment": bad_exp}, extra_args=["--json"])
+        self.assertEqual(res_bad.returncode, 1)
+        errs = " | ".join(json.loads(res_bad.stdout)["errors"])
+        self.assertIn("dataset_source", errs)
+        self.assertIn("baseline_source", errs)
+
+        # Paid API without api_cache_and_cap_plan warns
+        nocache_exp = dict(base_exp, bootstrap_plan={"dataset_source": "GSM8K", "baseline_source": "CoT", "eval_harness_plan": "eval/score.py"})
+        res_nc = self._run({"target_track": "workshop_oral", "workshop_justification": "Targeted workshop.", "starting_codebase": "none", "first_experiment": nocache_exp}, extra_args=["--json"])
+        self.assertEqual(res_nc.returncode, 0)
+        self.assertTrue(any("api_cache_and_cap_plan" in w for w in json.loads(res_nc.stdout)["warnings"]))
 
     def test_same_test_synonyms_pairwise_accuracy_and_inferred_blackbox(self):
         syn = {

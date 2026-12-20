@@ -483,6 +483,41 @@ def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tu
                 "first_experiment", exp.get("resource_estimate"), env_profile, errors, warnings, is_stage_a=True
             )
 
+            # 2a. Greenfield bootstrap readiness check (when starting with no initial codebase)
+            starting_cb = _text(spec.get("starting_codebase") or "none").lower()
+            bootstrap = exp.get("bootstrap_plan")
+            if starting_cb in ("none", "greenfield", "empty"):
+                if bootstrap is None:
+                    warnings.append(
+                        "Greenfield spec (starting_codebase='none') is missing first_experiment.bootstrap_plan "
+                        "(dataset_source, baseline_source, eval_harness_plan) needed to build cleanly from scratch."
+                    )
+                elif not isinstance(bootstrap, dict):
+                    errors.append("first_experiment.bootstrap_plan must be a JSON object.")
+                else:
+                    for bfield in ("dataset_source", "baseline_source", "eval_harness_plan"):
+                        bval = _text(bootstrap.get(bfield))
+                        if not bval:
+                            errors.append(f"first_experiment.bootstrap_plan.{bfield} is missing or empty.")
+                        else:
+                            for pat in PLACEHOLDER_PATTERNS:
+                                if re.search(pat, bval, re.I):
+                                    errors.append(
+                                        f"first_experiment.bootstrap_plan.{bfield} contains placeholder token matching {pat}."
+                                    )
+                    est_stage_a_api = _num((exp.get("resource_estimate") or {}).get("api_cost_usd")) if isinstance(exp.get("resource_estimate"), dict) else None
+                    est_stage_b_api = (
+                        _num((spec.get("stage_b_spotlight_plan") or {}).get("resource_estimate", {}).get("api_cost_usd"))
+                        if isinstance(spec.get("stage_b_spotlight_plan"), dict) and isinstance(spec.get("stage_b_spotlight_plan", {}).get("resource_estimate"), dict)
+                        else None
+                    )
+                    uses_paid_api = (est_stage_a_api is not None and est_stage_a_api > 0) or (est_stage_b_api is not None and est_stage_b_api > 0)
+                    if uses_paid_api and not _text(bootstrap.get("api_cache_and_cap_plan")):
+                        warnings.append(
+                            "Paid AI-agent API spend estimated without first_experiment.bootstrap_plan.api_cache_and_cap_plan "
+                            "(specify deterministic SQLite/JSONL prompt cache + hard runtime dollar circuit-breaker)."
+                        )
+
         # 2b. Validate Stage B escalation plan for main_spotlight_oral
         stage_b = spec.get("stage_b_spotlight_plan")
         if track == "main_spotlight_oral":

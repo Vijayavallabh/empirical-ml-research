@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight & Oral Research",
-  "description": "Resource-aware empirical ML research suite for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals): profiles compute, disk space, and AI-agent API keys/budgets, synthesizes high-impact hypotheses, runs Stage A/B kill tests, audits multi-seed logs and LaTeX, and preps rebuttals.",
-  "version": "2.0.0",
+  "description": "Zero-to-Spotlight empirical ML & AI-agent research suite for NeurIPS, ICLR, and ICML (and explicit Workshop Orals) starting from broad interest areas only—no initial code or hypothesis required. Profiles compute, disk space, and API keys, harvests frontier literature, discovers high-impact hypotheses, bootstraps clean baselines/harnesses from scratch, audits logs/LaTeX, and preps rebuttals.",
+  "version": "2.1.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
@@ -14,8 +14,8 @@
     "url": "https://github.com/Vijayavallabh/empirical-ml-research.git"
   },
   "suggestedPrompts": [
-    "Profile my GPUs, free disk space, and AI-agent API keys, then recommend feasible NeurIPS/ICLR/ICML Spotlight/Oral archetypes",
-    "Generate competing Spotlight/Oral-caliber empirical ML hypotheses grounded in my seed papers and resource profile",
-    "Audit my hypothesis spec, experiment diff, multi-seed results log, and LaTeX draft like a Senior Area Chair"
+    "I have no code or hypothesis yet—profile my GPUs, disk space, and API keys, and map my interest areas to feasible NeurIPS/ICLR/ICML Spotlight/Oral niches",
+    "Start from my research interest areas and resource profile: scout frontier literature, find high-leverage gaps, and synthesize competing Spotlight/Oral hypotheses",
+    "Bootstrap a clean experiment repo, verified baseline, and locked eval harness from scratch for my pre-registered Stage A kill test"
   ]
 }
