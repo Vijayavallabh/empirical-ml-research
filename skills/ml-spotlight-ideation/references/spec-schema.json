@@ -1,0 +1,75 @@
+{
+  "target_track": "main_spotlight_oral",
+  "model_access": "open-weights",
+  "grounding_mode": "full_text",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "name": "Frequency-isolated gradient clipping eliminates tail-token instability",
+      "archetype": "minimal_mechanism",
+      "sac_significance_pitch": "Isolating rare-token gradient norms replaces complex curriculum schedules with a 5-line drop-in update rule that cuts tail-token perplexity across model scales at matched FLOPs.",
+      "is_mundane_baseline": false,
+      "mechanism": "Rare tokens produce transient attention-projection gradient spikes that corrupt shared layer norms without affecting frequent-token loss.",
+      "predictions": {
+        "tail_token_val_bpb": "down",
+        "head_token_val_bpb": "flat",
+        "matched_global_clip_gap": "up"
+      },
+      "resource_estimate": {
+        "min_vram_gb": 16,
+        "gpu_hours": 18,
+        "disk_gb": 24,
+        "api_cost_usd": 0,
+        "required_apis": []
+      }
+    },
+    {
+      "id": "H2",
+      "name": "Learning rate warmup mismatch (mundane confounder)",
+      "is_mundane_baseline": true,
+      "mechanism": "Standard warmup ends too early regardless of token frequency, so global warmup tuning explains both head and tail loss equally.",
+      "predictions": {
+        "tail_token_val_bpb": "down",
+        "head_token_val_bpb": "down",
+        "matched_global_clip_gap": "flat"
+      }
+    }
+  ],
+  "first_experiment": {
+    "one_sentence_hypothesis": "Frequency-isolated gradient clipping reduces rare-token validation bits-per-byte by at least 0.015 without degrading head-token loss or throughput at matched FLOPs.",
+    "conditions": "Standard AdamW vs. tuned global clipping vs. frequency-isolated clipping on a 125M causal LM trained for 500M tokens on a fixed split.",
+    "strongest_baseline": "Cosine-warmup AdamW with swept global gradient norm clipping at matched effective step size.",
+    "baseline_compute_parity": "Identical 500M tokens, batch size, sequence length, and H100/A10G wall-clock budget.",
+    "primary_metric": "Rare-token (bottom-10% frequency) validation val_bpb (lower is better).",
+    "guardrail_metric": "Head-token val_bpb and tokens/sec throughput (no >2% throughput drop).",
+    "key_control": "Global norm clipping calibrated to the exact per-step effective update norm of H1.",
+    "popperian_implication_check": "If global LR instability rather than rare-token spikes drives the failure, the matched-norm global clipping control reduces tail loss equally and erases the gap.",
+    "pilot_kill_test": "3-seed 125M pilot (<=15% of total GPU budget) running baseline, matched control, and H1 after verifying single-batch overfit and locked eval script.",
+    "falsification_criterion": "Fails to improve rare-token val_bpb by >= 0.015 over matched global-clip control with Welch t >= 1.96 across 3 seeds.",
+    "null_result_rules_out": "Rare-token gradient spikes as the primary driver of tail-token degradation at 125M scale.",
+    "null_result_does_not_rule_out": "Spikes emerging only at >1B parameter scale or heavy-tailed multilingual corpora.",
+    "bug_vs_null_diagnostic": "Log per-step tail vs. head gradient norm ratios and verify identical step-0 loss between baseline and treatment before pilot.",
+    "num_seeds": 3,
+    "deterministic_eval": false,
+    "eval_harness_readonly": true,
+    "resource_estimate": {
+      "min_vram_gb": 16,
+      "gpu_hours": 3,
+      "disk_gb": 15,
+      "api_cost_usd": 0,
+      "required_apis": []
+    }
+  },
+  "stage_b_spotlight_plan": {
+    "generalization_axes": "Scale from 125M to 350M and 1B parameters across two corpora (English web + code/multilingual) with >=3 seeds each.",
+    "key_ablations": "Vary frequency percentile threshold (5%/10%/20%), clip per-layer vs. attention-only, and compare against Muon/Lion matched-compute baselines.",
+    "failure_boundary_test": "Evaluate on uniform synthetic token distributions (where H1 must collapse to baseline, confirming frequency skew is necessary).",
+    "resource_estimate": {
+      "min_vram_gb": 16,
+      "gpu_hours": 24,
+      "disk_gb": 30,
+      "api_cost_usd": 0,
+      "required_apis": []
+    }
+  }
+}

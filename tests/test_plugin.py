@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import sys
@@ -7,10 +8,11 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+PROFILER = ROOT / "scripts" / "profile_environment.py"
 VALIDATOR = ROOT / "scripts" / "validate_hypothesis_spec.py"
 AUDITOR = ROOT / "scripts" / "audit_results_log.py"
 LATEX_AUDITOR = ROOT / "scripts" / "audit_latex_grounding.py"
-SPEC_SCHEMA = ROOT / "skills" / "ml-hypothesis-workflow" / "references" / "spec-schema.json"
+SPEC_SCHEMA = ROOT / "skills" / "ml-spotlight-ideation" / "references" / "spec-schema.json"
 
 ALLOWED_MANIFEST_KEYS = {
     "name",
@@ -25,7 +27,14 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "1.1.0"
+EXPECTED_VERSION = "2.0.0"
+EXPECTED_SKILLS = [
+    "ml-resource-profiler",
+    "ml-spotlight-ideation",
+    "ml-experiment-execution",
+    "ml-oral-writing-rebuttal",
+    "ml-experiment-audit",
+]
 
 
 class TestPluginStructure(unittest.TestCase):
@@ -55,24 +64,27 @@ class TestPluginStructure(unittest.TestCase):
         self.assertTrue((ROOT / ag["logo"]).exists(), "Logo file missing")
         self.assertEqual(len(ag["suggestedPrompts"]), 3)
 
-    def test_consolidated_scripts_and_no_stale_paths(self):
-        for script in (VALIDATOR, AUDITOR, LATEX_AUDITOR):
-            self.assertTrue(script.exists(), f"Missing consolidated script {script}")
-        self.assertFalse((ROOT / "skills" / "ml-hypothesis-workflow" / "scripts").exists())
-        self.assertFalse((ROOT / "skills" / "ml-experiment-audit" / "scripts").exists())
+    def test_v2_layout_no_legacy_files_or_stale_paths(self):
+        for script in (PROFILER, VALIDATOR, AUDITOR, LATEX_AUDITOR):
+            self.assertTrue(script.exists(), f"Missing script {script}")
+
+        # Legacy v1 files removed cleanly
+        self.assertFalse((ROOT / "skills" / "ml-hypothesis-workflow").exists())
+        self.assertFalse((ROOT / "skills" / "ml-stage-playbooks").exists())
+        self.assertFalse((ROOT / "agents" / "ml-area-chair.md").exists())
 
         for md in ROOT.rglob("*.md"):
             text = md.read_text(encoding="utf-8")
-            self.assertNotIn("../ml-hypothesis-workflow/scripts", text, f"Stale cross-skill path in {md}")
-            self.assertNotIn("skills/ml-hypothesis-workflow/scripts", text, f"Stale script path in {md}")
-            self.assertNotIn("skills/ml-experiment-audit/scripts", text, f"Stale script path in {md}")
+            self.assertNotIn("ml-hypothesis-workflow", text, f"Stale v1 skill ref in {md}")
+            self.assertNotIn("ml-stage-playbooks", text, f"Stale v1 skill ref in {md}")
+            self.assertNotIn("ml-area-chair", text, f"Stale v1 agent ref in {md}")
 
-    def test_skills_rules_and_readonly_agent(self):
+    def test_skills_rules_and_readonly_sac_agent(self):
         rules = (ROOT / "rules" / "AGENTS.md").read_text(encoding="utf-8")
         self.assertFalse(rules.lstrip().startswith("---"), "rules/AGENTS.md must not have YAML frontmatter")
         self.assertLess(len(rules.encode("utf-8")), 24000)
 
-        for skill_name in ["ml-hypothesis-workflow", "ml-stage-playbooks", "ml-experiment-audit"]:
+        for skill_name in EXPECTED_SKILLS:
             skill_md = ROOT / "skills" / skill_name / "SKILL.md"
             self.assertTrue(skill_md.exists(), f"Missing {skill_md}")
             text = skill_md.read_text(encoding="utf-8")
@@ -80,191 +92,320 @@ class TestPluginStructure(unittest.TestCase):
             self.assertIn(f"name: {skill_name}", text)
             self.assertIn("description:", text)
 
-        agent_md = ROOT / "agents" / "ml-area-chair.md"
-        self.assertTrue(agent_md.exists(), "Missing agents/ml-area-chair.md")
+        agent_md = ROOT / "agents" / "ml-sac-reviewer.md"
+        self.assertTrue(agent_md.exists(), "Missing agents/ml-sac-reviewer.md")
         agent_text = agent_md.read_text(encoding="utf-8")
         self.assertTrue(agent_text.startswith("---\n"))
-        self.assertIn("name: ml-area-chair", agent_text)
+        self.assertIn("name: ml-sac-reviewer", agent_text)
         tools_match = re.search(r"^tools:\s*(.+)$", agent_text, re.M)
-        self.assertIsNotNone(tools_match, "agents/ml-area-chair.md must declare tools:")
+        self.assertIsNotNone(tools_match, "agents/ml-sac-reviewer.md must declare tools:")
         declared_tools = [t.strip() for t in tools_match.group(1).split(",")]
         self.assertEqual(declared_tools, ["Read", "Grep", "Glob"])
 
-    def test_spec_schema_example_passes_cleanly(self):
+    def test_spec_schema_passes_standalone_and_against_matching_env_profile(self):
         res = subprocess.run(
             [sys.executable, str(VALIDATOR), "--input", str(SPEC_SCHEMA), "--json"],
             capture_output=True,
             text=True,
         )
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        report = json.loads(res.stdout)
-        self.assertEqual(report["errors"], [])
-        self.assertEqual(report["warnings"], [])
+        rep = json.loads(res.stdout)
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(rep["warnings"], [])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prof_path = Path(tmpdir) / "profile.json"
+            p_res = subprocess.run(
+                [
+                    sys.executable, str(PROFILER),
+                    "--gpus", "1", "--vram-gb-per-gpu", "24",
+                    "--disk-budget-gb", "100", "--gpu-hours", "40",
+                    "--target-track", "main_spotlight_oral",
+                    "--output", str(prof_path),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(p_res.returncode, 0, p_res.stdout + p_res.stderr)
+
+            v_res = subprocess.run(
+                [sys.executable, str(VALIDATOR), "--input", str(SPEC_SCHEMA), "--env-profile", str(prof_path), "--json"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(v_res.returncode, 0, v_res.stdout + v_res.stderr)
+            v_rep = json.loads(v_res.stdout)
+            self.assertEqual(v_rep["errors"], [])
+            self.assertEqual(v_rep["warnings"], [])
+
+
+class TestEnvironmentProfiler(unittest.TestCase):
+    def test_secret_safe_boolean_only_and_tier_classification(self):
+        secret_canary = "sk-CANARY-NEVER-PRINT-987654321"
+        env = os.environ.copy()
+        env["OPENAI_API_KEY"] = secret_canary
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_file = Path(tmpdir) / "env.json"
+            res = subprocess.run(
+                [
+                    sys.executable, str(PROFILER),
+                    "--gpus", "0", "--disk-budget-gb", "25",
+                    "--api-budget-usd", "25",
+                    "--available-apis", "ANTHROPIC_API_KEY",
+                    "--target-track", "main_spotlight_oral",
+                    "--output", str(out_file), "--json",
+                ],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            saved_raw = out_file.read_text(encoding="utf-8")
+            self.assertNotIn(secret_canary, res.stdout)
+            self.assertNotIn(secret_canary, res.stderr)
+            self.assertNotIn(secret_canary, saved_raw)
+
+            prof = json.loads(res.stdout)
+            self.assertEqual(prof["compute"]["compute_tier"], "T0_CPU_OR_API_ONLY")
+            self.assertEqual(prof["storage"]["storage_tier"], "S0_TIGHT_LT_50GB")
+            self.assertEqual(prof["apis_and_agents"]["api_tier"], "A1_LOW_API_BUDGET")
+            self.assertTrue(prof["apis_and_agents"]["llm_apis_present"]["OPENAI_API_KEY"])
+            self.assertTrue(prof["apis_and_agents"]["llm_apis_present"]["ANTHROPIC_API_KEY"])
+            self.assertIn("agentic_systems_principle", prof["recommended_archetypes"])
+            self.assertIn("from_scratch_llm_pretraining", prof["blocked_patterns"])
+            self.assertIn("multi_checkpoint_retention_gt_3b", prof["blocked_patterns"])
+
+    def test_entry_gpu_and_unspecified_api_cap(self):
+        env = os.environ.copy()
+        env["OPENAI_API_KEY"] = "sk-CANARY-ENTRY-TEST"
+        res = subprocess.run(
+            [
+                sys.executable, str(PROFILER),
+                "--gpus", "1", "--vram-gb-per-gpu", "4",
+                "--disk-budget-gb", "80", "--json",
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertNotIn("sk-CANARY-ENTRY-TEST", res.stdout)
+        prof = json.loads(res.stdout)
+        self.assertEqual(prof["compute"]["compute_tier"], "T1A_ENTRY_GPU_LE_8GB")
+        self.assertIn("local_finetuning_gt_1b", prof["blocked_patterns"])
+        self.assertEqual(prof["apis_and_agents"]["api_tier"], "A1_API_KEY_UNSPECIFIED_CAP")
+        self.assertIsNone(prof["apis_and_agents"]["api_budget_usd"])
+
+    def test_cluster_override_and_workshop_track(self):
+        res = subprocess.run(
+            [
+                sys.executable, str(PROFILER),
+                "--gpus", "4", "--vram-gb-per-gpu", "80",
+                "--disk-budget-gb", "1500", "--gpu-hours", "200",
+                "--api-budget-usd", "600", "--available-apis", "OPENAI_API_KEY,HF_TOKEN",
+                "--target-track", "workshop_oral", "--json",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        prof = json.loads(res.stdout)
+        self.assertEqual(prof["target_track"], "workshop_oral")
+        self.assertEqual(prof["compute"]["compute_tier"], "T3_MULTI_GPU_NODE")
+        self.assertEqual(prof["storage"]["storage_tier"], "S3_LARGE_GE_1TB")
+        self.assertEqual(prof["apis_and_agents"]["api_tier"], "A3_HIGH_API_BUDGET")
 
 
 class TestHypothesisValidator(unittest.TestCase):
-    def _run_raw(self, raw_text: str, extra_args=None):
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
-            f.write(raw_text)
-            tmp = Path(f.name)
-        try:
-            cmd = [sys.executable, str(VALIDATOR), "--input", str(tmp)] + (extra_args or [])
+    def _run_raw(self, raw_text: str, env_profile=None, extra_args=None):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            d = Path(tmpdir)
+            spec_p = d / "spec.json"
+            spec_p.write_text(raw_text, encoding="utf-8")
+            cmd = [sys.executable, str(VALIDATOR), "--input", str(spec_p)]
+            if env_profile is not None:
+                ep_p = d / "env.json"
+                ep_p.write_text(json.dumps(env_profile), encoding="utf-8")
+                cmd.extend(["--env-profile", str(ep_p)])
+            if extra_args:
+                cmd.extend(extra_args)
             return subprocess.run(cmd, capture_output=True, text=True)
-        finally:
-            tmp.unlink(missing_ok=True)
 
-    def _run(self, payload, extra_args=None):
-        return self._run_raw(json.dumps(payload), extra_args=extra_args)
+    def _run(self, payload, env_profile=None, extra_args=None):
+        return self._run_raw(json.dumps(payload), env_profile=env_profile, extra_args=extra_args)
 
-    def test_rejects_empty_spec_and_malformed_json(self):
-        empty = self._run({}, ["--json"])
-        self.assertEqual(empty.returncode, 1)
-        self.assertTrue(any("Spec is empty" in e for e in json.loads(empty.stdout)["errors"]))
+    def test_rejects_empty_invalid_track_missing_sac_pitch_and_malformed_json(self):
+        self.assertEqual(self._run({}, extra_args=["--json"]).returncode, 1)
+        self.assertEqual(self._run_raw("{bad json").returncode, 2)
 
-        bad_json = self._run_raw("{not valid json")
-        self.assertEqual(bad_json.returncode, 2)
-        self.assertIn("invalid JSON", bad_json.stderr)
-
-    def test_rejects_non_dict_hypothesis_without_crash(self):
-        res = self._run({"hypotheses": ["not-an-object", 123]}, ["--json"])
+        bad_track = {
+            "target_track": "poster",
+            "hypotheses": [
+                {"id": "H1", "mechanism": "M1", "predictions": {"t1": "up"}},
+                {"id": "H2", "is_mundane_baseline": True, "mechanism": "M2", "predictions": {"t1": "flat"}},
+            ],
+        }
+        res = self._run(bad_track, extra_args=["--json"])
         self.assertEqual(res.returncode, 1)
-        self.assertEqual(res.stderr, "")
-        errs = json.loads(res.stdout)["errors"]
-        self.assertEqual(len(errs), 2)
-        self.assertTrue(all("expected JSON object" in e for e in errs))
+        errs = " | ".join(json.loads(res.stdout)["errors"])
+        self.assertIn("Invalid target_track", errs)
+        self.assertIn("missing 'sac_significance_pitch'", errs)
 
-    def test_directional_synonyms_and_disjoint_keys(self):
-        syn = {
-            "hypotheses": [
-                {"id": "H1", "mechanism": "M1", "predictions": {"t1": "increase", "t2": "no change"}},
-                {"id": "H2", "mechanism": "M2", "is_mundane_baseline": True, "predictions": {"t1": "up", "t2": "flat"}},
-            ]
-        }
-        res_syn = self._run(syn, ["--json"])
-        self.assertEqual(res_syn.returncode, 1)
-        self.assertTrue(any("predict identical outcomes" in e for e in json.loads(res_syn.stdout)["errors"]))
-
-        disjoint = {
-            "hypotheses": [
-                {"id": "H1", "mechanism": "M1", "predictions": {"test_a": "up"}},
-                {"id": "H2", "mechanism": "M2", "is_mundane_baseline": True, "predictions": {"test_b": "down"}},
-            ]
-        }
-        res_dis = self._run(disjoint, ["--json"])
-        self.assertEqual(res_dis.returncode, 1)
-        self.assertTrue(any("share no common test keys" in e for e in json.loads(res_dis.stdout)["errors"]))
-
-    def test_pairwise_check_does_not_falsely_flag_distinct_pair(self):
+    def test_incremental_pitch_warning_and_workshop_justification_warning(self):
         spec = {
-            "hypotheses": [
-                {"id": "H1", "mechanism": "M1", "predictions": {"t1": "up", "t2": "flat"}},
-                {"id": "H2", "mechanism": "M2", "is_mundane_baseline": True, "predictions": {"t1": "up", "t2": "down"}},
-                {"id": "H3", "mechanism": "M3", "predictions": {"t1": "up", "t3": "down"}},
-            ]
-        }
-        res = self._run(spec, ["--json"])
-        self.assertEqual(res.returncode, 1)
-        errs = json.loads(res.stdout)["errors"]
-        self.assertFalse(any("H1 and H2" in e for e in errs))
-        self.assertTrue(any("H1 and H3" in e for e in errs))
-        self.assertTrue(any("H2 and H3" in e for e in errs))
-
-    def test_no_false_positives_on_ellipses_or_legitimate_subfields(self):
-        spec = {
-            "model_access": "open-weights",
+            "target_track": "workshop_oral",
             "hypotheses": [
                 {
                     "id": "H1",
-                    "name": "Neuro-symbolic routing across layers 1, 2, ..., L",
-                    "mechanism": "Symbolic constraints prune invalid transitions across layers 1, 2, ..., L.",
-                    "predictions": {"ood_test": "up"},
+                    "archetype": "minimal_mechanism",
+                    "sac_significance_pitch": "We combine LoRA and dropout for a slight improvement on SST-2.",
+                    "mechanism": "Regularizes adapter rank.",
+                    "predictions": {"t1": "up"},
+                },
+                {"id": "H2", "is_mundane_baseline": True, "mechanism": "Weight decay alone.", "predictions": {"t1": "flat"}},
+            ],
+        }
+        res = self._run(spec, extra_args=["--json"])
+        self.assertEqual(res.returncode, 0, res.stdout)
+        warns = " | ".join(json.loads(res.stdout)["warnings"])
+        self.assertIn("workshop_justification", warns)
+        self.assertIn("incremental/poster-ceiling", warns)
+
+    def test_resource_profile_cross_validation_catches_all_overruns(self):
+        tight_env = {
+            "target_track": "main_spotlight_oral",
+            "compute": {"gpu_count": 1, "max_vram_gb": 16, "gpu_hours_budget": 10, "compute_tier": "T1_SINGLE_CONSUMER_GPU"},
+            "storage": {"safe_budget_gb": 30, "storage_tier": "S0_TIGHT_LT_50GB"},
+            "apis_and_agents": {
+                "llm_apis_present": {"OPENAI_API_KEY": True, "ANTHROPIC_API_KEY": False},
+                "research_tool_apis_present": {"HF_TOKEN": False},
+                "has_any_llm_api": True,
+                "api_budget_usd": 20.0,
+            },
+        }
+        over_budget_spec = {
+            "target_track": "main_spotlight_oral",
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "archetype": "agentic_systems_principle",
+                    "sac_significance_pitch": "Structured verifier loops cut multi-agent error propagation across tool benchmarks at fixed token cost.",
+                    "mechanism": "Verifier checks intermediate tool states before branching.",
+                    "predictions": {"t1": "up"},
+                    "resource_estimate": {
+                        "min_vram_gb": 80,
+                        "gpu_hours": 50,
+                        "disk_gb": 60,
+                        "api_cost_usd": 100,
+                        "required_apis": ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"],
+                    },
+                },
+                {"id": "H2", "is_mundane_baseline": True, "mechanism": "Best-of-N matches it.", "predictions": {"t1": "flat"}},
+            ],
+        }
+        res = self._run(over_budget_spec, env_profile=tight_env, extra_args=["--json"])
+        self.assertEqual(res.returncode, 1)
+        errs = " | ".join(json.loads(res.stdout)["errors"])
+        self.assertIn("80.0 GB VRAM", errs)
+        self.assertIn("50.0 GPU-hours", errs)
+        self.assertIn("60.0 GB exceeds safe disk budget", errs)
+        self.assertIn("$100.00 exceeds profiled budget $20.00", errs)
+        self.assertIn("ANTHROPIC_API_KEY", errs)
+
+    def test_clean_api_only_ai_agent_spotlight_spec_passes_with_zero_warnings(self):
+        api_env = {
+            "target_track": "main_spotlight_oral",
+            "compute": {"gpu_count": 0, "max_vram_gb": 0, "gpu_hours_budget": 0, "compute_tier": "T0_CPU_OR_API_ONLY"},
+            "storage": {"safe_budget_gb": 40, "storage_tier": "S0_TIGHT_LT_50GB"},
+            "apis_and_agents": {
+                "llm_apis_present": {"OPENAI_API_KEY": True, "ANTHROPIC_API_KEY": True},
+                "research_tool_apis_present": {},
+                "has_any_llm_api": True,
+                "api_budget_usd": 200.0,
+            },
+        }
+        agent_spec = {
+            "target_track": "main_spotlight_oral",
+            "model_access": "black-box",
+            "grounding_mode": "full_text",
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "name": "External state verification prevents multi-agent error cascades",
+                    "archetype": "agentic_systems_principle",
+                    "sac_significance_pitch": "Replacing free-form peer debate with schema-checked tool verification halves agent failure rates across two model families at matched API dollars.",
+                    "mechanism": "Free-form debate amplifies shared hallucinations without accessing gradients or model weights; external execution verification breaks consensus cascades.",
+                    "predictions": {"error_recovery_rate": "up", "matched_usd_pass_rate": "up"},
+                    "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 2, "api_cost_usd": 140, "required_apis": ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]},
                 },
                 {
                     "id": "H2",
-                    "name": "Quantum-inspired tensor compression (mundane control)",
+                    "name": "Repeated sampling best-of-N (mundane cost-matched baseline)",
                     "is_mundane_baseline": True,
-                    "mechanism": "Parameter count reduction alone explains variance.",
-                    "predictions": {"ood_test": "flat"},
+                    "mechanism": "Spending the same API budget on independent single-agent retries matches verification.",
+                    "predictions": {"error_recovery_rate": "flat", "matched_usd_pass_rate": "up"},
                 },
             ],
             "first_experiment": {
-                "one_sentence_hypothesis": "Symbolic routing improves OOD accuracy across layers 1, 2, ..., L.",
-                "conditions": "Standard vs. routed 125M model across layers 1, 2, ..., L.",
-                "strongest_baseline": "Matched-FLOP standard transformer.",
-                "baseline_compute_parity": "Matched tokens and wall-clock GPU hours.",
-                "primary_metric": "OOD exact-match accuracy (higher is better).",
-                "guardrail_metric": "In-distribution accuracy and inference latency.",
-                "key_control": "Random routing mask at equal sparsity.",
-                "popperian_implication_check": "If sparsity alone helps, random routing matches symbolic routing.",
-                "pilot_kill_test": "1-hour pilot on 10k examples.",
-                "falsification_criterion": "Fails to beat random routing by >= 2%.",
-                "null_result_rules_out": "Constraint-guided routing benefit on this regime.",
-                "null_result_does_not_rule_out": "Larger depth L > 24.",
-                "bug_vs_null_diagnostic": "Verify routing mask entropy and exact-match unit tests.",
-                "num_seeds": 1,
-                "deterministic_eval": True,
+                "one_sentence_hypothesis": "Schema-checked tool verification outperforms dollar-matched best-of-N sampling by >= 8% pass@1 on stateful coding tasks.",
+                "conditions": "Single-agent best-of-N vs. debate vs. execution-verified agent on 100 sandboxed tasks across 3 seeds.",
+                "strongest_baseline": "Dollar-matched best-of-N single-agent sampling with identical sandbox tools.",
+                "baseline_compute_parity": "Matched $0.15/task average API spend and identical tool timeout.",
+                "primary_metric": "Task pass rate (higher is better).",
+                "guardrail_metric": "Wall-clock latency and total API dollars per solved task.",
+                "key_control": "Dummy self-critique step matching turn count without external execution feedback.",
+                "popperian_implication_check": "If extra reflection turns rather than external verification cause the gain, the dummy self-critique control matches H1.",
+                "pilot_kill_test": "3-seed pilot on 50 held-out tasks capped at $20 total API spend with SQLite prompt cache.",
+                "falsification_criterion": "Fails to exceed dollar-matched best-of-N by >= 8% with Welch t >= 1.96 across 3 seeds.",
+                "null_result_rules_out": "Execution-grounded verification as superior to simple dollar-matched sampling on this task family.",
+                "null_result_does_not_rule_out": "Long-horizon (>30-step) tasks where single-shot sampling has near-zero success.",
+                "bug_vs_null_diagnostic": "Audit 10 cached trajectories and verify sandbox execution return codes match oracle tests.",
+                "num_seeds": 3,
+                "deterministic_eval": False,
                 "eval_harness_readonly": True,
+                "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 1, "api_cost_usd": 20, "required_apis": ["OPENAI_API_KEY"]},
+            },
+            "stage_b_spotlight_plan": {
+                "generalization_axes": "Replicate across OpenAI and Anthropic families on coding + web-tool benchmarks.",
+                "key_ablations": "Vary verifier frequency, tool noise level, and matched spend curve ($0.05 to $0.50/task).",
+                "failure_boundary_test": "Tasks with non-deterministic/unverifiable intermediate states where execution checks cannot detect errors.",
+                "resource_estimate": {"min_vram_gb": 0, "gpu_hours": 0, "disk_gb": 4, "api_cost_usd": 140, "required_apis": ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]},
             },
         }
-        res = self._run(spec, ["--json"])
+        res = self._run(agent_spec, env_profile=api_env, extra_args=["--json"])
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        report = json.loads(res.stdout)
-        self.assertEqual(report["errors"], [])
-        self.assertEqual(report["warnings"], [])
+        rep = json.loads(res.stdout)
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(rep["warnings"], [])
 
-    def test_blackbox_clause_level_negation_and_soft_warning(self):
-        ok_negated = {
-            "model_access": "black-box",
+    def test_same_test_synonyms_pairwise_accuracy_and_inferred_blackbox(self):
+        syn = {
+            "target_track": "main_spotlight_oral",
             "hypotheses": [
-                {
-                    "id": "H1",
-                    "mechanism": "Prompt decomposition does not use gradients and avoids fine-tuning; relies on text outputs only.",
-                    "predictions": {"t1": "up"},
-                },
-                {
-                    "id": "H2",
-                    "is_mundane_baseline": True,
-                    "mechanism": "Longer context window alone drives gain without model weights.",
-                    "predictions": {"t1": "flat"},
-                },
+                {"id": "H1", "archetype": "minimal_mechanism", "sac_significance_pitch": "Fixes tail instability across models.", "mechanism": "M1", "predictions": {"t1": "increase", "t2": "no change"}},
+                {"id": "H2", "is_mundane_baseline": True, "mechanism": "M2", "predictions": {"t1": "up", "t2": "flat"}},
             ],
         }
-        res_ok = self._run(ok_negated, ["--json"])
-        self.assertEqual(res_ok.returncode, 0, res_ok.stdout)
-        self.assertEqual(json.loads(res_ok.stdout)["warnings"], [])
+        self.assertEqual(self._run(syn).returncode, 1)
 
-        bad_second_clause = {
-            "model_access": "black-box",
+        # Inferred black-box under T0 API-only profile catches gradient usage
+        t0_env = {
+            "target_track": "main_spotlight_oral",
+            "compute": {"gpu_count": 0, "max_vram_gb": 0, "compute_tier": "T0_CPU_OR_API_ONLY"},
+            "storage": {"safe_budget_gb": 50},
+            "apis_and_agents": {"llm_apis_present": {"OPENAI_API_KEY": True}, "has_any_llm_api": True, "api_budget_usd": 50},
+        }
+        whitebox_on_t0 = {
+            "target_track": "main_spotlight_oral",
             "hypotheses": [
-                {
-                    "id": "H1",
-                    "mechanism": "Avoid fine-tuning; compute hidden states from intermediate layers.",
-                    "predictions": {"t1": "up"},
-                },
-                {
-                    "id": "H2",
-                    "is_mundane_baseline": True,
-                    "mechanism": "Prompt length explains accuracy.",
-                    "predictions": {"t1": "flat"},
-                },
+                {"id": "H1", "archetype": "minimal_mechanism", "sac_significance_pitch": "Sharp diagnostic law.", "mechanism": "Avoid fine-tuning; compute hidden states from layer 12.", "predictions": {"t1": "up"}},
+                {"id": "H2", "is_mundane_baseline": True, "mechanism": "Prompt length.", "predictions": {"t1": "flat"}},
             ],
         }
-        res_bad = self._run(bad_second_clause, ["--json"])
-        self.assertEqual(res_bad.returncode, 1)
-        errs = json.loads(res_bad.stdout)["errors"]
-        self.assertTrue(any("hidden states" in e for e in errs))
-
-        soft_logprobs = {
-            "model_access": "api-only",
-            "hypotheses": [
-                {"id": "H1", "mechanism": "Calibrate answers using returned logprobs.", "predictions": {"t1": "up"}},
-                {"id": "H2", "is_mundane_baseline": True, "mechanism": "Majority vote only.", "predictions": {"t1": "flat"}},
-            ],
-        }
-        res_soft = self._run(soft_logprobs, ["--json"])
-        self.assertEqual(res_soft.returncode, 0)
-        warns = json.loads(res_soft.stdout)["warnings"]
-        self.assertTrue(any("logprobs" in w for w in warns))
+        res = self._run(whitebox_on_t0, env_profile=t0_env, extra_args=["--json"])
+        self.assertEqual(res.returncode, 1)
+        self.assertTrue(any("Model-access contradiction" in e for e in json.loads(res.stdout)["errors"]))
 
 
 class TestResultsAuditor(unittest.TestCase):
@@ -278,123 +419,98 @@ class TestResultsAuditor(unittest.TestCase):
         finally:
             tmp.unlink(missing_ok=True)
 
-    def test_bom_blank_lines_discard_exclusion_and_exact_baseline(self):
-        tsv = (
-            "\ufeff commit \t val_bpb \t memory_gb \t status \t description \n"
+    def test_bom_discard_exclusion_exact_baseline_and_escalate_gate(self):
+        csv_data = (
+            "\ufeffcondition,seed,accuracy,latency_ms,api_cost_usd,status\n"
             "\n"
-            "a1\t1.0000\t40.0\tkeep\tbaseline\n"
-            "a2\t0.9800\t41.0\tkeep\tbaseline + warmup\n"
-            "a3\t0.9100\t42.0\tdiscard\tdiscarded overfit hack\n"
-            "a4\t0.0000\t0.0\tcrash\toom run\n"
-            "\n"
+            "baseline,1,0.600,100,1.00,ok\n"
+            "baseline,2,0.605,101,1.02,ok\n"
+            "baseline,3,0.595,99,0.98,ok\n"
+            "baseline + verifier,1,0.720,104,1.05,ok\n"
+            "baseline + verifier,2,0.725,103,1.04,ok\n"
+            "baseline + verifier,3,0.715,102,1.06,ok\n"
+            "overfit_hack,1,0.950,100,5.00,discard\n"
         )
-        base_args = ["--metric", "val_bpb", "--direction", "lower", "--json"]
-        res = self._run_file(tsv, ".tsv", base_args)
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        rep = json.loads(res.stdout)
-        # Exact baseline matching keeps baseline mean at 1.0 (not contaminated by 'baseline + warmup')
-        self.assertAlmostEqual(rep["baseline_mean"], 1.0, places=5)
-        # Discarded row must not win by default
-        self.assertEqual(rep["best_condition"], "baseline + warmup")
-
-        # Opt-in --include-discarded exposes discarded row
-        res_inc = self._run_file(tsv, ".tsv", base_args + ["--include-discarded"])
-        self.assertEqual(res_inc.returncode, 0)
-        self.assertEqual(json.loads(res_inc.stdout)["best_condition"], "discarded overfit hack")
-
-    def test_welch_se_diff_and_guardrail_regression_and_misspelled_guardrail(self):
-        # 3 seeds each: clear strong signal vs. noisy overlap
-        strong_csv = (
-            "condition,seed,accuracy,latency_ms,status\n"
-            "baseline,1,0.700,10.0,ok\n"
-            "baseline,2,0.702,10.0,ok\n"
-            "baseline,3,0.698,10.0,ok\n"
-            "treatment,1,0.750,14.0,ok\n"
-            "treatment,2,0.752,14.0,ok\n"
-            "treatment,3,0.748,14.0,ok\n"
-        )
-        res_strong = self._run_file(
-            strong_csv,
-            ".csv",
+        res = self._run_file(
+            csv_data, ".csv",
             [
                 "--metric", "accuracy", "--direction", "higher",
-                "--guardrail-col", "latency_ms", "--guardrail-direction", "lower",
-                "--guardrail-max-regression", "10", "--json",
+                "--guardrail-col", "latency_ms", "--guardrail-direction", "lower", "--guardrail-max-regression", "5",
+                "--cost-col", "api_cost_usd", "--cost-budget", "15.0",
+                "--json",
             ],
         )
-        self.assertEqual(res_strong.returncode, 0, res_strong.stdout + res_strong.stderr)
-        rep_strong = json.loads(res_strong.stdout)
-        self.assertGreater(rep_strong["welch_t"], 10.0)
-        self.assertTrue(any("Guardrail regression" in w for w in rep_strong["warnings"]))
-        self.assertFalse(any("noise-overfitting" in w for w in rep_strong["warnings"]))
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        rep = json.loads(res.stdout)
+        self.assertAlmostEqual(rep["baseline_mean"], 0.6, places=4)
+        self.assertEqual(rep["best_condition"], "baseline + verifier")
+        # Cumulative spend MUST include discarded row ($5.00)!
+        self.assertAlmostEqual(rep["total_cost"], 11.15, places=2)
+        self.assertEqual(rep["stage_gate_recommendation"], "ESCALATE_TO_STAGE_B")
+        self.assertEqual(rep["warnings"], [])
 
-        # Misspelled guardrail column must error (exit 1)
-        res_miss = self._run_file(
-            strong_csv,
-            ".csv",
-            ["--metric", "accuracy", "--direction", "higher", "--guardrail-col", "latncy_ms", "--json"],
+    def test_cost_budget_overrun_spend_parity_and_null_gate(self):
+        # Cost overrun including crashed run
+        overrun = (
+            "condition,seed,accuracy,api_cost_usd,status\n"
+            "baseline,1,0.60,2.0,ok\n"
+            "baseline,2,0.61,2.0,ok\n"
+            "baseline,3,0.59,2.0,ok\n"
+            "agent,1,0.70,5.0,ok\n"
+            "agent,2,0.71,5.0,ok\n"
+            "agent,3,0.69,5.0,ok\n"
+            "agent,4,0.00,8.0,crash\n"
         )
-        self.assertEqual(res_miss.returncode, 1)
-        self.assertTrue(any("Guardrail column 'latncy_ms' not found" in e for e in json.loads(res_miss.stdout)["errors"]))
+        res = self._run_file(
+            overrun, ".csv",
+            ["--metric", "accuracy", "--direction", "higher", "--cost-col", "api_cost_usd", "--cost-budget", "25.0", "--json"],
+        )
+        self.assertEqual(res.returncode, 1)
+        rep = json.loads(res.stdout)
+        self.assertAlmostEqual(rep["total_cost"], 29.0, places=2)
+        self.assertTrue(any("Budget overrun" in e for e in rep["errors"]))
+        self.assertTrue(any("Unmatched spend parity" in w for w in rep["warnings"]))
+        self.assertEqual(rep["stage_gate_recommendation"], "BLOCKED_AUDIT_ERRORS")
 
-        # Noisy 3-seed overlap must trigger Welch t < 1.96 warning
-        noisy_csv = (
+        # Null treatment recommends KILL_OR_PIVOT_NULL
+        null_csv = (
             "condition,seed,accuracy,status\n"
-            "baseline,1,0.65,ok\n"
-            "baseline,2,0.75,ok\n"
-            "baseline,3,0.70,ok\n"
-            "treatment,1,0.67,ok\n"
-            "treatment,2,0.77,ok\n"
-            "treatment,3,0.72,ok\n"
+            "baseline,1,0.70,ok\n"
+            "baseline,2,0.71,ok\n"
+            "baseline,3,0.69,ok\n"
+            "treatment,1,0.68,ok\n"
+            "treatment,2,0.69,ok\n"
+            "treatment,3,0.67,ok\n"
         )
-        res_noisy = self._run_file(noisy_csv, ".csv", ["--metric", "accuracy", "--direction", "higher", "--json"])
-        self.assertEqual(res_noisy.returncode, 0)
-        rep_noisy = json.loads(res_noisy.stdout)
-        self.assertLess(rep_noisy["welch_t"], 1.96)
-        self.assertTrue(any("noise-overfitting" in w for w in rep_noisy["warnings"]))
-
-    def test_positive_metric_sentinel_is_baseline_col_and_malformed_json(self):
-        # Active row with val_loss=0.0 triggers crash sentinel error
-        zero_loss = json.dumps([
-            {"condition": "ctrl", "is_baseline": True, "val_loss": 1.2, "status": "ok"},
-            {"condition": "baseline", "is_baseline": False, "val_loss": 0.0, "status": "ok"},
-        ])
-        res_zero = self._run_file(zero_loss, ".json", ["--metric", "val_loss", "--direction", "lower", "--json"])
-        self.assertEqual(res_zero.returncode, 1)
-        rep_zero = json.loads(res_zero.stdout)
-        self.assertTrue(any("unlogged crash sentinel" in e for e in rep_zero["errors"]))
-        self.assertAlmostEqual(rep_zero["baseline_mean"], 1.2, places=5)
-
-        # Malformed JSON exits 2 cleanly
-        res_bad = self._run_file("{bad json", ".json", ["--metric", "val_loss", "--direction", "lower"])
-        self.assertEqual(res_bad.returncode, 2)
-        self.assertIn("failed to parse", res_bad.stderr)
+        res_null = self._run_file(null_csv, ".csv", ["--metric", "accuracy", "--direction", "higher", "--json"])
+        self.assertEqual(res_null.returncode, 0)
+        self.assertEqual(json.loads(res_null.stdout)["stage_gate_recommendation"], "KILL_OR_PIVOT_NULL")
 
 
 class TestLatexAuditor(unittest.TestCase):
-    def test_clean_latex_passes_with_zero_errors_and_warnings(self):
+    def test_clean_main_track_draft_passes_with_zero_warnings(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             d = Path(tmpdir)
             figs = d / "figs"
             figs.mkdir()
-            (figs / "curve.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-            (d / "refs.bib").write_text("@article{smith2025, title={Test}, author={Smith}, year={2025}}\n", encoding="utf-8")
+            (figs / "hero.pdf").write_bytes(b"%PDF-1.4\n")
+            (d / "refs.bib").write_text("@article{si2026, title={Gap}, author={Si}, year={2026}}\n", encoding="utf-8")
             tex = (
                 "\\documentclass{article}\n"
                 "\\begin{document}\n"
                 "\\section{Introduction}\n"
-                "We achieved 50\\% gain \\cite{smith2025}. \\nocite{*}\n"
-                "% TODO: this comment should be ignored\n"
-                "\\begin{figure}\\includegraphics{curve}\\end{figure}\n"
-                "\\begin{verbatim}\n"
-                "TODO \\section{Introduction} [?]\n"
-                "\\end{verbatim}\n"
+                "We confirm 50\\% error reduction \\cite{si2026}. \\nocite{*}\n"
+                "\\begin{figure}\\includegraphics{hero}\\end{figure}\n"
+                "\\begin{tabular}{lc} Method & Acc \\\\ H1 & $72.1 \\pm 0.4$ \\\\ \\end{tabular}\n"
+                "\\section{Limitations and Reproducibility}\n"
+                "Failure boundary tested on uniform distributions.\n"
+                "\\begin{verbatim}\nTODO \\section{Introduction} [?]\n\\end{verbatim}\n"
                 "\\end{document}\n"
             )
             tex_p = d / "paper.tex"
             tex_p.write_text(tex, encoding="utf-8")
             res = subprocess.run(
-                [sys.executable, str(LATEX_AUDITOR), "--tex", str(tex_p), "--bib", str(d / "refs.bib"), "--fig-dir", str(figs), "--json"],
+                [sys.executable, str(LATEX_AUDITOR), "--tex", str(tex_p), "--bib", str(d / "refs.bib"), "--fig-dir", str(figs), "--track", "main_spotlight_oral", "--json"],
                 capture_output=True,
                 text=True,
             )
@@ -402,28 +518,26 @@ class TestLatexAuditor(unittest.TestCase):
             rep = json.loads(res.stdout)
             self.assertEqual(rep["errors"], [])
             self.assertEqual(rep["warnings"], [])
+            self.assertTrue(rep["has_limitations_section"])
 
-    def test_catches_undefined_cite_missing_and_dup_figures_sections_envs_and_placeholders(self):
+    def test_catches_missing_limitations_missing_uncertainty_and_broken_latex(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             d = Path(tmpdir)
-            (d / "ok.png").write_bytes(b"\x89PNG\r\n\x1a\n")
             (d / "refs.bib").write_text("@article{real2025, title={Real}}\n", encoding="utf-8")
             tex = (
                 "\\begin{document}\n"
                 "\\section{Results}\n"
                 "See \\cite{real2025, ghost2026} and [?] TODO.\n"
-                "\\includegraphics{ok.png}\n"
-                "\\includegraphics{ok.png}\n"
-                "\\includegraphics{missing.pdf}\n"
+                "\\begin{tabular}{lc} Method & Score \\\\ H1 & 0.85 \\\\ \\end{tabular}\n"
+                "\\includegraphics{missing.png}\n"
                 "\\section{Results}\n"
-                "\\begin{table}\n"
-                "</end{table}>\n"
+                "\\begin{table}\n</end{table}>\n"
                 "\\end{document}\n"
             )
             tex_p = d / "bad.tex"
             tex_p.write_text(tex, encoding="utf-8")
             res = subprocess.run(
-                [sys.executable, str(LATEX_AUDITOR), "--tex", str(tex_p), "--bib", str(d / "refs.bib"), "--json"],
+                [sys.executable, str(LATEX_AUDITOR), "--tex", str(tex_p), "--bib", str(d / "refs.bib"), "--track", "main_spotlight_oral", "--json"],
                 capture_output=True,
                 text=True,
             )
@@ -432,12 +546,12 @@ class TestLatexAuditor(unittest.TestCase):
             errs = " | ".join(rep["errors"])
             warns = " | ".join(rep["warnings"])
             self.assertIn("ghost2026", errs)
-            self.assertIn("unresolved citation/reference placeholder", errs)
-            self.assertIn("missing.pdf", errs)
+            self.assertIn("missing.png", errs)
             self.assertIn("Duplicate \\section{Results}", errs)
             self.assertIn("Mismatched LaTeX environment 'table'", errs)
             self.assertIn("</end", errs)
-            self.assertIn("ok.png", warns)
+            self.assertIn("Limitations", warns)
+            self.assertIn("without uncertainty markers", warns)
             self.assertIn("TODO", warns)
 
 

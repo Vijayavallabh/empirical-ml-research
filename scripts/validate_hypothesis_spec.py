@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Deterministic validator for empirical ML hypothesis and Turn 6 experiment specs (JSON).
+"""Deterministic validator for v2.0.0 Spotlight/Oral hypothesis & Stage A/B experiment specs.
 
 Checks:
-1. Non-empty top-level structure (must provide 'hypotheses' and/or 'first_experiment').
-2. Same-Test Prediction Rule:
-   - All hypotheses must evaluate a shared set of test keys.
-   - Directional synonyms (up/increase/+, down/decrease/-, flat/null/0) are normalized
-     before checking for identical prediction vectors.
-3. Turn 6 pre-registration completeness (matched baseline, guardrail, Popperian
-   implication check, numerical falsification criterion, null-result plan, no placeholders).
-4. Black-box vs. white-box access consistency scoped to method/experiment fields
-   with clause-level negation handling.
+1. Target track discipline ('main_spotlight_oral' default vs. explicit 'workshop_oral').
+2. Spotlight/Oral caliber fields: archetype, 1-sentence SAC significance pitch,
+   anti-incrementalism check, and anti-metaphor-salad check.
+3. Same-Test Prediction Rule: pairwise comparison over shared test keys with
+   directional synonym normalization (up/increase/+, down/decrease/-, flat/null/0).
+4. Stage A ('first_experiment') pre-registration completeness + Stage B
+   ('stage_b_spotlight_plan') generalization plan for main_spotlight_oral.
+5. Cross-validation against an optional --env-profile resource_profile.json:
+   VRAM, GPU-hours, 75% safe disk budget, API dollar cap, Stage A spend share,
+   and boolean presence of required API keys.
+6. Black-box vs. white-box access consistency with clause-level negation handling.
 """
 
 import argparse
@@ -18,9 +20,19 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
-# White-box operations incompatible with closed/black-box API-only access
+VALID_TRACKS = {"main_spotlight_oral", "workshop_oral"}
+
+VALID_ARCHETYPES = {
+    "consensus_refutation",
+    "minimal_mechanism",
+    "scaling_or_structural_law",
+    "evaluation_expose",
+    "cross_paradigm_unification",
+    "agentic_systems_principle",
+}
+
 WHITE_BOX_HARD_PATTERNS = [
     (r"\bgradient(s)?\b", "gradients"),
     (r"\bbackprop(agation)?\b", "backpropagation"),
@@ -33,13 +45,11 @@ WHITE_BOX_HARD_PATTERNS = [
     (r"\bcontrastive loss\b|\bloss function\b", "training loss function"),
 ]
 
-# Soft warning patterns under black-box access (may be feasible if API exposes logprobs or open model is specified)
 WHITE_BOX_SOFT_PATTERNS = [
     (r"\blogits?\b|\blogprobs?\b", "logits/logprobs (verify API exposes top_logprobs)"),
     (r"\bfine[\s-]?tun(e|ing)\b", "fine-tuning (verify API fine-tuning endpoint or open-weights model)"),
 ]
 
-# Pure metaphor-salad terms (excludes legitimate ML subfields such as neuro-symbolic or quantum ML)
 METAPHOR_SMELL_PATTERNS = [
     r"\bconstellation\b",
     r"\bholographic\b",
@@ -50,7 +60,14 @@ METAPHOR_SMELL_PATTERNS = [
     r"\bresonance\b",
 ]
 
-# Explicit placeholder markers (does NOT flag legitimate ellipses like "1, 2, ..., L")
+INCREMENTAL_PITCH_PATTERNS = [
+    r"\bcombine\b.{0,40}\band\b",
+    r"\bslight(ly)?\s+improv",
+    r"\bsmall\s+(gain|boost|improvement)\b",
+    r"\bincremental\b",
+    r"\bminor\s+(tweak|extension|modification)\b",
+]
+
 PLACEHOLDER_PATTERNS = [
     r"\bTBD\b",
     r"\bTODO\b",
@@ -105,13 +122,21 @@ def _text(val: Any) -> str:
     return str(val).strip()
 
 
+def _num(val: Any) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
 def _normalize_direction(raw: Any) -> str:
     s = re.sub(r"\s+", " ", str(raw).strip().lower())
     return DIRECTION_MAP.get(s, s)
 
 
 def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> List[str]:
-    """Split text into clauses on punctuation/conjunctions so negation only scopes locally."""
     clauses = re.split(r"[.;:!?,\n]+|\b(?:but|however|whereas|while)\b", text, flags=re.I)
     hits: List[str] = []
     for pat, label in patterns:
@@ -129,7 +154,118 @@ def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> Lis
     return hits
 
 
-def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
+def _extract_present_apis(env_profile: Dict[str, Any]) -> Set[str]:
+    present: Set[str] = set()
+    apis = env_profile.get("apis_and_agents", {})
+    if isinstance(apis, dict):
+        for bucket in ("llm_apis_present", "research_tool_apis_present", "extra_declared_apis"):
+            d = apis.get(bucket)
+            if isinstance(d, dict):
+                for k, v in d.items():
+                    if v is True:
+                        present.add(str(k).strip().upper())
+    return present
+
+
+def _check_resource_estimate(
+    label: str,
+    est: Any,
+    env_profile: Optional[Dict[str, Any]],
+    errors: List[str],
+    warnings: List[str],
+    is_stage_a: bool = False,
+) -> None:
+    if est is None:
+        return
+    if not isinstance(est, dict):
+        errors.append(f"{label}.resource_estimate must be a JSON object.")
+        return
+
+    min_vram = _num(est.get("min_vram_gb"))
+    gpu_hrs = _num(est.get("gpu_hours"))
+    disk_gb = _num(est.get("disk_gb"))
+    api_usd = _num(est.get("api_cost_usd"))
+    req_apis = est.get("required_apis", [])
+
+    for fname, fval in [
+        ("min_vram_gb", min_vram),
+        ("gpu_hours", gpu_hrs),
+        ("disk_gb", disk_gb),
+        ("api_cost_usd", api_usd),
+    ]:
+        if est.get(fname) is not None and (fval is None or fval < 0):
+            errors.append(f"{label}.resource_estimate.{fname} must be a non-negative number.")
+
+    if req_apis is not None and not isinstance(req_apis, list):
+        errors.append(f"{label}.resource_estimate.required_apis must be a list of env-var names.")
+        req_apis = []
+
+    if not env_profile:
+        return
+
+    comp = env_profile.get("compute", {})
+    stor = env_profile.get("storage", {})
+    apis = env_profile.get("apis_and_agents", {})
+
+    avail_vram = _num(comp.get("max_vram_gb")) or 0.0
+    gpu_count = comp.get("gpu_count") or 0
+    gpu_hrs_budget = _num(comp.get("gpu_hours_budget"))
+    safe_disk_gb = _num(stor.get("safe_budget_gb"))
+    api_budget = _num(apis.get("api_budget_usd"))
+    present_apis = _extract_present_apis(env_profile)
+
+    if min_vram is not None and min_vram > 0:
+        if gpu_count <= 0:
+            errors.append(
+                f"Compute feasibility violation ({label}): requires {min_vram} GB VRAM, but profiled environment has 0 GPUs."
+            )
+        elif min_vram > avail_vram:
+            errors.append(
+                f"Compute feasibility violation ({label}): requires {min_vram} GB VRAM, exceeding profiled max {avail_vram} GB/GPU."
+            )
+
+    if gpu_hrs is not None and gpu_hrs > 0:
+        if gpu_count <= 0:
+            errors.append(
+                f"Compute feasibility violation ({label}): requires {gpu_hrs} GPU-hours, but profiled environment has 0 GPUs."
+            )
+        elif gpu_hrs_budget is not None:
+            if gpu_hrs > gpu_hrs_budget:
+                errors.append(
+                    f"Compute budget violation ({label}): requires {gpu_hrs} GPU-hours, exceeding budget {gpu_hrs_budget} GPU-hours."
+                )
+            elif is_stage_a and gpu_hrs_budget > 0 and gpu_hrs > 0.25 * gpu_hrs_budget:
+                warnings.append(
+                    f"Oversized Stage A kill test ({label}): uses {gpu_hrs}/{gpu_hrs_budget} GPU-hours (>25% of total budget); shrink Stage A to <=10-15%."
+                )
+
+    if disk_gb is not None and safe_disk_gb is not None and disk_gb > safe_disk_gb:
+        errors.append(
+            f"Disk space violation ({label}): estimated {disk_gb} GB exceeds safe disk budget {safe_disk_gb} GB (75% of free disk)."
+        )
+
+    if api_usd is not None and api_usd > 0:
+        if api_budget is None:
+            warnings.append(
+                f"Unspecified API budget ({label}): spec estimates ${api_usd:.2f}, but env_profile has no explicit api_budget_usd cap; set --api-budget-usd."
+            )
+        elif api_usd > api_budget:
+            errors.append(
+                f"API budget violation ({label}): estimated ${api_usd:.2f} exceeds profiled budget ${api_budget:.2f}."
+            )
+        elif is_stage_a and api_budget > 0 and api_usd > 0.25 * api_budget:
+            warnings.append(
+                f"Oversized Stage A API spend ({label}): uses ${api_usd:.2f}/${api_budget:.2f} (>25% of API budget); shrink Stage A kill test."
+            )
+
+    missing_apis = [str(a).strip().upper() for a in req_apis if str(a).strip().upper() not in present_apis]
+    if missing_apis:
+        errors.append(
+            f"Missing API key(s) ({label}): requires {missing_apis}, not present in profiled environment."
+        )
+
+
+def validate_spec(spec: Any, env_profile: Optional[Dict[str, Any]] = None) -> Tuple[List[str], List[str]]:
     errors: List[str] = []
     warnings: List[str] = []
 
@@ -142,7 +278,33 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         errors.append("Spec is empty: provide 'hypotheses' (Turn 3/4) and/or 'first_experiment' (Turn 6).")
         return errors, warnings
 
-    # 1. Validate hypotheses and Same-Test Prediction Matrix
+    # 0. Track discipline
+    raw_track = spec.get("target_track")
+    if raw_track is None:
+        track = "main_spotlight_oral"
+        warnings.append(
+            "target_track not specified; defaulting to 'main_spotlight_oral' (set explicitly to 'main_spotlight_oral' or 'workshop_oral')."
+        )
+    else:
+        track = _text(raw_track).lower()
+        if track not in VALID_TRACKS:
+            errors.append(
+                f"Invalid target_track='{raw_track}': must be 'main_spotlight_oral' (default) or 'workshop_oral' (strictly for workshop submissions)."
+            )
+            track = "main_spotlight_oral"
+
+    if track == "workshop_oral" and not _text(spec.get("workshop_justification")):
+        warnings.append(
+            "target_track='workshop_oral' without 'workshop_justification': confirm this targets a workshop submission (never silently downgrade a main-track goal)."
+        )
+
+    if env_profile and env_profile.get("target_track") and raw_track is not None:
+        if _text(env_profile.get("target_track")).lower() != track:
+            warnings.append(
+                f"Track mismatch: spec target_track='{track}' differs from env_profile target_track='{env_profile.get('target_track')}'."
+            )
+
+    # 1. Validate hypotheses, Spotlight/Oral caliber, and Same-Test Prediction Matrix
     if has_hypotheses:
         hypotheses = spec["hypotheses"]
         if not isinstance(hypotheses, list) or len(hypotheses) == 0:
@@ -165,11 +327,43 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 name = _text(h.get("name"))
                 mech = _text(h.get("mechanism"))
                 preds = h.get("predictions")
+                is_mundane = h.get("is_mundane_baseline") is True
 
-                if h.get("is_mundane_baseline") is True:
+                if is_mundane:
                     has_mundane = True
                 if not mech:
                     errors.append(f"{hid}: missing mechanistic explanation ('mechanism').")
+
+                # Spotlight/Oral caliber checks on non-mundane hypotheses
+                if not is_mundane:
+                    arch = _text(h.get("archetype")).lower()
+                    if not arch:
+                        warnings.append(
+                            f"{hid}: missing 'archetype' (choose from {sorted(VALID_ARCHETYPES)})."
+                        )
+                    elif arch not in VALID_ARCHETYPES:
+                        warnings.append(
+                            f"{hid}: unrecognized archetype '{arch}'; expected one of {sorted(VALID_ARCHETYPES)}."
+                        )
+
+                    pitch = _text(h.get("sac_significance_pitch"))
+                    if not pitch:
+                        if track == "main_spotlight_oral":
+                            errors.append(
+                                f"{hid}: missing 'sac_significance_pitch' required for main_spotlight_oral caliber (1-sentence pitch of why an SAC would champion this beyond a narrow sub-niche)."
+                            )
+                        else:
+                            warnings.append(
+                                f"{hid}: missing 'sac_significance_pitch' explaining why this deserves a Workshop Oral."
+                            )
+                    else:
+                        for ipat in INCREMENTAL_PITCH_PATTERNS:
+                            if re.search(ipat, pitch, re.I):
+                                warnings.append(
+                                    f"{hid}: sac_significance_pitch sounds incremental/poster-ceiling ({ipat}); elevate framing or pivot archetype."
+                                )
+                                break
+
                 if not isinstance(preds, dict) or not preds:
                     errors.append(
                         f"{hid}: missing 'predictions' dict mapping shared test names to directional outcomes."
@@ -189,15 +383,16 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 for pat in METAPHOR_SMELL_PATTERNS:
                     if re.search(pat, name, re.I):
                         warnings.append(
-                            f"{hid}: title '{name}' matches metaphor-heavy pattern ({pat}); verify it is not surface-only novelty."
+                            f"{hid}: title '{name}' matches metaphor-heavy pattern ({pat}); verify it is not surface-only hype."
                         )
+
+                _check_resource_estimate(hid, h.get("resource_estimate"), env_profile, errors, warnings)
 
             if valid_hyps and not has_mundane:
                 warnings.append(
                     "No hypothesis marked is_mundane_baseline=true; include a simpler/confounder explanation."
                 )
 
-            # Check shared test-key coverage & pairwise Same-Test Prediction Rule
             if len(valid_hyps) >= 2:
                 for hid, _, norm_preds in valid_hyps:
                     missing = sorted(all_test_keys - set(norm_preds.keys()))
@@ -223,7 +418,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 f"on shared tests ({sig}). Merge as variants or add a discriminating test."
                             )
 
-    # 2. Validate Turn 6 first_experiment pre-registration
+    # 2. Validate Stage A ('first_experiment') pre-registration
     if has_experiment:
         exp = spec["first_experiment"]
         if not isinstance(exp, dict):
@@ -280,9 +475,43 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     "first_experiment.falsification_criterion lacks a concrete numerical or directional threshold."
                 )
 
-    # 3. Black-box vs. white-box access consistency (scoped to execution/intervention fields only)
+            if "resource_estimate" not in exp and env_profile:
+                warnings.append(
+                    "first_experiment.resource_estimate missing while --env-profile was supplied; add GPU-hours, VRAM, disk_gb, api_cost_usd, and required_apis."
+                )
+            _check_resource_estimate(
+                "first_experiment", exp.get("resource_estimate"), env_profile, errors, warnings, is_stage_a=True
+            )
+
+        # 2b. Validate Stage B escalation plan for main_spotlight_oral
+        stage_b = spec.get("stage_b_spotlight_plan")
+        if track == "main_spotlight_oral":
+            if not isinstance(stage_b, dict):
+                warnings.append(
+                    "main_spotlight_oral spec is missing 'stage_b_spotlight_plan' (cross-model/cross-domain generalization, ablations, and failure boundary unlocked if Stage A passes)."
+                )
+            else:
+                for bf in ("generalization_axes", "key_ablations", "failure_boundary_test"):
+                    if not _text(stage_b.get(bf)):
+                        warnings.append(f"stage_b_spotlight_plan.{bf} is empty; define it before full-scale execution.")
+                _check_resource_estimate(
+                    "stage_b_spotlight_plan", stage_b.get("resource_estimate"), env_profile, errors, warnings
+                )
+        elif isinstance(stage_b, dict):
+            _check_resource_estimate(
+                "stage_b_spotlight_plan", stage_b.get("resource_estimate"), env_profile, errors, warnings
+            )
+
+    # 3. Black-box vs. white-box access consistency
     access = _text(spec.get("model_access")).lower()
-    if access in ("black-box", "black_box", "api", "api-only", "closed"):
+    inferred_blackbox = (
+        not access
+        and env_profile is not None
+        and env_profile.get("compute", {}).get("compute_tier") == "T0_CPU_OR_API_ONLY"
+        and env_profile.get("apis_and_agents", {}).get("has_any_llm_api") is True
+    )
+    if access in ("black-box", "black_box", "api", "api-only", "closed") or inferred_blackbox:
+        access_label = access or "inferred:T0_API_ONLY"
         scoped_chunks: List[str] = []
         if has_hypotheses and isinstance(spec["hypotheses"], list):
             for h in spec["hypotheses"]:
@@ -303,13 +532,13 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         hard_hits = _find_non_negated_matches(corpus, WHITE_BOX_HARD_PATTERNS)
         if hard_hits:
             errors.append(
-                f"Model-access contradiction: model_access='{access}' (black-box) but method/experiment "
+                f"Model-access contradiction: model_access='{access_label}' (black-box) but method/experiment "
                 f"references white-box operations: {hard_hits}."
             )
         soft_hits = _find_non_negated_matches(corpus, WHITE_BOX_SOFT_PATTERNS)
         if soft_hits and not re.search(r"\bopen[\s-]?(source|weight|weights)\b", corpus, re.I):
             warnings.append(
-                f"Potential black-box API limit: model_access='{access}' mentions {soft_hits}."
+                f"Potential black-box API limit: model_access='{access_label}' mentions {soft_hits}."
             )
 
     # 4. Grounding check
@@ -323,9 +552,10 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Validate an empirical ML hypothesis and Turn 6 experiment spec JSON."
+        description="Validate an empirical ML Spotlight/Oral hypothesis and Stage A/B experiment spec JSON."
     )
     parser.add_argument("--input", required=True, help="Path to hypothesis/experiment spec JSON file.")
+    parser.add_argument("--env-profile", default=None, help="Optional path to resource_profile.json from profile_environment.py.")
     parser.add_argument("--json", action="store_true", help="Emit validation report as JSON.")
     args = parser.parse_args()
 
@@ -340,11 +570,23 @@ def main() -> int:
         print(f"ERROR: invalid JSON in {path}: {exc}", file=sys.stderr)
         return 2
 
-    errors, warnings = validate_spec(spec)
+    env_profile: Optional[Dict[str, Any]] = None
+    if args.env_profile:
+        ep_path = Path(args.env_profile)
+        if not ep_path.exists():
+            print(f"ERROR: env profile file not found: {ep_path}", file=sys.stderr)
+            return 2
+        try:
+            env_profile = json.loads(ep_path.read_text(encoding="utf-8-sig"))
+        except json.JSONDecodeError as exc:
+            print(f"ERROR: invalid JSON in {ep_path}: {exc}", file=sys.stderr)
+            return 2
+
+    errors, warnings = validate_spec(spec, env_profile=env_profile)
     if args.json:
-        print(json.dumps({"file": str(path), "errors": errors, "warnings": warnings}, indent=2))
+        print(json.dumps({"file": str(path), "env_profile": args.env_profile, "errors": errors, "warnings": warnings}, indent=2))
     else:
-        print(f"Validated: {path}")
+        print(f"Validated: {path}" + (f" (against {args.env_profile})" if args.env_profile else ""))
         print(f"Errors: {len(errors)} | Warnings: {len(warnings)}")
         for e in errors:
             print(f"  [ERROR] {e}")

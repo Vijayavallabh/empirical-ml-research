@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
-  "displayName": "Empirical ML Research",
-  "version": "1.1.0",
-  "description": "Source-backed empirical ML research workflow for NeurIPS, ICLR, and ICML main-track submissions: 6-turn hypothesis development, weak-batch recovery, 7-stage playbooks, fresh-context Area Chair review, and deterministic validators.",
+  "displayName": "Empirical ML Spotlight & Oral Research",
+  "version": "2.0.0",
+  "description": "Resource-aware empirical ML research suite for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals): profiles compute, disk space, and AI-agent API keys/budgets, synthesizes high-impact hypotheses, runs Stage A/B kill tests, audits multi-seed logs and LaTeX, and preps rebuttals.",
   "author": {
     "name": "Vijayavallabh",
     "url": "https://github.com/Vijayavallabh"
@@ -16,6 +16,9 @@
     "neurips",
     "iclr",
     "icml",
+    "spotlight",
+    "oral",
+    "ai-agents",
     "hypothesis-generation",
     "empirical-ml"
   ]

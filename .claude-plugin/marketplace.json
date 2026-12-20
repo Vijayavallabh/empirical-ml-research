@@ -1,6 +1,6 @@
 {
   "name": "empirical-ml-research-marketplace",
-  "description": "Source-backed empirical ML research workflows, Area Chair review, and deterministic validators for NeurIPS, ICLR, and ICML main-track submissions.",
+  "description": "Resource-aware empirical ML workflows for NeurIPS, ICLR, and ICML Spotlight/Oral (and explicit Workshop Oral) submissions with Senior Area Chair review and deterministic validators.",
   "owner": {
     "name": "Vijayavallabh"
   },
@@ -8,7 +8,7 @@
     {
       "name": "empirical-ml-research",
       "source": "./",
-      "description": "Source-backed empirical ML research workflow for NeurIPS, ICLR, and ICML main-track submissions: 6-turn hypothesis development, weak-batch recovery, 7-stage playbooks, fresh-context Area Chair review, and deterministic validators."
+      "description": "Resource-aware empirical ML research suite for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals): profiles compute, disk space, and AI-agent API keys/budgets, synthesizes high-impact hypotheses, runs Stage A/B kill tests, audits multi-seed logs and LaTeX, and preps rebuttals."
     }
   ]
 }
