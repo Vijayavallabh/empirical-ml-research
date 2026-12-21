@@ -1,13 +1,19 @@
-# Anti-Tunneling Iteration Playbooks, Persistent Ledger & Prompts
+# Anti-Tunneling Iteration Playbooks, Persistent Ledger & Prompts (A–D)
 
-Grounded in `POPPER` (ICML 2025 `failed_falsification_test` memory), `HypoRefine` (ACL 2025 error-slice revision with explicit permission to abandon framing), `RE-Bench` (ICML 2025 Spotlight anti-local-optima & 30-min context resets), `Sakana v1/v2` (local-basin lock-in), and `Karpathy autoresearch` (simplicity criterion).
+Grounded in `POPPER` (ICML 2025 `failed_falsification_test` memory), `HypoRefine` (ACL 2025 error-slice revision with explicit permission to abandon framing), `RE-Bench` (ICML 2025 Spotlight anti-local-optima & 30-min context wipes), `Sakana v1/v2` (local-basin lock-in), and `Karpathy autoresearch` (simplicity criterion).
 
 ## 1. Persistent Basin- & Budget-Aware Hypothesis Ledger (`hypothesis_ledger.md`)
 
-Initialize this file at **Turn 0** of `ml-spotlight-hypothesis` and carry it across every fresh-session reset and iteration round so budget spend, retired basins, and paper provenance never evaporate:
+Initialize this file at **Turn 0** of `ml-spotlight-hypothesis` and carry it across every fresh-subagent check and iteration round so ground-truth constraints, remaining budget, used splits, retired basins, and paper provenance never evaporate:
 
 ```markdown
 # Hypothesis Ledger — [PROJECT_TOPIC] ([TARGET_TRACK])
+
+## Project & Ground-Truth Context
+- **Target Track:** `main_spotlight_oral` *(Workshop Justification: N/A)*
+- **Broad Interest Areas:** `multi-agent LLM reasoning`, `LLM evaluation reliability`, `test-time compute allocation`
+- **Model Access:** `black-box` | **GPUs / VRAM:** `0 / 0 GB` | **Timeline:** `14 days`
+- **Used Discovery & Evaluation Splits (DO NOT REUSE):** `turn2_discovery_probe_50`, `stage_a_v1`, `stage_a_v2`
 
 ## Budget Ledger (Ground-Truth Remaining Resources)
 | Resource | Initial Ground-Truth | Cumulative Spent (Incl. Crashes/Discards) | Remaining |
@@ -18,21 +24,21 @@ Initialize this file at **Turn 0** of `ml-spotlight-hypothesis` and carry it acr
 | Available APIs | OPENAI_API_KEY, ANTHROPIC_API_KEY | — | OPENAI_API_KEY, ANTHROPIC_API_KEY |
 
 ## Abandoned Local-Minimum Basins (DO NOT RE-ENTER)
-- `agent_coordination` — Retired after R2: two consecutive unverified debate rounds failed to beat dollar-matched best-of-N (Welch p=0.61, p=0.44).
+- `agent_coordination` — Retired after R2: two consecutive non-confirmed unverified debate rounds failed to beat dollar-matched best-of-N (Welch p=0.61, p=0.44).
 
 ## Verified Literature & Provenance Registry
 - `lit_wide_scan.json` (54 unique papers across 3 basins; 12 full-text reads)
-- `lit_scoop_check.json` (22 targeted papers; 3 direct + synonym queries)
+- `lit_scoop_check.json` (22 targeted papers; 4 direct + synonym queries)
 - Key full-text reads: [Paper A (2025, FULL TEXT)], [Paper B (2024, FULL TEXT)]
 
 ## Round History
-| Round | Basin | Consec. Same-Basin | Split Used (Disjoint?) | Hypothesis (<=20-Word Hallway Claim) | Audited Result (Mean ± SE, n, Welch df & p, Completion %, Guardrail & Spend) | Ledger Status | What We Learned / Ruled Out |
+| Round | Basin | Non-Conf. Streak | Split Used (Disjoint?) | Hypothesis (<=20-Word Hallway Claim) | Audited Result (Mean ± SE, n, Welch df & p, p_holm, Comp %, Spend) | Ledger Status | What We Learned / Ruled Out |
 | :---: | :--- | :---: | :--- | :--- | :--- | :---: | :--- |
 | R1 | `agent_coordination` | 1 | `stage_a_v1` | Debate beats dollar-matched best-of-N without verifier | Debate 0.61 vs. Best-of-N 0.62 (df=4, p=0.61, comp=100%, $0.03/task) | FALSIFIED | Unverified peer debate adds zero gain at matched API dollars. |
-| R2 | `agent_coordination` | 2 | `stage_a_v2` | Persona-tuned debate beats best-of-N | Persona 0.63 vs. Best-of-N 0.62 (df=4, p=0.44, comp=96%, $0.03/task) | FALSIFIED | Retiring `agent_coordination`; error slices exposed judge verbosity bias. |
+| R2 | `agent_coordination` | 2 | `stage_a_v2` | Prompt-tuned debate personas outperform best-of-N without external tools | Persona 0.63 vs. Best-of-N 0.62 (df=4, p=0.44, comp=96%, $0.03/task) | FALSIFIED | Retiring `agent_coordination`; error slices exposed judge verbosity bias. |
 ```
 
-**Markdown Ledger Status Tags (human-readable table):** `CONFIRMED | PARTIAL | FALSIFIED | CONFOUNDED | INCONCLUSIVE`.
+**Markdown Ledger Status Tags (human-readable table):** `CONFIRMED | PARTIAL | FALSIFIED | CONFOUNDED | INCONCLUSIVE`. *(Note: `Non-Conf. Streak` resets to `0` on `CONFIRMED` / `STRONG_SUPPORT`, so a confirmed Stage-A winner is never falsely killed by a single Stage-B snag.)*
 
 ---
 
@@ -50,15 +56,16 @@ See [next-round-spec-schema.json](./next-round-spec-schema.json) for a complete 
 ```json
 "iteration_context": {
   "round": 3,
-  "parent_hypothesis": "Prompt-tuned debate personas outperform best-of-N",
+  "parent_hypothesis": "Prompt-tuned debate personas outperform best-of-N without external tools",
   "parent_basin": "agent_coordination",
-  "consecutive_same_basin_rounds": 2,
+  "consecutive_non_confirmed_same_basin_rounds": 2,
   "observed_outcome": "null_or_negative",
   "consensus_refutation_pivot": false,
+  "used_splits": ["stage_a_v1", "stage_a_v2"],
   "key_lesson": "Two consecutive unverified debate rounds failed to beat matched-dollar best-of-N (p=0.61, p=0.44); retiring agent_coordination.",
   "falsified_hypotheses": [
     "Unverified 3-agent debate beats matched-budget best-of-N",
-    "Prompt-tuned debate personas outperform best-of-N"
+    "Prompt-tuned debate personas outperform best-of-N without external tools"
   ],
   "abandoned_basins": [
     "agent_coordination"
@@ -67,71 +74,98 @@ See [next-round-spec-schema.json](./next-round-spec-schema.json) for a complete 
 ```
 
 **Validator hard errors:**
-- Repeating (exact or high token-overlap) any entry in `falsified_hypotheses` → `[ERROR]`
-- Missing `parent_basin` or `consecutive_same_basin_rounds` on `round >= 3` → `[ERROR]`
-- Re-entering any basin in `abandoned_basins`, OR staying in `parent_basin` after `consecutive_same_basin_rounds >= 2` without `strong_support` → `[ERROR]` *(exception: strictly when `consensus_refutation_pivot: true` on `observed_outcome == "null_or_negative"` AND the hypothesis uses `archetype: "consensus_refutation"` or `"evaluation_expose"`)*
+- Repeating (exact or high token-overlap) any entry in `falsified_hypotheses` across `name`, `hallway_pitch`, or `one_sentence_hypothesis` → `[ERROR]`
+- Missing `parent_basin` on `round >= 2` or `consecutive_non_confirmed_same_basin_rounds` on `round >= 3` → `[ERROR]`
+- Re-entering any basin in `abandoned_basins` (slug-normalized), OR staying in `parent_basin` after `consecutive_non_confirmed_same_basin_rounds >= 2` without `strong_support` → `[ERROR]` *(exception: strictly on `parent_basin` when `consensus_refutation_pivot: true` on `observed_outcome == "null_or_negative"` with `archetype: "consensus_refutation"` or `"evaluation_expose"`)*
+- Reusing any split ID listed in `used_splits` / `previously_used_splits` → `[ERROR]`
 
 ---
 
-## 3. Copy-Paste Anti-Tunneling Iteration Prompts
+## 3. Copy-Paste Anti-Tunneling Iteration Prompts (A–D)
 
-### Prompt A — Learning From a Null / Weak Result (Brutally Honest, Hard Basin Jump, Fresh Session)
+**Placeholders:**
+- `[K]` — Completed round integer (e.g., `1`, `2`).
+- `[TARGET_TRACK]` — `main_spotlight_oral` or explicit `workshop_oral`.
+- `[INTEREST_AREAS]` — Broad research interest areas (also stored in `hypothesis_ledger.md`).
+- `[PASTE_HYPOTHESIS_LEDGER]` — Current `hypothesis_ledger.md` with remaining budget, used splits, and abandoned basins.
+- `[PASTE_AUDIT_REPORT]` / `[PASTE_ERROR_SLICES]` — Output of `audit_results_log.py` and raw failing/winning examples.
+
+### Prompt A — Learning From a `NULL_OR_NEGATIVE` Result (Hard Basin Jump / Cross-Domain Bridge)
 ```text
-Round [K] returned a NULL / WEAK result. Be brutally honest: do NOT call p >= 0.05 noise, survivorship-biased drops, or tiny margins an "encouraging directional trend," do NOT rationalize it into a win, and do NOT propose micro-patches, extra gating networks, or narrow subgroup carve-outs.
+Round [K] returned a NULL / NEGATIVE result. Be brutally honest: do NOT call p >= 0.05 noise, survivorship-biased drops, or tiny margins an "encouraging directional trend," do NOT rationalize it into a win, and do NOT propose micro-patches, extra gating networks, or narrow subgroup carve-outs.
 
 Target track: [TARGET_TRACK]
-Persistent Hypothesis Ledger (with Remaining Budget): [PASTE_HYPOTHESIS_LEDGER]
-Audited Round [K] report (Welch df & p, Holm-adjusted p, completion %, spend) & raw error slices: [PASTE_AUDIT_AND_ERROR_SLICES]
+Broad interest areas: [INTEREST_AREAS]
+Persistent Hypothesis Ledger (with Remaining Budget & Used Splits): [PASTE_HYPOTHESIS_LEDGER]
+Audited Round [K] report (Welch df & p, p_adj_holm, completion %, spend) & raw error slices: [PASTE_AUDIT_REPORT] | [PASTE_ERROR_SLICES]
 Bug-vs-null diagnostic confirmation: [PASTE_DIAGNOSTIC]
 
 Execute in order:
-1. Causal Post-Mortem & Tunneling Check: State what is RULED OUT. If consecutive_same_basin_rounds >= 2 without strong_support—or if rescuing it requires >=2 special-case patches—RETIRE parent_basin into abandoned_basins.
-2. Consensus-Refutation Opportunity & Novelty Check: Run a 10–20 paper targeted search (lit_harvest.py --sort recent --mode scoop_check) to verify whether this clean null/failure slice is already published; if novel and supported by equivalence/power (TOST), pitch a <=20-word hallway claim with consensus_refutation_pivot=true.
-3. Mandatory Orthogonal Basin Jump / Cross-Domain Bridge: Ignoring the old mechanism completely, inspect the raw error slices, run a 15–25 paper mini-harvest (--mode basin_jump) on an UNTOUCHED orthogonal basin derived specifically from [INTEREST_AREAS], and propose 2–3 bold, hindsight-obvious hypotheses fitting remaining resources—including >=1 Cross-Domain Structural Bridge importing a clean principle from a seemingly unrelated field (plus 1 mundane confounder)—tested on a DISJOINT fresh evaluation split.
-4. Spawn a BRAND-NEW Devil's Advocate subagent (ml-devils-advocate in PRE_RUN_RED_TEAM mode—never in-thread or reusing an older subagent!) to attack the new candidate's strongest mundane confounder before locking Round [K+1].
-5. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + full next_round_spec.json (including devils_advocate_audit) conforming to next-round-spec-schema.json.
+1. Causal Post-Mortem & Tunneling Brake: State what is RULED OUT. If consecutive_non_confirmed_same_basin_rounds >= 2 without strong_support—or rescuing it requires >=2 special-case patches—RETIRE parent_basin into abandoned_basins.
+2. Consensus-Refutation Opportunity & Novelty Check: Run a 10–20 paper search via `lit_harvest.py search --mode scoop_check` (keyed across >=2 synonym axes) to check if this clean null is already published; if novel and backed by TOST equivalence (`--expected-outcome equivalence`), pitch a <=20-word claim with consensus_refutation_pivot=true (prosecuted by a brand-new POST_RESULT_SKEPTIC DA).
+3. Mandatory Orthogonal Basin Jump / Cross-Domain Bridge: Ignoring the old mechanism completely, inspect the raw error slices, run a 15–25 paper harvest via `lit_harvest.py search --sort relevance --snowball-top 2 --mode basin_jump` on an UNTOUCHED orthogonal basin derived from [INTEREST_AREAS], and propose 2–3 bold, hindsight-obvious hypotheses—including >=1 structured cross_domain_bridge importing a clean invariant from a seemingly unrelated field (plus 1 mundane confounder)—tested on a DISJOINT fresh evaluation_split_id.
+4. Spawn a BRAND-NEW Devil's Advocate subagent (ml-devils-advocate in PRE_RUN_RED_TEAM mode—never in-thread or reused!) to attack the new candidate's confounders & scoop blind spots.
+5. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + next_round_spec.json (with devils_advocate_audit and updated lit_review_audit), validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and run a BRAND-NEW `ml-sac-reviewer` subagent BEFORE handoff.
 ```
 
-### Prompt B — Elevating a Confirmed Stage-A Win Past Poster-Ceiling Toward Spotlight / Oral
+### Prompt B — Elevating a Confirmed Stage-A Win (`STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE`) Toward Spotlight / Oral
 ```text
-Round [K] produced STRONG SUPPORT passing df-aware two-sided Welch p < 0.05 (and Holm-adjusted p < 0.05 across arms), negative controls, completion parity, guardrails, and <=10% spend parity. Be brutally honest first: state plainly why this single-regime win is STILL only Poster-level as-is and what top reviewers will attack—then do NOT add unnecessary complexity.
+Round [K] produced STRONG SUPPORT passing exact Welch p < 0.05 (and Holm-Bonferroni p_adj_holm < 0.05 across all attempted arms), negative controls, completion parity, guardrails, and <=10% spend parity.
 
 Target track: [TARGET_TRACK]
-Persistent Hypothesis Ledger (with Remaining Budget): [PASTE_HYPOTHESIS_LEDGER]
-Audited Round [K] report: [PASTE_AUDIT_REPORT]
-
-First spawn a BRAND-NEW Devil's Advocate subagent (ml-devils-advocate in POST_RESULT_SKEPTIC mode—passing ONLY the raw audit report, error slices, and ledger, never your rationale!) to prosecute the 3 sharpest reasons this Stage-A win could still be a confound, survivorship/split-snooping artifact, or Poster-Ceiling mirage.
-
-Next run a 10–15 paper bleeding-edge check (lit_harvest.py --sort recent) for newest baselines/preprints since Turn 1. Then propose BOTH (a) Spotlight/Oral Elevations (tested on DISJOINT Stage B splits, experiment_stage="stage_b") AND (b) a Macro Unification check within remaining resources:
-1. Hindsight-Obvious Simplification (Simplicity Criterion): What component or knob can we DELETE so the core mechanism becomes so clean and natural in hindsight that reviewers say "of course!" while preserving or increasing gain?
-2. Cross-Regime / Scaling Prediction: Exact quantitative prediction on a 2nd pinned model family, scale, or benchmark.
-3. Failure-Boundary Prediction (Oral Signature): One concrete regime where our causal explanation predicts the effect MUST disappear or reverse (verified via TOST equivalence).
-4. Cross-Domain Unification Check: Does this confirmed result connect to a seemingly unrelated field's principle or reveal a larger field-wide law beyond our original framing?
-
-Output a Same-Test Prediction Matrix + full next_round_spec.json (including devils_advocate_audit) conforming to next-round-spec-schema.json.
-```
-
-### Prompt C — Resolving a Partial Split or Guardrail Regression Without Patchwork Drift
-```text
-Round [K] produced a MIXED outcome (PARTIAL_OR_REGIME_SPECIFIC across subgroups, OR GUARDRAIL_OR_COST_REGRESSION). Do NOT invent a hacky 3-condition patch to salvage a tiny niche.
-
-Target track: [TARGET_TRACK]
-Persistent Hypothesis Ledger (with Remaining Budget): [PASTE_HYPOTHESIS_LEDGER]
-Per-condition & per-subgroup audit + winning-vs-failing slice comparison: [PASTE_AUDIT_AND_SLICES]
+Broad interest areas: [INTEREST_AREAS]
+Persistent Hypothesis Ledger (with Remaining Budget & Used Splits): [PASTE_HYPOTHESIS_LEDGER]
+Audited Round [K] report & raw error/edge-case slices: [PASTE_AUDIT_REPORT] | [PASTE_ERROR_SLICES]
 
 Execute in order:
-1. Fresh Devil's Advocate Niche-vs-Law Check: Spawn a BRAND-NEW ml-devils-advocate subagent (POST_RESULT_SKEPTIC mode) on the raw subgroup audit & slices to test whether the winning subgroup is an unimportant micro-corner (retire basin!) or exposes a clean, general regime-boundary / Pareto trade-off law.
-2. Dual-Track Proposals (tested on a DISJOINT fresh split):
+1. FIRST spawn a BRAND-NEW Devil's Advocate subagent (ml-devils-advocate in POST_RESULT_SKEPTIC mode—passing ONLY the raw audit report, error slices, and ledger, never your rationale!) to prosecute up to 3 concrete reasons this Stage-A win could still be a confound, survivorship/split-snooping artifact, or Poster-Ceiling mirage.
+2. Run a 10–15 paper bleeding-edge check via `lit_harvest.py search --sort recent --mode scoop_check` for newest baselines or concurrent preprints released since Turn 1.
+3. Propose BOTH (a) Spotlight/Oral Stage-B Elevations (experiment_stage="stage_b" on DISJOINT Stage B splits—OMIT stale stage_b_spotlight_plan when setting experiment_stage="stage_b"!) AND (b) a Cross-Domain Unification check within remaining resources:
+   - Hindsight-Obvious Simplification: What component or knob can we DELETE so the mechanism becomes clean and inevitable ("of course!") while preserving or increasing gain?
+   - Cross-Regime / Scaling Prediction: Exact quantitative prediction on a 2nd pinned model family, scale, or benchmark.
+   - Failure-Boundary Prediction (Oral Signature): One concrete regime where our causal explanation predicts the effect MUST disappear or reverse (verified via TOST equivalence).
+   - Cross-Domain Unification Check: Does this confirmed result connect to a seemingly unrelated field's principle or reveal a broader law?
+4. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row (resetting Non-Conf. Streak to 0) + next_round_spec.json (with devils_advocate_audit), validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and run a BRAND-NEW `ml-sac-reviewer` subagent BEFORE handoff.
+```
+
+### Prompt C — Resolving `PARTIAL_OR_REGIME_SPECIFIC` or `GUARDRAIL_OR_COST_REGRESSION` Without Patchwork Drift
+```text
+Round [K] produced a MIXED outcome (PARTIAL_OR_REGIME_SPECIFIC across Holm-adjusted subgroups, OR GUARDRAIL_OR_COST_REGRESSION). Do NOT invent a hacky 3-condition patch to salvage a tiny niche.
+
+Target track: [TARGET_TRACK]
+Broad interest areas: [INTEREST_AREAS]
+Persistent Hypothesis Ledger (with Remaining Budget & Used Splits): [PASTE_HYPOTHESIS_LEDGER]
+Per-condition & per-subgroup audit + winning-vs-failing slice comparison: [PASTE_AUDIT_REPORT] | [PASTE_ERROR_SLICES]
+
+Execute in order:
+1. Fresh Devil's Advocate Niche-vs-Law Check: Spawn a BRAND-NEW ml-devils-advocate subagent (POST_RESULT_SKEPTIC mode) on the raw audit & slices to test whether the winning subgroup is an unimportant micro-corner (retire basin!) or exposes a natural, general regime-boundary / Pareto trade-off law.
+2. Dual-Track Proposals (tested on a DISJOINT fresh evaluation_split_id):
    - Track 1 (Clean Law / Simpler Cost-Matched Redesign): 2 competing hypotheses explaining the split or restoring <=10% spend & guardrail parity with a simpler principle (plus 1 mundane confounder).
-   - Track 2 (Escape Hatch): 1 orthogonal macro hypothesis derived from [INTEREST_AREAS] turning the failing slice into a consensus_refutation or evaluation_expose.
-3. Output a Same-Test Prediction Matrix + full next_round_spec.json (including devils_advocate_audit) conforming to next-round-spec-schema.json.
+   - Track 2 (Escape Hatch): 1 orthogonal macro hypothesis derived from [INTEREST_AREAS] (or cross-domain bridge; run `lit_harvest.py search --sort relevance --snowball-top 2 --mode basin_jump` if entering a new basin) turning the failing slice into a consensus_refutation or evaluation_expose.
+3. If introducing a new hypothesis/basin, spawn a BRAND-NEW `ml-devils-advocate` (PRE_RUN_RED_TEAM). Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + next_round_spec.json (with devils_advocate_audit), validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and run a BRAND-NEW `ml-sac-reviewer` gate on any basin jump or refutation pivot BEFORE handoff.
+```
+
+### Prompt D — Fixing `INCONCLUSIVE_LOW_POWER` (Survivorship, Zero Variance, or Underpowered Seeds)
+```text
+Round [K] returned INCONCLUSIVE_LOW_POWER (p >= 0.05 at exact Welch df, Holm p_adj_holm >= 0.05, survivorship-biased crash drops, zero variance across seeds, or effect below --min-effect). Do NOT call this an "encouraging trend" and do NOT tweak hyperparameters to chase noise!
+
+Target track: [TARGET_TRACK]
+Broad interest areas: [INTEREST_AREAS]
+Persistent Hypothesis Ledger (with Remaining Budget & Used Splits): [PASTE_HYPOTHESIS_LEDGER]
+Audited Round [K] report & crash/error slices: [PASTE_AUDIT_REPORT] | [PASTE_ERROR_SLICES]
+
+Execute in order:
+1. Diagnose Root Cause Strictly: Distinguish (a) survivorship bias from dropped crashes/timeouts (re-run `audit_results_log.py` with `--fail-value 0.0` intent-to-treat scoring), (b) broken RNG / zero-variance seeds (`std=0`), (c) genuinely tiny effect size (< --min-effect) that will never clear Spotlight/Oral even at higher N, vs. (d) clean directional signal that only lacked seed/item power.
+2. Kill-or-Fix Gate:
+   - If intent-to-treat `--fail-value` flips it negative OR even optimistic effect size is Poster-Ceiling/tiny -> KILL NOW, retire the basin into abandoned_basins, and switch to Prompt A for a Hard Basin Jump / Cross-Domain Bridge.
+   - ONLY if a clean bug/seed fix or tighter paired item-level design justifies one verification rerun within remaining budget -> design the minimal clean rerun on a DISJOINT evaluation_split_id (updating Hypothesis Ledger, validating next_round_spec.json with `validate_hypothesis_spec.py`, and checking remaining cumulative spend).
 ```
 
 ---
 
 ## 4. Documented Local-Minimum & Statistical Failure Modes
 
-- **Small-sample `t` & winner's curse:** Using `z = 1.96` on `n = 3` seeds (`df <= 4`, true `t_0.05 >= 2.776`) or picking the best of `K` arms without Holm-Bonferroni correction inflates false positives to 30–90%.
-- **Survivorship bias:** Silently dropping crashed/timed-out agent trajectories manufactures fake wins; always audit per-condition `completion_rate` and score failures with `--fail-value`.
-- **Error-slice data snooping:** Re-testing a Round `k+1` hypothesis on the same 50 tasks whose errors inspired it guarantees overfitting; always evaluate on a disjoint split.
-- **Local-basin lock-in & context poisoning (`Sakana v1/v2`; `RE-Bench`):** 84% of *Restricted MLM* runs clung to Transformers, and 30-min context wipes beat 8h continuous threads—always jump basins in a **fresh session** carrying only `hypothesis_ledger.md` and raw error slices.
+- **Small-sample Welch `df` & winner's curse:** Using `z = 1.96` on `n = 3` seeds (`2 <= Welch df <= 4`, true `t_0.05` = `2.78–4.30`) or picking the best of `K` attempted arms without Holm-Bonferroni correction across ALL attempted arms (including `n=1`/crashed arms) inflates false positives to 30–90%.
+- **Survivorship bias & guardrail pollution:** Silently dropping crashed/timed-out agent trajectories manufactures fake wins, while averaging `0.0` crash latencies fakes faster guardrails; always audit per-condition `completion_rate` on both baseline and treatment and score failures with `--fail-value`.
+- **Error-slice data snooping:** Re-testing a Round `k+1` hypothesis on the same tasks whose errors inspired it guarantees overfitting; always enforce a disjoint `evaluation_split_id` not in `used_splits`.
+- **Local-basin lock-in & context poisoning (`Sakana v1/v2`; `RE-Bench`):** 84% of *Restricted MLM* runs clung to Transformers, and 30-min context wipes beat 8h continuous threads—always audit with brand-new isolated subagents carrying only `hypothesis_ledger.md` and raw artifact files.

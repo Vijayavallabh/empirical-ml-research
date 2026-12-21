@@ -19,7 +19,8 @@
     "scoop_check_queries": [
       "multi-agent LLM debate vs best-of-N matched compute",
       "LLM self-correction without external feedback fails",
-      "ensemble majority voting vs multi-agent deliberation cost parity"
+      "ensemble majority voting vs multi-agent deliberation cost parity",
+      "correlated error amplification peer consensus LLM reasoning"
     ]
   },
   "devils_advocate_audit": {
@@ -33,6 +34,7 @@
     "gpu_hours_budget": 0,
     "disk_budget_gb": 40,
     "api_budget_usd": 200,
+    "timeline_days": 14,
     "available_apis": [
       "OPENAI_API_KEY",
       "ANTHROPIC_API_KEY"
@@ -44,6 +46,11 @@
       "name": "Multi-agent debate beats matched-budget sampling only with external verification",
       "basin": "agent_coordination",
       "archetype": "consensus_refutation",
+      "cross_domain_bridge": {
+        "donor_field": "Distributed Systems / Byzantine Fault Tolerance",
+        "imported_invariant": "Identical-fault replicas cannot break correlated consensus errors without an independent external oracle",
+        "deleted_complexity": "Eliminates multi-persona debate prompting and heuristic voting rounds in favor of simple execution-verified sampling"
+      },
       "hallway_pitch": "At equal API dollars, multi-agent LLM debate fails to beat single-agent sampling unless grounded in external tool verification.",
       "sac_significance_pitch": "Tests whether widely adopted multi-agent debate frameworks provide genuine reasoning gains or merely disguise extra test-time API spend, establishing when external verification is strictly necessary.",
       "is_mundane_baseline": false,
@@ -78,16 +85,20 @@
   ],
   "first_experiment": {
     "experiment_stage": "stage_a",
+    "evaluation_split_id": "stage_a_humaneval_math_40",
+    "previously_used_splits": [
+      "turn2_discovery_probe_50"
+    ],
     "one_sentence_hypothesis": "At equal API dollar spend, unverified multi-agent debate fails to beat single-agent best-of-N sampling, whereas execution-verified multi-agent loops outperform both best-of-N and dummy reflection by at least 8% pass@1.",
-    "conditions": "Four arms (single-agent best-of-N, 3-agent free-form debate, dummy reflection control, execution-verified loop) evaluated on a dedicated 50-task Stage A split (25 HumanEval+ and 25 MATH-500 held-out items, disjoint from Stage B) using pinned model snapshot gpt-4o-mini-2024-07-18 across 3 seeds with interleaved A/B calls and identical parser/sandbox harness.",
+    "conditions": "Four arms (single-agent best-of-N, 3-agent free-form debate, dummy reflection control, execution-verified loop) evaluated on a dedicated 40-task Stage A split (20 HumanEval+ and 20 MATH-500 held-out items, disjoint from discovery and Stage B) using pinned model snapshot gpt-4o-mini-2024-07-18 across 3 seeds with interleaved A/B calls and identical parser/sandbox harness.",
     "strongest_baseline": "Dollar-matched single-agent best-of-N sampling tuned with the same prompt-engineering budget, exact model snapshot, and sandbox timeout as H1.",
-    "baseline_compute_parity": "Matched $0.03/task target API spend on Stage A mini-tier model (4 arms x 50 tasks x 3 seeds x $0.03 = $18.00 <= $20 cap), identical token caps, identical tuning iterations, and <=10% actual dollar variance across arms.",
+    "baseline_compute_parity": "Matched $0.03/task target API spend on Stage A mini-tier model (4 arms x 40 tasks x 3 seeds x $0.03 x 1.3 retry buffer = $18.72 <= $20 cap), identical token caps, identical tuning iterations, and <=10% actual dollar variance across arms.",
     "primary_metric": "Task pass@1 rate at matched API dollars (higher is better), scored with intent-to-treat fail_value=0.0 on timeouts/parse errors.",
     "guardrail_metric": "End-to-end latency and actual API dollars per solved task (<=10% variance from target spend).",
     "key_control": "Dummy self-reflection loop matching turn count, tokens, and API dollars without external execution feedback.",
     "popperian_implication_check": "If extra reflection turns alone rather than external verification drive gains, the dummy reflection control matches H1 and falsifies the verification claim.",
-    "pilot_kill_test": "3-seed Stage A pilot on the 50-task split capped at $20 total API spend (10% of $200 budget) comparing baseline, debate, dummy control, and verified loop.",
-    "falsification_criterion": "Unverified debate beats dollar-matched best-of-N by >= 5% (two-sided Welch p < 0.05) OR verified loop fails to beat both best-of-N and dummy reflection by >= 8% at two-sided Welch p < 0.05 (t >= 2.78 at df=4 across 3 seeds, plus paired item-level bootstrap 95% CI > 0).",
+    "pilot_kill_test": "3-seed Stage A pilot on the 40-task disjoint split capped at $20 total API spend (10% of $200 budget) comparing baseline, debate, dummy control, and verified loop.",
+    "falsification_criterion": "Unverified debate beats dollar-matched best-of-N by >= 5% (two-sided Welch p < 0.05) OR verified loop fails to beat both best-of-N and dummy reflection by >= 8% at Holm-Bonferroni adjusted p_adj_holm < 0.05 across treatment arms (exact Welch 2 <= df <= 4, t_crit 2.78-4.30 for n=3 seeds, plus paired item-level bootstrap 95% CI > 0).",
     "null_result_rules_out": "External verification providing a superior return per API dollar over simple independent sampling on verifiable reasoning tasks.",
     "null_result_does_not_rule_out": "Benefits emerging only on very long-horizon (>30-step) tasks where single-shot sampling has near-zero success.",
     "bug_vs_null_diagnostic": "Audit 10 trajectories to confirm verifier execution exit codes match ground-truth tests, parser error rates match across arms, and logged per-task API dollars match within 10%.",

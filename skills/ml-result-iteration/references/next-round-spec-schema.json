@@ -1,6 +1,7 @@
 {
   "target_track": "main_spotlight_oral",
   "interest_areas": [
+    "multi-agent LLM reasoning",
     "LLM evaluation reliability",
     "test-time compute allocation"
   ],
@@ -18,13 +19,15 @@
     "scoop_check_done": true,
     "scoop_check_queries": [
       "LLM-as-a-judge verbosity bias pairwise calibration leaderboard flips",
-      "automated preference evaluation length confounding rank reversal"
+      "automated preference evaluation length confounding rank reversal",
+      "style vs substance reward model length bias Chatbot Arena",
+      "psychometric differential item functioning LLM judge evaluation"
     ]
   },
   "devils_advocate_audit": {
     "fresh_subagent_used": true,
     "strongest_kill_argument": "Rewriting responses to matched length could accidentally drop subtle factual details or alter style, making apparent rank flips a rewrite artifact rather than genuine length confounding.",
-    "how_addressed": "Added a same-length semantic-preserving paraphrase control arm to isolate rewrite artifacts from length equalization, plus a >=98% semantic-equivalence spot-audit guardrail on a disjoint Arena slice."
+    "how_addressed": "Added a 4th same-length semantic-preserving paraphrase control arm to isolate rewrite artifacts from length equalization, plus a >=98% semantic-equivalence spot-audit guardrail on a disjoint Arena slice."
   },
   "user_resources": {
     "gpu_count": 0,
@@ -32,6 +35,7 @@
     "gpu_hours_budget": 0,
     "disk_budget_gb": 35,
     "api_budget_usd": 150,
+    "timeline_days": 14,
     "available_apis": [
       "OPENAI_API_KEY",
       "ANTHROPIC_API_KEY"
@@ -41,8 +45,13 @@
     "round": 3,
     "parent_hypothesis": "Prompt-tuned debate personas outperform best-of-N without external tools",
     "parent_basin": "agent_coordination",
-    "consecutive_same_basin_rounds": 2,
+    "consecutive_non_confirmed_same_basin_rounds": 2,
     "observed_outcome": "null_or_negative",
+    "consensus_refutation_pivot": false,
+    "used_splits": [
+      "stage_a_v1",
+      "stage_a_v2"
+    ],
     "key_lesson": "Two consecutive unverified debate rounds failed to beat dollar-matched best-of-N (Welch p=0.61 and p=0.44); error-slice inspection revealed judge preference scores favored longer debate responses regardless of correctness. Retiring agent_coordination and jumping to evaluation_validity.",
     "falsified_hypotheses": [
       "Unverified 3-agent debate beats matched-budget best-of-N",
@@ -58,6 +67,11 @@
       "name": "Length-bias calibration reverses flagship LLM-as-a-judge rankings",
       "basin": "evaluation_validity",
       "archetype": "evaluation_expose",
+      "cross_domain_bridge": {
+        "donor_field": "Psychometrics / Differential Item Functioning",
+        "imported_invariant": "Stratifying judge comparisons on a nuisance covariate (response length) isolates construct validity from measurement bias",
+        "deleted_complexity": "Replaces multi-rubric prompt engineering with a single length-matched causal counterfactual protocol"
+      },
       "hallway_pitch": "Controlling strictly for output length flips top LLM-as-a-judge benchmark rankings across two judge families.",
       "sac_significance_pitch": "Proves that widely cited pairwise LLM-judge leaderboards conflate response verbosity with quality and validates a simple length-stratified calibration protocol that restores agreement with human gold labels.",
       "is_mundane_baseline": false,
@@ -90,16 +104,21 @@
   ],
   "first_experiment": {
     "experiment_stage": "stage_a",
+    "evaluation_split_id": "stage_a_arena_60_disjoint",
+    "previously_used_splits": [
+      "stage_a_v1",
+      "stage_a_v2"
+    ],
     "one_sentence_hypothesis": "Matching candidate response lengths within 5% flips pairwise win-rates by >= 10 percentage points and increases Kendall tau with human gold preferences by >= 0.08 on a disjoint held-out benchmark slice.",
-    "conditions": "Uncontrolled judge vs. position-swapped control vs. length-matched calibrated judge on a fresh disjoint 100-pair held-out slice of Chatbot Arena human-annotated battles using pinned judge gpt-4o-mini-2024-07-18 across 3 seeds.",
+    "conditions": "Four arms (uncontrolled judge, position-swapped baseline, same-length semantic-preserving paraphrase control, and length-matched calibrated judge) on a fresh disjoint 60-pair held-out slice of Chatbot Arena human-annotated battles using pinned judge gpt-4o-mini-2024-07-18 across 3 seeds.",
     "strongest_baseline": "Standard position-swapped pairwise LLM judge with identical prompt template and pinned model snapshot.",
-    "baseline_compute_parity": "Matched $0.02/pair across 3 arms x 100 pairs x 3 seeds = $18.00 <= $20 Stage A cap with identical retry limits and <=10% spend variance.",
+    "baseline_compute_parity": "Matched $0.02/pair across 4 arms x 60 pairs x 3 seeds x 1.3 retry buffer = $18.72 <= $20 Stage A cap with identical retry limits and <=10% spend variance.",
     "primary_metric": "Kendall tau rank correlation with human gold rankings and rank-flip rate (higher is better).",
     "guardrail_metric": "Factual accuracy preservation on rewritten pairs (>=98% semantic equivalence verified by spot-audit) and API cost per pair.",
     "key_control": "Semantic-preserving paraphrase control keeping original length unchanged (isolating rewrite artifacts from length equalization).",
     "popperian_implication_check": "If rewriting itself rather than length equalization shifts judge rankings, the same-length paraphrase control produces the same rank shift and falsifies H1.",
-    "pilot_kill_test": "3-seed Stage A pilot on 100 disjoint Arena pairs capped at $20 total API spend (13.3% of $150 remaining budget).",
-    "falsification_criterion": "Length-matched calibration fails to improve human Kendall tau by >= 0.08 over both position-swapped baseline and same-length paraphrase control at two-sided Welch p < 0.05 (t >= 2.78 at df=4) and paired bootstrap 95% CI > 0.",
+    "pilot_kill_test": "3-seed Stage A pilot on 60 disjoint Arena pairs capped at $20 total API spend (13.3% of $150 remaining budget).",
+    "falsification_criterion": "Length-matched calibration fails to improve human Kendall tau by >= 0.08 over both position-swapped baseline and same-length paraphrase control at Holm-Bonferroni adjusted p_adj_holm < 0.05 (exact Welch 2 <= df <= 4, t_crit 2.78-4.30 for n=3 seeds, plus paired bootstrap 95% CI > 0).",
     "null_result_rules_out": "Output verbosity bias as a primary driver of LLM-judge disagreement with human rankings on Arena battles.",
     "null_result_does_not_rule_out": "Verbosity bias on long-form technical or code synthesis benchmarks.",
     "bug_vs_null_diagnostic": "Manually inspect 15 rewritten pairs to verify factual content is preserved and token lengths match within 5%.",
@@ -128,7 +147,7 @@
     "resource_estimate": {
       "min_vram_gb": 0,
       "gpu_hours": 0,
-      "disk_gb": 3,
+      "disk_gb": 2,
       "api_cost_usd": 95,
       "required_apis": [
         "OPENAI_API_KEY",

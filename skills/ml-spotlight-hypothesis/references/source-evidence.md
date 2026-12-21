@@ -7,7 +7,7 @@ Every guardrail in `empirical-ml-research` is grounded in official venue criteri
 - **NeurIPS Reviewer Guidelines** (*Quality, Clarity, Significance, Originality*): Oral (<1%) and Spotlight (~1–3%) nominations are calibrated by Area Chairs and Senior Area Chairs (SACs) from papers achieving top marks across all four criteria—requiring flawless technical **Quality** paired with standout **Significance** and **Originality** that shift community understanding beyond incremental tweaks.
 - **ICLR Reviewer Guidelines** (*Soundness, Presentation, Contribution*): Oral (~1–2%) and Spotlight papers combine bulletproof **Soundness** with high-consensus **Contribution**—opening directions, resolving open problems, or delivering decisive empirical insights rather than narrow single-dataset extensions.
 - **ICML Reviewer Instructions** (*Empirical Rigor, Significant Impact, Originality, Clarity*): Oral (~1–3%) and Spotlight (~5–10%) designations distinguish substantial long-term community impact from technically valid but incremental poster papers; empirical claims must be coupled to matched baselines, ablations, generalization scope, and failure boundaries.
-- **Workshop Oral Track (`workshop_oral` — workshop-only):** Targets top ~5–15% of a specific workshop (Oral talk)—requiring equally clean controls and honesty while allowing narrower scope (sharp provocation, clean negative/diagnostic finding, or early breakthrough pilot).
+- **Workshop Oral Track (`workshop_oral` — workshop-only):** Targets top ~5–15% of a specific workshop (Oral talk)—requiring the same **surprising-ex-ante, inevitable-in-hindsight** clarity, clean controls, and honesty while allowing narrower scope (sharp provocation, clean negative/diagnostic finding, or early breakthrough pilot).
 
 ---
 
@@ -34,7 +34,7 @@ Every guardrail in `empirical-ml-research` is grounded in official venue criteri
   - Error breakdown (§4.2): `35.9%` misinterpreted p-values, `28.1%` ineffective falsification design, `17.2%` broken implication.
 
 - **Wijk et al., METR (ICML 2025 Spotlight, PMLR Vol. 267)** — *RE-Bench* | [arXiv:2411.15114](https://arxiv.org/abs/2411.15114)
-  - Documented local-basin fixation (84% clung to Transformers despite banned division/exponentiation), context poisoning (30-min context wipes beat continuous 8h runs), and noisy-metric overfitting (`0.88 → 0.69` on rerun).
+  - Documented local-basin fixation (84% clung to Transformers despite banned division/exponentiation), context poisoning (30-min context wipes beat continuous 8h runs—directly motivating our **brand-new isolated Devil's Advocate & SAC subagent rule** and compact full-text digests), and noisy-metric overfitting (`0.88 → 0.69` on rerun).
 
 - **Sakana AI (Preprints + ICLR 2025 *ICBINB* Workshop — NOT main track)** — [v1 arXiv:2408.06292](https://arxiv.org/abs/2408.06292) | [v2 arXiv:2504.08066](https://arxiv.org/abs/2504.08066)
   - Conservative reflection (`"Stick to the spirit of the original idea"`) caused repetitive local minima; documented magnitude miscomparisons and ignoring loss-function changes vs. baseline when interpreting results.

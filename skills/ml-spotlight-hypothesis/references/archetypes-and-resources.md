@@ -10,8 +10,8 @@ The #1 mistake LLM agents make under tight resources is shrinking **question imp
 | :--- | :--- | :--- |
 | *"Adaptive frequency-isolated gradient clipping for bottom-10% rare tokens in 125M LMs"* | *"Does post-training RLVR discover genuinely new reasoning solutions or only sharpen pass@1 inside the base model's existing pass@k support?"* | Changes how every post-training lab interprets RL gains |
 | *"Dual-stage entropy-gated prompt reranking for multi-hop medical QA"* | *"At equal API dollars, does multi-agent debate ever beat single-agent best-of-N sampling without an external verifier?"* | Challenges hundreds of multi-agent papers using a $150 API budget |
-| *"Hybrid layer-norm cosine temperature scheduling for ViT-Tiny on CIFAR-100"* | *"Do published LLM-as-a-judge leaderboards flip rankings solely due to verbosity and self-preference bias—and does pairwise calibration eliminate it?"* | Exposes an evaluation flaw affecting the entire field |
-| *"Dynamic memory pruning with semantic decay for 8k-context dialogue"* | *"Does test-time scaling obey a clean compute-optimal split between parallel sampling and sequential revision across difficulty regimes?"* | Yields a general allocation law anyone can apply tomorrow |
+| *"Hybrid layer-norm cosine temperature scheduling for ViT-Tiny on CIFAR-100"* | *"Do frozen vision-foundation backbones fail on physical manipulation solely due to 2D-to-3D spatial correspondence loss rather than visual capacity?"* | Reframes embodied perception across robotics and vision labs |
+| *"Multi-head attention dropout tweak for small-molecule docking on one split"* | *"Do standard in-silico protein/drug design oracles systematically diverge from biophysical stability once generative samplers leave the training support?"* | Exposes an oracle-shift failure affecting all scientific-ML generative loops |
 
 ## 1b. The Spotlight/Oral Signature: Surprising Ex Ante, Inevitable in Hindsight (Main & Workshop Orals)
 
@@ -27,9 +27,9 @@ The hallmark of memorable Main-Track Spotlights/Orals **and** Workshop Orals is 
 | Same-Subfield Frankenstein Patchwork (**REJECT**) | Structural Cross-Domain Bisociation (**GOLD**) | Why It Feels Inevitable in Hindsight |
 | :--- | :--- | :--- |
 | Bolting two neighboring tricks in the same subfield (*"LoRA + cosine entropy-gated temperature scheduling"*) | **OS Virtual Memory Paging → LLM KV-Cache (PagedAttention):** Treats fragmented KV tensors like non-contiguous memory pages | Once shown, everyone asks why KV-caches weren't paged like RAM from day one |
-| Stacking 3 prompt heuristics on one QA dataset | **Psychometrics / Item Response Theory → LLM Evaluation:** Models benchmark difficulty & judge discrimination instead of raw averages | Immediately explains noisy leaderboards and slashes eval cost cleanly |
-| Adding an auxiliary loss term to a reward model | **Proper Scoring Rules / Mechanism Design → Multi-Agent Calibration:** Aligns agent communication/stopping incentives with calibrated probability scoring | Replaces fragile prompt engineering with one principled decision rule |
-| Tweaking diffusion noise schedules for one small dataset | **Sequential Hypothesis Testing (SPRT) → Test-Time Compute Allocation:** Stops sampling dynamically once posterior margin crosses a statistical bound | Turns wasteful fixed-N best-of-N into an obvious optimal-stopping law |
+| Stacking 3 prompt heuristics on one QA dataset | **Psychometrics / Item Response Theory → Benchmark Evaluation:** Models item difficulty & discrimination instead of raw unweighted accuracy | Immediately explains noisy leaderboards and slashes eval cost cleanly across ML |
+| Adding an extra auxiliary loss to a vision/robotics policy | **Classical Control Lyapunov Stability → Diffusion/Flow Policies:** Constrains generative action rollouts via a simple energy-dissipation invariant | Replaces brittle multi-step trajectory smoothing with one principled stability guarantee |
+| Tweaking molecular GNN layers on one narrow split | **Statistical Thermodynamics / Free-Energy Perturbation → Generative Sampling:** Reweights proposals via Boltzmann energy bounds rather than greedy oracle maximization | Explains oracle hacking naturally and generalizes across physics, chemistry, and biology |
 
 ## 2. Interest-Area-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
 
@@ -64,7 +64,7 @@ Derive **>=3 (typically 3–6) orthogonal basins** directly for `interest_areas`
 
 ## 3. Adapting Apparatus (NOT Ambition!) to Researcher-Stated Constraints
 
-- **CPU / API-only (`gpu_count = 0` + API keys):** Keep the question field-wide (`consensus_refutation`, `evaluation_expose`, `agentic_systems_principle`, inference-compute laws); forbid local weight/gradient interventions; verify `num_agents * turns * avg_tokens * num_tasks * num_seeds * 1.4_retry * price <= api_budget_usd`.
+- **CPU / API-only (`gpu_count = 0` + API keys):** Keep the question field-wide (`consensus_refutation`, `evaluation_expose`, `agentic_systems_principle`, inference-compute laws); forbid local weight/gradient interventions; verify `arms * turns * avg_tokens * tasks * seeds * 1.3_retry * price <= api_budget_usd`.
 - **Entry GPU (`<=8 GB VRAM`):** Test macro questions via controlled compact scales (`<=100M–350M`), sharp synthetic/tabular/vision scaling laws, evaluation audits, or API-hybrid agent experiments; forbid `>1B` local fine-tuning or `>3B` unquantized inference.
 - **Single Consumer GPU (`12–24 GB VRAM`):** Clean mechanistic/scaling sweeps (`10M–350M` from scratch, `<=1B` full fine-tune, `<=7B` QLoRA/4-bit) answering field-wide questions.
 - **Datacenter / Multi-GPU (`>=40 GB VRAM` or multi-GPU):** All 6 archetypes unlocked across larger scales.

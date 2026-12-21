@@ -2,7 +2,7 @@
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
   "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources with 3-point 4-axis literature harvesting, interest-area-adaptive orthogonal basins, cross-domain synthesis for hindsight-obvious insights, fresh-subagent Devil's Advocate & SAC audits, and anti-tunneling post-result iteration.",
-  "version": "3.7.0",
+  "version": "3.8.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
@@ -11,8 +11,8 @@
   "homepage": "https://github.com/Vijayavallabh/empirical-ml-research",
   "repository": "https://github.com/Vijayavallabh/empirical-ml-research",
   "suggestedPrompts": [
-    "Here are my research interest areas and ground-truth resources—map big field-wide debates across distinct basins (avoid niche micro-tweaks) and find a Spotlight/Oral hypothesis",
-    "My candidate hypotheses feel too niche or stuck in a local minimum—diagnose the drift, retire the dead basin, and jump to an orthogonal macro question within my stated resources",
-    "Here are the raw results and error slices from my experiment—audit the signal, check for tunneling/patchwork drift, update the Hypothesis Ledger, and propose the best next-round move"
+    "Here are my broad interest areas and ground-truth resources—harvest wide first, extract emergent debates across interest-area orthogonal basins, and surface a cross-domain Spotlight/Oral hypothesis that feels inevitable in hindsight",
+    "My candidate batch feels like local variations or a niche local minimum—spawn a fresh Devil's Advocate autopsy, retire the dead basin, and jump to an untouched orthogonal basin or distant-field structural bridge",
+    "Here are the raw results and error slices from my experiment—audit exact Welch df/Holm stats and survivorship, run a fresh Devil's Advocate check, update hypothesis_ledger.md, and propose the best Round k+1 move on a disjoint split"
   ]
 }

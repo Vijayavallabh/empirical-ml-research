@@ -2,16 +2,21 @@
 """Deterministic statistical auditor for empirical ML & AI-agent experiment logs (TSV, CSV, or JSON).
 
 Features (zero external dependencies — pure Python 3 stdlib):
-- Strict RFC-4180 CSV/TSV/JSON parsing (rejects duplicate headers, extra-comma column shifts, malformed JSON).
-- Exact Welch-Satterthwaite degrees of freedom, exact two-sided Student-t p-value (regularized incomplete beta),
-  t_crit_05 at actual df, and Holm-Bonferroni adjusted p-values across multiple treatment arms.
-- Per-condition survivorship / completion-rate audit on dropped error/timeout/OOM rows (+ optional --fail-value
-  intent-to-treat scoring).
-- Zero-variance guard (prevents std=0 / broken seeds from silently passing as STRONG_SUPPORT unless --deterministic-eval).
-- Negative-control verification (--control-labels): verifies best treatment beats baseline AND negative controls.
-- Subgroup/regime heterogeneity audit (--subgroup-col): detects and emits PARTIAL_OR_REGIME_SPECIFIC.
-- Minimum effect size (--min-effect), TOST equivalence test (--equivalence-margin for consensus_refutation),
-  active guardrail regression check, and cumulative spend + configurable cost-parity tolerance (default 10%).
+- Strict RFC-4180 CSV/TSV/JSON parsing (rejects duplicate headers, extra-comma shifts, truncated rows, malformed JSON).
+- Exact Welch-Satterthwaite degrees of freedom (overflow-safe), exact two-sided Student-t p-value
+  (regularized incomplete beta), t_crit_05 at actual df, and Holm-Bonferroni adjusted p-values across
+  ALL attempted treatment arms (including n=1, std=0, and 100%-crashed arms).
+- All branching, zero-variance, and TOST decisions use raw unrounded floats (display rounding only on output).
+- Per-condition survivorship / completion-rate audit on both baseline and treatment (+ optional --fail-value
+  intent-to-treat scoring without polluting guardrail metrics with crash sentinels).
+- Zero-variance guard (blocks std=0 / broken seeds unless --deterministic-eval).
+- Negative-control verification (--control-labels): validates all control labels exist, blocks underpowered
+  n<2 / std=0 control bypasses, and ensures best treatment beats both baseline and negative controls.
+- Subgroup/regime heterogeneity audit (--subgroup-col) with Holm-Bonferroni correction across subgroups
+  and strict survivorship/zero-variance precedence.
+- Minimum effect size (--min-effect), TOST equivalence test (--equivalence-margin + --expected-outcome
+  equivalence -> STRONG_SUPPORT_EQUIVALENCE), active guardrail check, and cumulative + crash-inclusive
+  spend-parity tolerance (default 10%).
 """
 
 import argparse
@@ -31,6 +36,8 @@ EXCLUDED_DISCARD_STATUSES = {"discard", "discarded", "revert", "reverted", "skip
 STRICTLY_POSITIVE_TOKENS = {"bpb", "ppl", "perplexity"}
 NON_NEGATIVE_TOKENS = {"mse", "rmse", "mae"}
 DELTA_EXCLUDE_TOKENS = {"delta", "diff", "gain", "change", "margin"}
+
+_MISSING_CELL = object()
 
 
 # --- Pure-stdlib exact Student-t two-sided p-value & critical value ---
@@ -87,6 +94,8 @@ def _betainc(a: float, b: float, x: float) -> float:
 
 
 def student_t_two_sided_p(t_abs: float, df: float) -> float:
+    if not math.isfinite(t_abs) or not math.isfinite(df) or df <= 0.0:
+        return 1.0
     t_abs = abs(t_abs)
     if t_abs == 0.0:
         return 1.0
@@ -97,12 +106,12 @@ def student_t_two_sided_p(t_abs: float, df: float) -> float:
 
 
 def student_t_crit_two_sided(df: float, alpha: float = 0.05) -> float:
-    if df > 1e5:
-        return 1.959964
+    if not math.isfinite(df) or df <= 0.0 or not (0.0 < alpha < 1.0):
+        return float("nan")
     lo, hi = 0.0, 2.0
-    while student_t_two_sided_p(hi, df) > alpha and hi < 1e6:
+    while student_t_two_sided_p(hi, df) > alpha and hi < 1e12:
         hi *= 2.0
-    for _ in range(60):
+    for _ in range(70):
         mid = 0.5 * (lo + hi)
         if student_t_two_sided_p(mid, df) > alpha:
             lo = mid
@@ -127,9 +136,8 @@ def welch_test(vals_base: List[float], vals_treat: List[float], direction: str) 
             "p_value": None,
         }
     s1, s2 = statistics.stdev(vals_base), statistics.stdev(vals_treat)
-    v1, v2 = (s1 ** 2) / n1, (s2 ** 2) / n2
-    se = math.sqrt(v1 + v2)
-    if se == 0.0:
+    scale = max(s1, s2)
+    if scale == 0.0:
         return {
             "delta": delta,
             "rel_pct": rel_pct,
@@ -139,9 +147,13 @@ def welch_test(vals_base: List[float], vals_treat: List[float], direction: str) 
             "t_crit_05": student_t_crit_two_sided(float(n1 + n2 - 2), 0.05),
             "p_value": None,
         }
+    # Overflow-safe scaling before squaring
+    u1, u2 = s1 / scale, s2 / scale
+    v1_s, v2_s = (u1 * u1) / n1, (u2 * u2) / n2
+    se = scale * math.sqrt(v1_s + v2_s)
     t_val = delta / se
-    denom = (v1 ** 2) / (n1 - 1) + (v2 ** 2) / (n2 - 1)
-    df = ((v1 + v2) ** 2) / denom if denom > 0 else float(n1 + n2 - 2)
+    denom_s = (v1_s * v1_s) / (n1 - 1) + (v2_s * v2_s) / (n2 - 1)
+    df = ((v1_s + v2_s) ** 2) / denom_s if denom_s > 0 else float(n1 + n2 - 2)
     p_val = student_t_two_sided_p(abs(t_val), df)
     t_crit = student_t_crit_two_sided(df, 0.05)
     return {
@@ -175,7 +187,7 @@ def load_rows(path: Path) -> List[Dict[str, Any]]:
 
     delimiter = "\t" if suffix == ".tsv" else ","
     stream = io.StringIO(text, newline="")
-    reader = csv.DictReader(stream, delimiter=delimiter, restkey="__extra__", restval=None)
+    reader = csv.DictReader(stream, delimiter=delimiter, restkey="__extra__", restval=_MISSING_CELL)
     if not reader.fieldnames:
         return []
     stripped_headers = [h.strip() if h is not None else "" for h in reader.fieldnames]
@@ -193,13 +205,21 @@ def load_rows(path: Path) -> List[Dict[str, Any]]:
             raise ValueError(
                 f"Malformed CSV/TSV row {row_num}: extra unquoted delimiter(s) detected ({row['__extra__']!r})."
             )
+        # Skip completely empty trailing lines, but error on partially truncated rows
+        non_missing = [v for k, v in row.items() if k != "__extra__" and v is not _MISSING_CELL]
+        if not any(v not in (None, "") for v in non_missing):
+            continue
+        missing_cols = [k.strip() for k, v in row.items() if k != "__extra__" and v is _MISSING_CELL and k is not None]
+        if missing_cols:
+            raise ValueError(
+                f"Malformed CSV/TSV row {row_num}: truncated row missing column(s) {missing_cols}."
+            )
         cleaned = {
             (k.strip() if k is not None else ""): (v.strip() if isinstance(v, str) else v)
             for k, v in row.items()
             if k != "__extra__"
         }
-        if any(v not in (None, "") for v in cleaned.values()):
-            clean_rows.append(cleaned)
+        clean_rows.append(cleaned)
     return clean_rows
 
 
@@ -219,6 +239,14 @@ def _is_truthy(val: Any) -> bool:
     return str(val).strip().lower() in ("true", "1", "yes", "y")
 
 
+def _fmt_float(v: Optional[float], digits: int = 6) -> Optional[float]:
+    if v is None:
+        return None
+    if v != 0.0 and abs(v) < 10.0 ** (-digits):
+        return float(f"{v:.6g}")
+    return round(v, digits)
+
+
 def audit_rows(
     rows: List[Dict[str, Any]],
     metric_col: str,
@@ -227,6 +255,7 @@ def audit_rows(
     group_col_explicit: bool = False,
     status_col: str = "status",
     baseline_label: str = "baseline",
+    baseline_label_explicit: bool = False,
     baseline_regex: Optional[str] = None,
     control_labels: Optional[List[str]] = None,
     subgroup_col: Optional[str] = None,
@@ -238,6 +267,7 @@ def audit_rows(
     cost_parity_tol: float = 0.10,
     min_effect: Optional[float] = None,
     equivalence_margin: Optional[float] = None,
+    expected_outcome: str = "superiority",
     fail_value: Optional[float] = None,
     deterministic_eval: bool = False,
     include_discarded: bool = False,
@@ -266,6 +296,30 @@ def audit_rows(
         "summary": {},
         "guardrail_means": {},
     }
+
+    # Validate numeric configuration arguments
+    for flag_name, flag_val, allow_zero, allow_neg in [
+        ("--guardrail-max-regression", guardrail_max_regression_pct, True, False),
+        ("--cost-budget", cost_budget, True, False),
+        ("--cost-parity-tol", cost_parity_tol, True, False),
+        ("--min-effect", min_effect, False, False),
+        ("--equivalence-margin", equivalence_margin, False, False),
+        ("--fail-value", fail_value, True, True),
+    ]:
+        if flag_val is not None:
+            if not math.isfinite(flag_val):
+                empty_resp["errors"] = [f"Invalid {flag_name}={flag_val!r}: must be a finite number."]
+                return empty_resp
+            if not allow_neg and flag_val < 0:
+                empty_resp["errors"] = [f"Invalid {flag_name}={flag_val!r}: must be non-negative."]
+                return empty_resp
+            if not allow_zero and flag_val == 0:
+                empty_resp["errors"] = [f"Invalid {flag_name}={flag_val!r}: must be strictly positive."]
+                return empty_resp
+
+    if expected_outcome == "equivalence" and equivalence_margin is None:
+        empty_resp["errors"] = ["--expected-outcome equivalence requires --equivalence-margin > 0."]
+        return empty_resp
 
     if not rows:
         empty_resp["errors"] = ["Log file contains zero data rows."]
@@ -305,7 +359,6 @@ def audit_rows(
     has_is_baseline_col = "is_baseline" in cols and any(_is_truthy(r.get("is_baseline")) for r in rows)
     control_set = {c.strip().lower() for c in (control_labels or []) if c.strip()}
 
-    # Tokenize metric name to avoid substring false positives like latency_msec -> mse
     metric_tokens = set(re.findall(r"[a-z0-9]+", metric_col.lower()))
     is_delta_metric = bool(metric_tokens & DELTA_EXCLUDE_TOKENS)
     strictly_positive_metric = bool(metric_tokens & STRICTLY_POSITIVE_TOKENS) and not is_delta_metric
@@ -315,6 +368,7 @@ def audit_rows(
     cond_total_runs: Dict[str, int] = defaultdict(int)
     cond_error_runs: Dict[str, int] = defaultdict(int)
     cond_discard_runs: Dict[str, int] = defaultdict(int)
+    cond_all_costs: Dict[str, List[float]] = defaultdict(list)
 
     grouped: Dict[str, List[float]] = defaultdict(list)
     subgroup_grouped: Dict[str, Dict[str, List[float]]] = defaultdict(lambda: defaultdict(list))
@@ -323,22 +377,38 @@ def audit_rows(
 
     baseline_labels_seen: Set[str] = set()
     non_baseline_labels_seen: Set[str] = set()
+    all_baseline_declared: Set[str] = set()
     baseline_vals: List[float] = []
     baseline_guardrail_vals: List[float] = []
-    baseline_cost_vals: List[float] = []
+    baseline_all_cost_vals: List[float] = []
     total_cost_acc: float = 0.0
     cost_entries_seen = 0
 
     for idx, row in enumerate(rows, start=1):
-        status = str(row.get(status_col, "ok")).strip().lower() if status_col in row and row.get(status_col) not in (None, "") else "ok"
+        raw_status = row.get(status_col) if status_col in row else None
+        status = str(raw_status).strip().lower() if raw_status not in (None, "") else "ok"
         status_counts[status] += 1
 
-        label = str(row.get(active_group_col, f"run_{idx}")).strip() if active_group_col else f"run_{idx}"
+        raw_lbl = row.get(active_group_col) if active_group_col else None
+        label = str(raw_lbl).strip() if raw_lbl not in (None, "") else f"run_{idx}"
         if not label:
             label = f"run_{idx}"
         cond_total_runs[label] += 1
 
-        # Cumulative spend includes ALL rows (crashed/discarded too)
+        # Determine baseline membership (explicit --baseline-regex or --baseline-label beats is_baseline col)
+        if base_pattern is not None:
+            is_base = bool(base_pattern.search(label))
+        elif baseline_label_explicit:
+            is_base = label.lower() == baseline_label.lower()
+        elif has_is_baseline_col:
+            is_base = _is_truthy(row.get("is_baseline"))
+        else:
+            is_base = label.lower() == baseline_label.lower()
+
+        if is_base:
+            all_baseline_declared.add(label)
+
+        # Cumulative spend includes ALL rows (crashed/discarded too) AND feeds spend-parity per attempted run
         cv: Optional[float] = None
         if cost_col and cost_col in cols:
             cv = to_float(row.get(cost_col))
@@ -348,13 +418,9 @@ def audit_rows(
                 else:
                     total_cost_acc += cv
                     cost_entries_seen += 1
-
-        if base_pattern is not None:
-            is_base = bool(base_pattern.search(label))
-        elif has_is_baseline_col:
-            is_base = _is_truthy(row.get("is_baseline"))
-        else:
-            is_base = label.lower() == baseline_label.lower()
+                    cond_all_costs[label].append(cv)
+                    if is_base:
+                        baseline_all_cost_vals.append(cv)
 
         is_err_status = status in EXCLUDED_ERROR_STATUSES
         is_disc_status = status in EXCLUDED_DISCARD_STATUSES
@@ -369,6 +435,15 @@ def audit_rows(
             if not include_discarded:
                 continue
             val = to_float(row.get(metric_col))
+            if val is None:
+                errors.append(f"Row {idx}: non-numeric or NaN value for '{metric_col}' on included discarded row.")
+                continue
+            if strictly_positive_metric and val <= 0.0:
+                errors.append(f"Row {idx}: included discarded row has {metric_col}={val} (strictly positive metric).")
+                continue
+            if non_negative_metric and val < 0.0:
+                errors.append(f"Row {idx}: included discarded row has negative {metric_col}={val}.")
+                continue
         else:
             val = to_float(row.get(metric_col))
             if val is None:
@@ -388,7 +463,10 @@ def audit_rows(
 
         grouped[label].append(val)
         if subgroup_col and subgroup_col in cols:
-            sg = str(row.get(subgroup_col) or "unspecified").strip() or "unspecified"
+            raw_sg = row.get(subgroup_col)
+            sg = str(raw_sg).strip() if raw_sg not in (None, "") else "unspecified"
+            if not sg:
+                sg = "unspecified"
             subgroup_grouped[sg][label].append(val)
 
         if is_base:
@@ -397,7 +475,8 @@ def audit_rows(
         else:
             non_baseline_labels_seen.add(label)
 
-        if guardrail_col and guardrail_col in cols:
+        # Do NOT average crash-row sentinel guardrails into guardrail_grouped when --fail-value is active
+        if guardrail_col and guardrail_col in cols and not is_err_status:
             gv = to_float(row.get(guardrail_col))
             if gv is None:
                 warnings.append(f"Row {idx}: missing or non-numeric guardrail '{guardrail_col}' for '{label}'.")
@@ -411,8 +490,6 @@ def audit_rows(
                 warnings.append(f"Row {idx}: missing or non-numeric cost '{cost_col}' on active row for '{label}'.")
             elif cv >= 0:
                 cost_grouped[label].append(cv)
-                if is_base:
-                    baseline_cost_vals.append(cv)
 
     mixed_base = sorted(baseline_labels_seen & non_baseline_labels_seen)
     for mb in mixed_base:
@@ -443,22 +520,57 @@ def audit_rows(
         if baseline_labels_seen else 0.0
     )
     g_base_mean = statistics.mean(baseline_guardrail_vals) if baseline_guardrail_vals else None
-    c_base_mean = statistics.mean(baseline_cost_vals) if baseline_cost_vals else None
+    c_base_mean = statistics.mean(baseline_all_cost_vals) if baseline_all_cost_vals else None
 
     raw_means: Dict[str, float] = {}
+    raw_wt: Dict[str, Dict[str, Optional[float]]] = {}
+    raw_holm: Dict[str, float] = {}
     summary: Dict[str, Dict[str, Any]] = {}
     treatment_pvals: List[Tuple[str, float]] = []
 
-    for label, vals in grouped.items():
-        mean_v = statistics.mean(vals)
-        raw_means[label] = mean_v
-        std_v = statistics.stdev(vals) if len(vals) >= 2 else None
-        is_base_cond = label in baseline_labels_seen
-        is_ctrl_cond = (not is_base_cond) and (label.lower() in control_set)
+    # Include ALL attempted conditions (even 100%-crashed arms with n=0) so Holm m and completion_rate stay honest
+    all_conditions = list(dict.fromkeys(list(grouped.keys()) + list(cond_total_runs.keys())))
+    attempted_non_control_treatments = [
+        lbl for lbl in all_conditions
+        if (lbl not in all_baseline_declared) and (lbl.lower() not in control_set)
+    ]
+
+    for label in all_conditions:
+        vals = grouped.get(label, [])
         tot_r = cond_total_runs[label]
         err_r = cond_error_runs[label]
         disc_r = cond_discard_runs[label]
         comp_rate = round((tot_r - err_r) / tot_r, 4) if tot_r > 0 else 1.0
+        is_base_cond = label in all_baseline_declared
+        is_ctrl_cond = (not is_base_cond) and (label.lower() in control_set)
+
+        if not vals:
+            summary[label] = {
+                "n": 0,
+                "total_runs": tot_r,
+                "error_runs": err_r,
+                "discard_runs": disc_r,
+                "completion_rate": comp_rate,
+                "mean": None,
+                "std": None,
+                "is_baseline": is_base_cond,
+                "is_control": is_ctrl_cond,
+                "delta_vs_baseline": None,
+                "rel_pct": None,
+                "se_diff": None,
+                "welch_t": None,
+                "welch_df": None,
+                "t_crit_05": None,
+                "p_value": None,
+                "p_adj_holm": None,
+                "guardrail_regressed": False,
+                "cost_parity_violated": False,
+            }
+            continue
+
+        mean_v = statistics.mean(vals)
+        raw_means[label] = mean_v
+        std_v = statistics.stdev(vals) if len(vals) >= 2 else None
 
         wt: Dict[str, Optional[float]] = {
             "delta": None, "rel_pct": None, "se_diff": None,
@@ -466,10 +578,11 @@ def audit_rows(
         }
         if not is_base_cond and baseline_vals:
             wt = welch_test(baseline_vals, vals, direction)
+            raw_wt[label] = wt
             if not is_ctrl_cond and wt["p_value"] is not None:
                 treatment_pvals.append((label, wt["p_value"]))
 
-        # Per-condition guardrail & cost-parity checks
+        # Per-condition guardrail check
         cond_g_reg = False
         if not is_base_cond and guardrail_col and guardrail_direction and g_base_mean is not None and label in guardrail_grouped:
             g_c = statistics.mean(guardrail_grouped[label])
@@ -480,9 +593,10 @@ def audit_rows(
                 elif (g_diff / abs(g_base_mean) * 100.0) > guardrail_max_regression_pct:
                     cond_g_reg = True
 
+        # Spend parity uses ALL logged costs for the condition (including crashed runs)
         cond_c_viol = False
-        if not is_base_cond and cost_col and c_base_mean is not None and label in cost_grouped:
-            c_c = statistics.mean(cost_grouped[label])
+        if not is_base_cond and cost_col and c_base_mean is not None and label in cond_all_costs:
+            c_c = statistics.mean(cond_all_costs[label])
             if (c_base_mean == 0 and c_c > 0) or (c_base_mean > 0 and c_c > c_base_mean * (1.0 + cost_parity_tol)):
                 cond_c_viol = True
 
@@ -492,17 +606,17 @@ def audit_rows(
             "error_runs": err_r,
             "discard_runs": disc_r,
             "completion_rate": comp_rate,
-            "mean": round(mean_v, 6),
-            "std": round(std_v, 6) if std_v is not None else None,
+            "mean": _fmt_float(mean_v, 6),
+            "std": _fmt_float(std_v, 6) if std_v is not None else None,
             "is_baseline": is_base_cond,
             "is_control": is_ctrl_cond,
-            "delta_vs_baseline": round(wt["delta"], 6) if wt["delta"] is not None else None,
+            "delta_vs_baseline": _fmt_float(wt["delta"], 6) if wt["delta"] is not None else None,
             "rel_pct": round(wt["rel_pct"], 3) if wt["rel_pct"] is not None else None,
-            "se_diff": round(wt["se_diff"], 6) if wt["se_diff"] is not None else None,
+            "se_diff": _fmt_float(wt["se_diff"], 6) if wt["se_diff"] is not None else None,
             "welch_t": round(wt["welch_t"], 3) if wt["welch_t"] is not None else None,
             "welch_df": round(wt["welch_df"], 2) if wt["welch_df"] is not None else None,
             "t_crit_05": round(wt["t_crit_05"], 3) if wt["t_crit_05"] is not None else None,
-            "p_value": round(wt["p_value"], 6) if wt["p_value"] is not None else None,
+            "p_value": _fmt_float(wt["p_value"], 6) if wt["p_value"] is not None else None,
             "p_adj_holm": None,
             "guardrail_regressed": cond_g_reg,
             "cost_parity_violated": cond_c_viol,
@@ -512,34 +626,41 @@ def audit_rows(
                 f"Condition '{label}' has only n={len(vals)} active run(s); verify across >= 3 seeds before drawing strong conclusions."
             )
 
-    # Holm-Bonferroni adjustment across all non-control treatment arms
+    # Verify all user-specified --control-labels exist with active rows
+    matched_control_lower = {k.lower() for k in summary if summary[k]["is_control"] and summary[k]["n"] > 0}
+    for req_ctrl in sorted(control_set):
+        if req_ctrl not in matched_control_lower:
+            errors.append(
+                f"Specified --control-labels entry '{req_ctrl}' had zero active runs in the log (typo or 100% crashed); Popperian control cannot be verified."
+            )
+
+    # Holm-Bonferroni adjustment using m = total attempted non-control treatment arms (prevents winner's-curse bypass)
+    m_treatments = len(attempted_non_control_treatments)
     if treatment_pvals:
-        m = len(treatment_pvals)
         sorted_p = sorted(treatment_pvals, key=lambda x: x[1])
         running_max = 0.0
         for rank, (lbl, pv) in enumerate(sorted_p):
-            adj = min(1.0, pv * (m - rank))
+            adj = min(1.0, pv * max(1, m_treatments - rank))
             running_max = max(running_max, adj)
-            summary[lbl]["p_adj_holm"] = round(running_max, 6)
+            raw_holm[lbl] = running_max
+            summary[lbl]["p_adj_holm"] = _fmt_float(running_max, 6)
 
-    non_control_treatments = [k for k in summary if not summary[k]["is_baseline"] and not summary[k]["is_control"]]
-    control_keys = [k for k in summary if summary[k]["is_control"]]
-    compare_keys = non_control_treatments if non_control_treatments else [k for k in summary if not summary[k]["is_baseline"]]
-    if not compare_keys:
-        compare_keys = list(summary.keys())
+    active_treatments = [k for k in summary if not summary[k]["is_baseline"] and not summary[k]["is_control"] and summary[k]["n"] > 0]
+    control_keys = [k for k in summary if summary[k]["is_control"] and summary[k]["n"] > 0]
 
     best_label: Optional[str] = None
     best_mean: Optional[float] = None
-    if compare_keys:
-        best_label = min(compare_keys, key=lambda k: raw_means[k]) if direction == "lower" else max(compare_keys, key=lambda k: raw_means[k])
+    if active_treatments:
+        best_label = min(active_treatments, key=lambda k: raw_means[k]) if direction == "lower" else max(active_treatments, key=lambda k: raw_means[k])
         best_mean = summary[best_label]["mean"]
 
-    se_diff = summary[best_label]["se_diff"] if best_label else None
-    welch_t = summary[best_label]["welch_t"] if best_label else None
-    welch_df = summary[best_label]["welch_df"] if best_label else None
-    t_crit_05 = summary[best_label]["t_crit_05"] if best_label else None
-    p_value = summary[best_label]["p_value"] if best_label else None
-    p_adj_holm = summary[best_label]["p_adj_holm"] if best_label else None
+    best_wt = raw_wt.get(best_label, {}) if best_label else {}
+    raw_se_diff = best_wt.get("se_diff")
+    raw_welch_t = best_wt.get("welch_t")
+    raw_welch_df = best_wt.get("welch_df")
+    raw_t_crit_05 = best_wt.get("t_crit_05")
+    raw_p_value = best_wt.get("p_value")
+    raw_p_adj_holm = raw_holm.get(best_label) if best_label else None
     tost_equivalent: Optional[bool] = None
 
     guardrail_regressed = False
@@ -550,12 +671,18 @@ def audit_rows(
     low_power_or_noise = False
     delta: Optional[float] = None
 
+    if baseline_vals and fail_value is None and base_err_rate > 0.05:
+        survivorship_risk = True
+        warnings.append(
+            f"Baseline survivorship bias risk: {base_err_rate * 100:.1f}% of baseline runs crashed/timed out and were dropped; re-audit with --fail-value."
+        )
+
     if baseline_vals and best_label is not None and not summary[best_label]["is_baseline"]:
         best_vals = grouped[best_label]
         best_n = len(best_vals)
         best_mean_raw = raw_means[best_label]
         delta = (base_mean_raw - best_mean_raw) if direction == "lower" else (best_mean_raw - base_mean_raw)
-        rel_pct = summary[best_label]["rel_pct"]
+        rel_pct_raw = best_wt.get("rel_pct")
 
         # Survivorship check on best_label
         best_err_rate = cond_error_runs[best_label] / max(1, cond_total_runs[best_label])
@@ -567,15 +694,35 @@ def audit_rows(
                 "and were dropped from the mean; re-audit with --fail-value for intent-to-treat scoring."
             )
 
-        # TOST equivalence test when --equivalence-margin is supplied
-        if equivalence_margin is not None and equivalence_margin > 0 and se_diff is not None and se_diff > 0 and welch_df is not None:
-            t_upper = (equivalence_margin - delta) / se_diff
-            t_lower = (delta + equivalence_margin) / se_diff
-            p_u = 0.5 * student_t_two_sided_p(t_upper, welch_df) if t_upper > 0 else 1.0 - 0.5 * student_t_two_sided_p(t_upper, welch_df)
-            p_l = 0.5 * student_t_two_sided_p(t_lower, welch_df) if t_lower > 0 else 1.0 - 0.5 * student_t_two_sided_p(t_lower, welch_df)
-            tost_equivalent = (max(p_u, p_l) < 0.05)
+        # TOST equivalence test using raw unrounded se_diff and welch_df
+        if equivalence_margin is not None and equivalence_margin > 0:
+            if raw_se_diff is not None and raw_se_diff > 0 and raw_welch_df is not None:
+                t_upper = (equivalence_margin - delta) / raw_se_diff
+                t_lower = (delta + equivalence_margin) / raw_se_diff
+                p_u = 0.5 * student_t_two_sided_p(t_upper, raw_welch_df) if t_upper > 0 else 1.0 - 0.5 * student_t_two_sided_p(t_upper, raw_welch_df)
+                p_l = 0.5 * student_t_two_sided_p(t_lower, raw_welch_df) if t_lower > 0 else 1.0 - 0.5 * student_t_two_sided_p(t_lower, raw_welch_df)
+                tost_equivalent = (max(p_u, p_l) < 0.05)
+            elif deterministic_eval and abs(delta) < equivalence_margin:
+                tost_equivalent = True
+            else:
+                tost_equivalent = False
 
-        if delta <= 0:
+        if expected_outcome == "equivalence":
+            if base_n < 3 or best_n < 3:
+                if not deterministic_eval:
+                    low_power_or_noise = True
+            if raw_se_diff == 0.0 and not deterministic_eval:
+                zero_var_warning = True
+                low_power_or_noise = True
+                warnings.append(
+                    f"Zero variance (std=0) in both baseline and '{best_label}'; verify seeds vary before claiming equivalence."
+                )
+            elif not tost_equivalent:
+                low_power_or_noise = True
+                warnings.append(
+                    f"Equivalence not established within +/-{equivalence_margin} for '{best_label}' (delta={delta:.6f}, tost_equivalent={tost_equivalent})."
+                )
+        elif delta <= 0:
             warnings.append(
                 f"No active treatment improved over baseline ({base_mean_raw:.6f}); best treatment "
                 f"'{best_label}' achieved {best_mean_raw:.6f} — treat as NULL/NEGATIVE result."
@@ -588,7 +735,7 @@ def audit_rows(
                 )
 
             if base_n >= 2 and best_n >= 2:
-                if se_diff == 0.0:
+                if raw_se_diff == 0.0:
                     if not deterministic_eval:
                         zero_var_warning = True
                         low_power_or_noise = True
@@ -596,18 +743,18 @@ def audit_rows(
                             f"Zero variance (std=0) in both baseline and '{best_label}' across runs; "
                             "verify random seeds actually vary (or pass --deterministic-eval with paired/bootstrap CIs)."
                         )
-                elif p_value is not None and p_value >= 0.05:
+                elif raw_p_value is not None and raw_p_value >= 0.05:
                     low_power_or_noise = True
                     warnings.append(
                         f"Best treatment '{best_label}' improves by {delta:.6f}"
-                        + (f" ({rel_pct:.2f}%)" if rel_pct is not None else "")
-                        + f", but Welch t={welch_t:.2f} (df={welch_df:.2f}, t_crit={t_crit_05:.2f}, p={p_value:.4f} >= 0.05) — high noise-overfitting risk."
+                        + (f" ({rel_pct_raw:.2f}%)" if rel_pct_raw is not None else "")
+                        + f", but Welch t={raw_welch_t:.2f} (df={raw_welch_df:.2f}, t_crit={raw_t_crit_05:.2f}, p={raw_p_value:.4f} >= 0.05) — high noise-overfitting risk."
                     )
-                elif len(non_control_treatments) >= 2 and p_adj_holm is not None and p_adj_holm >= 0.05:
+                elif m_treatments >= 2 and raw_p_adj_holm is not None and raw_p_adj_holm >= 0.05:
                     low_power_or_noise = True
                     warnings.append(
-                        f"Multiple-comparisons risk across {len(non_control_treatments)} treatment arms: '{best_label}' "
-                        f"raw p={p_value:.4f}, but Holm-Bonferroni adjusted p={p_adj_holm:.4f} >= 0.05."
+                        f"Multiple-comparisons risk across {m_treatments} attempted treatment arms: '{best_label}' "
+                        f"raw p={raw_p_value:.4f}, but Holm-Bonferroni adjusted p={raw_p_adj_holm:.4f} >= 0.05."
                     )
             elif not deterministic_eval:
                 low_power_or_noise = True
@@ -619,107 +766,156 @@ def audit_rows(
             if (base_n < 3 or best_n < 3) and not deterministic_eval:
                 low_power_or_noise = True
 
-            if rel_pct is not None and rel_pct < 0.5:
+            if rel_pct_raw is not None and rel_pct_raw < 0.5:
                 warnings.append(
-                    f"Best treatment '{best_label}' gain is small ({rel_pct:.2f}% relative); "
+                    f"Best treatment '{best_label}' gain is small ({rel_pct_raw:.2f}% relative); "
                     "apply simplicity criterion before keeping added complexity."
                 )
 
         # Negative-control check (Popperian falsification check)
         for ck in control_keys:
             ctrl_vals = grouped[ck]
-            # Check if control itself beats baseline significantly
             c_vs_b = welch_test(baseline_vals, ctrl_vals, direction)
             if c_vs_b["delta"] is not None and c_vs_b["delta"] > 0 and c_vs_b["p_value"] is not None and c_vs_b["p_value"] < 0.05:
                 warnings.append(
                     f"Negative control '{ck}' significantly beat baseline (delta={c_vs_b['delta']:.6f}, p={c_vs_b['p_value']:.4f}); check for confounders."
                 )
-            # Check if best_label beats negative control
             b_vs_c = welch_test(ctrl_vals, best_vals, direction)
-            if b_vs_c["delta"] is not None and (
-                b_vs_c["delta"] <= 0 or (b_vs_c["p_value"] is not None and b_vs_c["p_value"] >= 0.05)
-            ):
-                control_failed = True
-                p_str = f"p={b_vs_c['p_value']:.4f}" if b_vs_c["p_value"] is not None else "n<2"
-                warnings.append(
-                    f"Negative-control failure: '{best_label}' did not significantly beat control '{ck}' "
-                    f"(delta={b_vs_c['delta']:.6f}, {p_str}) — Popperian control falsifies mechanism claim."
-                )
+            if b_vs_c["delta"] is not None:
+                if b_vs_c["delta"] <= 0 or (b_vs_c["p_value"] is not None and b_vs_c["p_value"] >= 0.05):
+                    control_failed = True
+                    p_str = f"p={b_vs_c['p_value']:.4f}" if b_vs_c["p_value"] is not None else "n<2/std=0"
+                    warnings.append(
+                        f"Negative-control failure: '{best_label}' did not significantly beat control '{ck}' "
+                        f"(delta={b_vs_c['delta']:.6f}, {p_str}) — Popperian control falsifies mechanism claim."
+                    )
+                elif b_vs_c["p_value"] is None and not deterministic_eval:
+                    low_power_or_noise = True
+                    warnings.append(
+                        f"Negative-control comparison underpowered/zero-variance for '{best_label}' vs '{ck}' (control n={len(ctrl_vals)}); rerun control across >= 3 seeds."
+                    )
 
-        # Guardrail regression on best_label
-        if summary[best_label]["guardrail_regressed"]:
-            guardrail_regressed = True
-            g_best = statistics.mean(guardrail_grouped[best_label])
-            g_diff = (g_best - g_base_mean) if guardrail_direction == "lower" else (g_base_mean - g_best)
-            if g_base_mean == 0:
+        # Guardrail regression & missing-guardrail check on best_label
+        if guardrail_col and guardrail_col in cols and guardrail_direction:
+            if g_base_mean is None or best_label not in guardrail_grouped:
+                guardrail_regressed = True
                 warnings.append(
-                    f"Guardrail regression on '{guardrail_col}': '{best_label}' degraded from baseline 0.0 by +{g_diff:.6f}."
+                    f"Missing guardrail data on '{guardrail_col}': cannot verify guardrail parity for '{best_label}' vs baseline."
                 )
-            else:
-                g_pct = g_diff / abs(g_base_mean) * 100.0
-                warnings.append(
-                    f"Guardrail regression on '{guardrail_col}': '{best_label}' degraded from baseline "
-                    f"{g_base_mean:.6f} to {g_best:.6f} ({g_pct:.2f}% worse; tolerance {guardrail_max_regression_pct:.2f}%)."
-                )
+            elif summary[best_label]["guardrail_regressed"]:
+                guardrail_regressed = True
+                g_best = statistics.mean(guardrail_grouped[best_label])
+                g_diff = (g_best - g_base_mean) if guardrail_direction == "lower" else (g_base_mean - g_best)
+                if g_base_mean == 0:
+                    warnings.append(
+                        f"Guardrail regression on '{guardrail_col}': '{best_label}' degraded from baseline 0.0 by +{g_diff:.6f}."
+                    )
+                else:
+                    g_pct = g_diff / abs(g_base_mean) * 100.0
+                    warnings.append(
+                        f"Guardrail regression on '{guardrail_col}': '{best_label}' degraded from baseline "
+                        f"{g_base_mean:.6f} to {g_best:.6f} ({g_pct:.2f}% worse; tolerance {guardrail_max_regression_pct:.2f}%)."
+                    )
 
-        # Spend parity on best_label
-        if summary[best_label]["cost_parity_violated"]:
-            cost_parity_violated = True
-            c_best = statistics.mean(cost_grouped[best_label])
-            if c_base_mean == 0:
+        # Spend parity & missing-cost check on best_label (using all logged costs incl. crashes)
+        if cost_col and cost_col in cols:
+            if c_base_mean is None or best_label not in cond_all_costs:
+                cost_parity_violated = True
                 warnings.append(
-                    f"Unmatched spend parity on '{cost_col}': '{best_label}' averages {c_best:.4f} vs. zero-cost baseline (0.0)."
+                    f"Missing cost data on '{cost_col}': cannot verify spend parity for '{best_label}' vs baseline."
                 )
-            else:
-                ratio = c_best / c_base_mean
-                warnings.append(
-                    f"Unmatched spend parity on '{cost_col}': '{best_label}' averages {c_best:.4f} vs. baseline {c_base_mean:.4f} "
-                    f"({ratio:.2f}x; tolerance <= {1.0 + cost_parity_tol:.2f}x)."
-                )
-    elif baseline_vals and not non_control_treatments and not control_keys:
-        warnings.append("Only baseline rows were active; no treatment condition to compare.")
+            elif summary[best_label]["cost_parity_violated"]:
+                cost_parity_violated = True
+                c_best = statistics.mean(cond_all_costs[best_label])
+                if c_base_mean == 0:
+                    warnings.append(
+                        f"Unmatched spend parity on '{cost_col}': '{best_label}' averages {c_best:.4f} vs. zero-cost baseline (0.0)."
+                    )
+                else:
+                    ratio = c_best / c_base_mean
+                    warnings.append(
+                        f"Unmatched spend parity on '{cost_col}': '{best_label}' averages {c_best:.4f} vs. baseline {c_base_mean:.4f} "
+                        f"({ratio:.2f}x; tolerance <= {1.0 + cost_parity_tol:.2f}x)."
+                    )
+    elif baseline_vals and not active_treatments:
+        warnings.append("No active non-control treatment condition found to compare against baseline.")
 
-    # Subgroup / regime heterogeneity analysis (--subgroup-col)
+    # Subgroup / regime heterogeneity analysis (--subgroup-col) with Holm-Bonferroni across subgroups
     subgroup_summary: Dict[str, Dict[str, Any]] = {}
     partial_regime_split = False
     if subgroup_col and subgroup_col in cols and best_label and not summary[best_label]["is_baseline"]:
-        sig_wins = 0
-        losses_or_nulls = 0
+        sg_raw: List[Tuple[str, List[float], List[float], Dict[str, Optional[float]]]] = []
+        sg_pvals: List[Tuple[str, float]] = []
         for sg, sg_map in sorted(subgroup_grouped.items()):
             sg_base = [v for b in baseline_labels_seen for v in sg_map.get(b, [])]
             sg_best = sg_map.get(best_label, [])
             if sg_base and sg_best:
                 wt_sg = welch_test(sg_base, sg_best, direction)
-                sg_sig_win = bool(
-                    wt_sg["delta"] is not None and wt_sg["delta"] > 0 and (
-                        (wt_sg["p_value"] is not None and wt_sg["p_value"] < 0.05)
-                        or (deterministic_eval and wt_sg["se_diff"] == 0.0)
-                    )
+                sg_raw.append((sg, sg_base, sg_best, wt_sg))
+                if wt_sg["p_value"] is not None:
+                    sg_pvals.append((sg, wt_sg["p_value"]))
+
+        sg_holm: Dict[str, float] = {}
+        k_sg = len(sg_raw)
+        if sg_pvals:
+            sorted_sg = sorted(sg_pvals, key=lambda x: x[1])
+            rmax = 0.0
+            for rank, (sg_name, pv) in enumerate(sorted_sg):
+                adj = min(1.0, pv * max(1, k_sg - rank))
+                rmax = max(rmax, adj)
+                sg_holm[sg_name] = rmax
+
+        sig_wins = 0
+        losses_or_nulls = 0
+        for sg, sg_base, sg_best, wt_sg in sg_raw:
+            sg_p_adj = sg_holm.get(sg)
+            sg_sig_win = bool(
+                wt_sg["delta"] is not None
+                and wt_sg["delta"] > 0
+                and (min_effect is None or wt_sg["delta"] >= min_effect)
+                and (
+                    (sg_p_adj is not None and sg_p_adj < 0.05)
+                    or (deterministic_eval and wt_sg["se_diff"] in (0.0, None))
                 )
-                if sg_sig_win:
-                    sig_wins += 1
-                elif wt_sg["delta"] is not None and (wt_sg["delta"] <= 0 or (wt_sg["p_value"] is not None and wt_sg["p_value"] >= 0.05)):
-                    losses_or_nulls += 1
-                subgroup_summary[sg] = {
-                    "baseline_mean": round(statistics.mean(sg_base), 6),
-                    "best_mean": round(statistics.mean(sg_best), 6),
-                    "delta": round(wt_sg["delta"], 6) if wt_sg["delta"] is not None else None,
-                    "p_value": round(wt_sg["p_value"], 6) if wt_sg["p_value"] is not None else None,
-                    "significant_win": sg_sig_win,
-                }
+            )
+            if sg_sig_win:
+                sig_wins += 1
+            elif wt_sg["delta"] is not None and (
+                wt_sg["delta"] <= 0 or (sg_p_adj is not None and sg_p_adj >= 0.05)
+            ):
+                losses_or_nulls += 1
+            subgroup_summary[sg] = {
+                "baseline_mean": _fmt_float(statistics.mean(sg_base), 6),
+                "best_mean": _fmt_float(statistics.mean(sg_best), 6),
+                "delta": _fmt_float(wt_sg["delta"], 6) if wt_sg["delta"] is not None else None,
+                "p_value": _fmt_float(wt_sg["p_value"], 6) if wt_sg["p_value"] is not None else None,
+                "p_adj_holm": _fmt_float(sg_p_adj, 6) if sg_p_adj is not None else None,
+                "significant_win": sg_sig_win,
+            }
         if sig_wins >= 1 and losses_or_nulls >= 1:
             partial_regime_split = True
 
-    # Branch routing (prioritize errors -> null/control failure -> low power/survivorship -> subgroup split -> guardrail/cost -> strong support)
+    # Branch routing: errors -> no treatment -> survivorship/zero-var -> control fail -> equivalence/null -> subgroup split -> low power -> guardrail/cost -> strong support
     if errors:
         branch = "BLOCKED_AUDIT_ERRORS"
     elif delta is None:
         branch = "HOLD_NO_TREATMENT"
-    elif delta <= 0 or control_failed:
+    elif survivorship_risk or zero_var_warning:
+        branch = "INCONCLUSIVE_LOW_POWER"
+    elif control_failed:
         branch = "NULL_OR_NEGATIVE"
+    elif expected_outcome == "equivalence":
+        if low_power_or_noise or not tost_equivalent:
+            branch = "INCONCLUSIVE_LOW_POWER"
+        elif guardrail_regressed or cost_parity_violated:
+            branch = "GUARDRAIL_OR_COST_REGRESSION"
+        else:
+            branch = "STRONG_SUPPORT_EQUIVALENCE"
     elif partial_regime_split:
         branch = "PARTIAL_OR_REGIME_SPECIFIC"
-    elif low_power_or_noise or survivorship_risk or zero_var_warning:
+    elif delta <= 0:
+        branch = "NULL_OR_NEGATIVE"
+    elif low_power_or_noise:
         branch = "INCONCLUSIVE_LOW_POWER"
     elif guardrail_regressed or cost_parity_violated:
         branch = "GUARDRAIL_OR_COST_REGRESSION"
@@ -732,21 +928,21 @@ def audit_rows(
         "status_counts": dict(status_counts),
         "best_condition": best_label,
         "best_mean": best_mean,
-        "baseline_mean": round(base_mean_raw, 6) if base_mean_raw is not None else None,
-        "se_diff": se_diff,
-        "welch_t": welch_t,
-        "welch_df": welch_df,
-        "t_crit_05": t_crit_05,
-        "p_value": p_value,
-        "p_adj_holm": p_adj_holm,
+        "baseline_mean": _fmt_float(base_mean_raw, 6) if base_mean_raw is not None else None,
+        "se_diff": _fmt_float(raw_se_diff, 6) if raw_se_diff is not None else None,
+        "welch_t": round(raw_welch_t, 3) if raw_welch_t is not None else None,
+        "welch_df": round(raw_welch_df, 2) if raw_welch_df is not None else None,
+        "t_crit_05": round(raw_t_crit_05, 3) if raw_t_crit_05 is not None else None,
+        "p_value": _fmt_float(raw_p_value, 6) if raw_p_value is not None else None,
+        "p_adj_holm": _fmt_float(raw_p_adj_holm, 6) if raw_p_adj_holm is not None else None,
         "tost_equivalent": tost_equivalent,
         "total_cost": total_cost,
-        "cost_means": {k: round(statistics.mean(v), 6) for k, v in cost_grouped.items() if v},
+        "cost_means": {k: _fmt_float(statistics.mean(v), 6) for k, v in cond_all_costs.items() if v},
         "subgroup_summary": subgroup_summary,
         "iteration_branch": branch,
         "summary": summary,
         "guardrail_means": {
-            k: round(statistics.mean(v), 6) for k, v in guardrail_grouped.items() if v
+            k: _fmt_float(statistics.mean(v), 6) for k, v in guardrail_grouped.items() if v
         },
     }
 
@@ -758,7 +954,7 @@ def main() -> int:
     parser.add_argument("--direction", choices=["lower", "higher"], required=True, help="Whether lower or higher metric is better.")
     parser.add_argument("--group-col", default=None, help="Grouping column name (default: 'condition', falls back to 'description').")
     parser.add_argument("--status-col", default="status", help="Status column name (default: status).")
-    parser.add_argument("--baseline-label", default="baseline", help="Exact case-insensitive baseline label.")
+    parser.add_argument("--baseline-label", default=None, help="Exact case-insensitive baseline label (default: 'baseline'; overrides is_baseline column when passed explicitly).")
     parser.add_argument("--baseline-regex", default=None, help="Optional regex for matching baseline labels.")
     parser.add_argument("--control-labels", default="", help="Optional comma-separated negative-control condition labels.")
     parser.add_argument("--subgroup-col", default=None, help="Optional subgroup/regime column to detect PARTIAL_OR_REGIME_SPECIFIC splits.")
@@ -770,6 +966,7 @@ def main() -> int:
     parser.add_argument("--cost-parity-tol", type=float, default=0.10, help="Allowed treatment-over-baseline spend fraction (default: 0.10 = 10%%).")
     parser.add_argument("--min-effect", type=float, default=None, help="Optional pre-registered minimum absolute effect size for STRONG_SUPPORT.")
     parser.add_argument("--equivalence-margin", type=float, default=None, help="Optional TOST equivalence margin (+/-) for consensus_refutation nulls.")
+    parser.add_argument("--expected-outcome", choices=["superiority", "equivalence"], default="superiority", help="Expected outcome type (use 'equivalence' with --equivalence-margin for consensus_refutation).")
     parser.add_argument("--fail-value", type=float, default=None, help="Optional intent-to-treat score assigned to crash/timeout rows (e.g. 0.0).")
     parser.add_argument("--deterministic-eval", action="store_true", help="Acknowledge deterministic evaluation (suppresses std=0/n<3 seed warnings).")
     parser.add_argument("--include-discarded", action="store_true", help="Include status='discard' rows in active comparisons.")
@@ -783,7 +980,7 @@ def main() -> int:
 
     try:
         rows = load_rows(path)
-    except (json.JSONDecodeError, ValueError) as exc:
+    except (json.JSONDecodeError, ValueError, OSError, UnicodeDecodeError) as exc:
         print(f"ERROR: failed to parse {path}: {exc}", file=sys.stderr)
         return 2
 
@@ -795,7 +992,8 @@ def main() -> int:
         group_col=args.group_col if args.group_col is not None else "condition",
         group_col_explicit=args.group_col is not None,
         status_col=args.status_col,
-        baseline_label=args.baseline_label,
+        baseline_label=args.baseline_label if args.baseline_label is not None else "baseline",
+        baseline_label_explicit=args.baseline_label is not None,
         baseline_regex=args.baseline_regex,
         control_labels=ctrl_list,
         subgroup_col=args.subgroup_col,
@@ -807,6 +1005,7 @@ def main() -> int:
         cost_parity_tol=args.cost_parity_tol,
         min_effect=args.min_effect,
         equivalence_margin=args.equivalence_margin,
+        expected_outcome=args.expected_outcome,
         fail_value=args.fail_value,
         deterministic_eval=args.deterministic_eval,
         include_discarded=args.include_discarded,
@@ -815,7 +1014,7 @@ def main() -> int:
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print(f"Results Audit: {path} (metric={args.metric}, {args.direction} is better)")
+        print(f"Results Audit: {path} (metric={args.metric}, {args.direction} is better, expected={args.expected_outcome})")
         print(f"Iteration Branch: {report['iteration_branch']}")
         print(f"Statuses: {report['status_counts']}")
         print(f"Baseline mean: {report['baseline_mean']} | Best: {report['best_condition']} ({report['best_mean']})")
@@ -828,7 +1027,7 @@ def main() -> int:
             print(f"Total Spend ({args.cost_col}): {report['total_cost']} | Means: {report['cost_means']}")
         print("Active Conditions:")
         for cond, stats in report["summary"].items():
-            std_s = f" +/- {stats['std']}" if stats["std"] is not None else " (single run)"
+            std_s = f" +/- {stats['std']}" if stats["std"] is not None else (" (0 active)" if stats["n"] == 0 else " (single run)")
             if stats["is_baseline"]:
                 extra = " [baseline]"
             else:
