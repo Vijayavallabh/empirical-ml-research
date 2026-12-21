@@ -21,6 +21,11 @@
       "automated preference evaluation length confounding rank reversal"
     ]
   },
+  "devils_advocate_audit": {
+    "fresh_subagent_used": true,
+    "strongest_kill_argument": "Rewriting responses to matched length could accidentally drop subtle factual details or alter style, making apparent rank flips a rewrite artifact rather than genuine length confounding.",
+    "how_addressed": "Added a same-length semantic-preserving paraphrase control arm to isolate rewrite artifacts from length equalization, plus a >=98% semantic-equivalence spot-audit guardrail on a disjoint Arena slice."
+  },
   "user_resources": {
     "gpu_count": 0,
     "max_vram_gb": 0,

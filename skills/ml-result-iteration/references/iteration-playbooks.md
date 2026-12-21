@@ -87,8 +87,9 @@ Bug-vs-null diagnostic confirmation: [PASTE_DIAGNOSTIC]
 Execute in order:
 1. Causal Post-Mortem & Tunneling Check: State what is RULED OUT. If consecutive_same_basin_rounds >= 2 without strong_support—or if rescuing it requires >=2 special-case patches—RETIRE parent_basin into abandoned_basins.
 2. Consensus-Refutation Opportunity & Novelty Check: Run a 10–20 paper targeted search (lit_harvest.py --sort recent --mode scoop_check) to verify whether this clean null/failure slice is already published; if novel and supported by equivalence/power (TOST), pitch a <=20-word hallway claim with consensus_refutation_pivot=true.
-3. Mandatory Orthogonal Basin Jump: Ignoring the old mechanism completely, inspect the raw error slices, run a 15–25 paper mini-harvest (--mode basin_jump) on an UNTOUCHED orthogonal basin, and propose 2–3 bold, simple hypotheses fitting remaining resources (plus 1 mundane confounder) tested on a DISJOINT fresh evaluation split.
-4. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + full next_round_spec.json conforming to next-round-spec-schema.json.
+3. Mandatory Orthogonal Basin Jump: Ignoring the old mechanism completely, inspect the raw error slices, run a 15–25 paper mini-harvest (--mode basin_jump) on an UNTOUCHED orthogonal basin derived specifically from [INTEREST_AREAS], and propose 2–3 bold, simple hypotheses fitting remaining resources (plus 1 mundane confounder) tested on a DISJOINT fresh evaluation split.
+4. Spawn a BRAND-NEW Devil's Advocate subagent (ml-devils-advocate in PRE_RUN_RED_TEAM mode—never in-thread or reusing an older subagent!) to attack the new candidate's strongest mundane confounder before locking Round [K+1].
+5. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + full next_round_spec.json (including devils_advocate_audit) conforming to next-round-spec-schema.json.
 ```
 
 ### Prompt B — Elevating a Confirmed Stage-A Win Past Poster-Ceiling Toward Spotlight / Oral
@@ -99,13 +100,15 @@ Target track: [TARGET_TRACK]
 Persistent Hypothesis Ledger (with Remaining Budget): [PASTE_HYPOTHESIS_LEDGER]
 Audited Round [K] report: [PASTE_AUDIT_REPORT]
 
-First run a 10–15 paper bleeding-edge check (lit_harvest.py --sort recent) for newest baselines/preprints since Turn 1. Then propose BOTH (a) Spotlight/Oral Elevations (tested on DISJOINT Stage B splits, experiment_stage="stage_b") AND (b) a Macro Unification check within remaining resources:
+First spawn a BRAND-NEW Devil's Advocate subagent (ml-devils-advocate in POST_RESULT_SKEPTIC mode—passing ONLY the raw audit report, error slices, and ledger, never your rationale!) to prosecute the 3 sharpest reasons this Stage-A win could still be a confound, survivorship/split-snooping artifact, or Poster-Ceiling mirage.
+
+Next run a 10–15 paper bleeding-edge check (lit_harvest.py --sort recent) for newest baselines/preprints since Turn 1. Then propose BOTH (a) Spotlight/Oral Elevations (tested on DISJOINT Stage B splits, experiment_stage="stage_b") AND (b) a Macro Unification check within remaining resources:
 1. Simplification (Simplicity Criterion): What component can we DELETE to make the mechanism cleaner while preserving or increasing gain?
 2. Cross-Regime / Scaling Prediction: Exact quantitative prediction on a 2nd pinned model family, scale, or benchmark.
 3. Failure-Boundary Prediction (Oral Signature): One concrete regime where our causal explanation predicts the effect MUST disappear or reverse (verified via TOST equivalence).
 4. Macro Unification Check: Does this confirmed result reveal a larger field-wide law or benchmark flaw beyond our original framing?
 
-Output a Same-Test Prediction Matrix + full next_round_spec.json conforming to next-round-spec-schema.json.
+Output a Same-Test Prediction Matrix + full next_round_spec.json (including devils_advocate_audit) conforming to next-round-spec-schema.json.
 ```
 
 ### Prompt C — Resolving a Partial Split or Guardrail Regression Without Patchwork Drift
@@ -117,11 +120,11 @@ Persistent Hypothesis Ledger (with Remaining Budget): [PASTE_HYPOTHESIS_LEDGER]
 Per-condition & per-subgroup audit + winning-vs-failing slice comparison: [PASTE_AUDIT_AND_SLICES]
 
 Execute in order:
-1. Niche-vs-Law Check: Is the winning subgroup an unimportant micro-corner (retire basin!), or does the winning-vs-failing contrast expose a clean, general regime-boundary / Pareto trade-off law?
+1. Fresh Devil's Advocate Niche-vs-Law Check: Spawn a BRAND-NEW ml-devils-advocate subagent (POST_RESULT_SKEPTIC mode) on the raw subgroup audit & slices to test whether the winning subgroup is an unimportant micro-corner (retire basin!) or exposes a clean, general regime-boundary / Pareto trade-off law.
 2. Dual-Track Proposals (tested on a DISJOINT fresh split):
    - Track 1 (Clean Law / Simpler Cost-Matched Redesign): 2 competing hypotheses explaining the split or restoring <=10% spend & guardrail parity with a simpler principle (plus 1 mundane confounder).
-   - Track 2 (Escape Hatch): 1 orthogonal macro hypothesis turning the failing slice into a consensus_refutation or evaluation_expose.
-3. Output a Same-Test Prediction Matrix + full next_round_spec.json conforming to next-round-spec-schema.json.
+   - Track 2 (Escape Hatch): 1 orthogonal macro hypothesis derived from [INTEREST_AREAS] turning the failing slice into a consensus_refutation or evaluation_expose.
+3. Output a Same-Test Prediction Matrix + full next_round_spec.json (including devils_advocate_audit) conforming to next-round-spec-schema.json.
 ```
 
 ---

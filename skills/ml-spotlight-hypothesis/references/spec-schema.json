@@ -22,6 +22,11 @@
       "ensemble majority voting vs multi-agent deliberation cost parity"
     ]
   },
+  "devils_advocate_audit": {
+    "fresh_subagent_used": true,
+    "strongest_kill_argument": "Debate could underperform best-of-N purely because multi-turn prompts waste tokens on formatting or hit output-length caps, whereas execution verification might gain solely from extra reflection turns rather than verifier signal.",
+    "how_addressed": "Added a dollar- and turn-matched dummy reflection control arm without execution feedback, standardized identical parser/sandbox harnesses across all arms, and enforced <=10% actual API spend variance."
+  },
   "user_resources": {
     "gpu_count": 0,
     "max_vram_gb": 0,

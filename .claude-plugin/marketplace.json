@@ -8,7 +8,7 @@
     {
       "name": "empirical-ml-research",
       "source": "./",
-      "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources with 3-point 4-axis literature harvesting (arXiv + OpenAlex), multi-basin macro search, human anti-niche filters, and anti-tunneling post-result iteration."
+      "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources with 3-point 4-axis literature harvesting (arXiv + OpenAlex), interest-area-adaptive orthogonal basins, fresh-subagent Devil's Advocate & SAC audits, and anti-tunneling post-result iteration."
     }
   ]
 }

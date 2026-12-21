@@ -24,7 +24,7 @@ Anti-Drift & Brutal Honesty Rules: Do NOT brainstorm "top 5 debates" from stale 
 Output ONLY:
 1. Brutal Resource Reality Check: Name which sub-problems inside [INTEREST_AREAS] are dead-on-arrival on [USER_RESOURCES] vs. which high-leverage Spotlight/Oral archetypes fit cleanly.
 2. 9–12 unanchored search queries (ready for queries.json) targeting a 40–80 paper wide scan across ALL 4 diversity axes:
-   - >=3 orthogonal domain-relevant basins (pick from training_and_objectives, data_and_distribution, architecture_and_representation, inference_and_scaling, evaluation_and_benchmarks, systems_and_efficiency, safety_and_robustness, agents_and_interaction, domain_and_multimodal, OR custom domain-specific orthogonal basins) — include broad landscape + survey/position queries so emergent debates surface organically
+   - >=3 orthogonal problem basins DERIVED SPECIFICALLY FROM [INTEREST_AREAS] (NOT copied from a fixed global menu—each basin must vary a distinct causal lever and falsify independently within [INTEREST_AREAS]; include broad landscape + survey/position queries so emergent debates surface organically)
    - 3–4 explicit negative-result / critique / failure-analysis queries ("fails", "rethinking", "illusion", "bias", "matched compute")
    - Bleeding-edge preprints (last 6–12 months) + accepted NeurIPS/ICLR/ICML + foundational classics
    - Adjacent-subfield synonyms + OpenReview critiques + public repos/benchmarks.
@@ -38,7 +38,7 @@ Run these queries via lit_harvest.py now if online; otherwise stop and ask me fo
 
 ```text
 Using ONLY the real papers/repos harvested from Turn 0 ([PASTE_HARVEST_SUMMARY_IF_OFFLINE]):
-1. Verify 4-axis diversity (>=30–40 scanned papers, >=3 low-overlap orthogonal basins, >=3–5 critical/negative papers, bleeding-edge + canonical + foundational coverage).
+1. Verify 4-axis diversity (>=30–40 scanned papers, >=3 low-overlap orthogonal basins tailored to [INTEREST_AREAS], >=3–5 critical/negative papers, bleeding-edge + canonical + foundational coverage). If two initial basins overlap >0.7 or the corpus reveals a sharper orthogonal lever inside [INTEREST_AREAS], refine/split/rename basins now.
 2. Extract ALL genuinely distinct macro debates / unresolved tensions that actually emerge from the harvested papers (typically 3–8—zero arbitrary fixed count, zero filler padding). Every debate MUST cite >=2–3 real harvested papers (ideally conflicting pro vs. critique papers) and show a compact test apparatus fitting [USER_RESOURCES].
 3. Select the top 10–15 papers across those emergent debates (including >=4 critical/negative papers) for FULL-TEXT inspection (Methods, Tables, Limitations, Appendices) and build a Multi-Basin Frontier Map:
 Basin | Paper & Year | Stance (Pro/Critique) | Widely Assumed Claim | Strongest Public Baseline | Exact Public Dataset & Disk GB | Documented Contradiction or Crack | Provenance ([FULL TEXT READ] vs [ABSTRACT ONLY])
@@ -85,58 +85,64 @@ Do not force a winner yet—let me kill any niche or weak bets first.
 
 ---
 
-## Turn 4: Local-Minimum Diagnosis & Hard Basin Jump (Prefer Fresh Session)
+## Turn 4: Fresh-Subagent Devil's Advocate Autopsy & Hard Basin Jump (ALWAYS Use a New Subagent / Fresh Chat)
 
 ```text
+Spawn a BRAND-NEW isolated Devil's Advocate subagent (ml-devils-advocate; or paste into a completely fresh chat if subagents are unavailable) passing ONLY the raw artifacts below—never the ideation chat history!
+
 The candidate batch below drifted into a too-niche, obvious, or Poster-Ceiling local minimum that any human researcher would quickly dismiss. Do NOT polish wording or add more qualifiers.
 
 Target track: [TARGET_TRACK]
+Broad interest areas: [INTEREST_AREAS]
 Ground-truth resources: [USER_RESOURCES]
 Drifted batch: [PASTE_DRIFTED_BATCH]
 Frontier evidence / failure slices: [PASTE_EVIDENCE_OR_NONE]
 
 Execute in order:
-1. Drift Autopsy: Identify the exact drift cause (first-paper anchoring, small-compute ambition collapse, qualifier stacking, or shared unstated assumption) and explicitly RETIRE the drifted basin into abandoned_basins.
+1. Fresh Devil's Advocate Drift Autopsy: Expose the hidden unstated assumption shared by ALL candidates, name the exact drift cause (first-paper anchoring, small-compute ambition collapse, qualifier stacking, or Poster-Ceiling increment), and explicitly RETIRE the drifted basin into abandoned_basins.
 2. Two Hard Basin Jumps (explicit permission to discard the entire old framing):
    - Jump A (Invert Field Consensus): Negate a major belief held across [INTEREST_AREAS] and derive 2 bold, simple hypotheses that hold only if it is false.
-   - Jump B (Untouched Macro Basin): Jump to an orthogonal basin (e.g., evaluation_validity, agent_coordination, inference_scaling, data_distribution) testable cleanly within [USER_RESOURCES].
-3. Same-Test Prediction Matrix verifying distinct predictions.
+   - Jump B (Untouched Interest-Area Orthogonal Basin): Jump to an untouched orthogonal basin derived specifically from [INTEREST_AREAS] (distinct causal lever + independent falsification) testable cleanly within [USER_RESOURCES].
+3. Same-Test Prediction Matrix verifying distinct predictions (up | down | flat).
 4. Honesty Gate: If nothing clears [TARGET_TRACK] + [USER_RESOURCES], output "NO SPOTLIGHT-CALIBER HYPOTHESIS YET" (or "NO WORKSHOP-ORAL HYPOTHESIS YET") and name the cheapest diagnostic next. Never silently downgrade main_spotlight_oral to workshop_oral.
 ```
 
 ---
 
-## Turn 5: Adversarial Scoop-Check (Point 2 Lit Review) & Brutally Honest SAC Kill-Gate
+## Turn 5: Adversarial Scoop-Check (Point 2 Lit Review) + Brand-New Devil's Advocate & SAC Subagents
 
 ```text
 FIRST run an adversarial 15–30 paper scoop-check search (via lit_harvest.py --mode scoop_check or live search) across 4–6 targeted queries deliberately trying to KILL/SCOOP each surviving candidate—using exact mechanism keywords, last-6-month arXiv preprints, 2–3 adjacent-subfield synonym translations, and specific ablation/baseline terms.
 
-THEN act as a brutally honest NeurIPS/ICLR/ICML Senior Area Chair. Zero sycophancy—do NOT call weak ideas "promising" or "intriguing," and do NOT invent fake nitpicks if a candidate is genuinely strong. First run the 3-Second Human Sniff Test: if a sharp ML researcher would immediately spot this as an AI-generated niche local minimum, obvious truism, or patchwork micro-tweak, issue NICHE-LOCAL-MINIMUM (ABANDON BASIN) immediately.
+SECOND spawn a BRAND-NEW isolated Devil's Advocate subagent (ml-devils-advocate in PRE_RUN_RED_TEAM mode—never in the main thread and never reusing an earlier subagent!) passing ONLY the raw artifacts below to prosecute hidden assumptions, the strongest mundane confounder, Popperian loopholes, and blind spots in queries_executed.
+
+THIRD spawn a BRAND-NEW isolated Senior Area Chair subagent (ml-sac-reviewer) weighing the raw artifacts AND the Devil's Advocate prosecution. Zero sycophancy—do NOT call weak ideas "promising" or "intriguing," and do NOT invent fake nitpicks if a candidate genuinely passes.
 
 Target track: [TARGET_TRACK]
+Broad interest areas: [INTEREST_AREAS]
 Ground-truth resources: [USER_RESOURCES]
 Candidates: [PASTE_TOP_1_TO_3_HYPOTHESES]
 Harvested Frontier Map + Scoop-Check Results: [PASTE_FRONTIER_AND_SCOOP_RESULTS]
 
 Audit EACH candidate on:
 1. 3-Second Human Sniff Diagnosis (1 brutally honest sentence).
-2. Likely 3/10 Rejection Meta-Review (2–3 blunt sentences on why this gets rejected as-is—or, if genuinely strong, the single biggest empirical kill-risk remaining).
-3. Adversarial Scoop-Check & Prior-Work Overlap (quote exact closest papers/appendices found; tag recalled work [UNVERIFIED — CHECK MANUALLY]; admit plainly if full text was not read).
-4. Spotlight/Oral vs. Poster-Ceiling vs. Niche-Local-Minimum verdict ("DROP ALL" is valid—do not soften it).
-5. Strongest compute/token/API-cost-matched simpler baseline + Popperian implication check.
-6. Hard resource feasibility against [USER_RESOURCES].
+2. Strongest Devil's Advocate Kill-Argument & Mundane Confounder (and whether it breaks the hypothesis).
+3. Likely 3/10 Rejection Meta-Review (2–3 blunt sentences on why this gets rejected as-is—or, if genuinely strong, the single biggest empirical kill-risk remaining).
+4. Adversarial Scoop-Check & Prior-Work Overlap (quote exact closest papers/appendices found; tag recalled work [UNVERIFIED — CHECK MANUALLY]; admit plainly if full text was not read).
+5. Spotlight/Oral vs. Poster-Ceiling vs. Niche-Local-Minimum verdict ("DROP ALL" is valid—do not soften it).
+6. Strongest compute/token/API-cost-matched simpler baseline + Popperian implication check + hard resource feasibility against [USER_RESOURCES].
 ```
 
 ---
 
-## Turn 6: Falsifiable Test Spec (`spec.json`) + `lit_review_audit` & `anti_niche_audit`
+## Turn 6: Falsifiable Test Spec (`spec.json`) + `lit_review_audit`, `devils_advocate_audit` & `anti_niche_audit`
 
 ```text
 Design the cleanest falsifiable test contract for [TARGET_TRACK] within [USER_RESOURCES] so I can run the experiment myself.
 
 Surviving hypothesis: [PASTE_SURVIVING_HYPOTHESIS]
 
-Output JSON conforming to spec-schema.json including user_resources, grounding_mode ("full_text" or "abstract_only"), optional workshop_justification (if workshop_oral), and lit_review_audit (wide_scan_papers, full_text_papers_read, basins_covered, critical_negative_papers, scoop_check_done=true, scoop_check_queries):
+Output JSON conforming to spec-schema.json including user_resources, grounding_mode ("full_text" or "abstract_only"), optional workshop_justification (if workshop_oral), lit_review_audit (wide_scan_papers, full_text_papers_read, basins_covered, critical_negative_papers, scoop_check_done=true, scoop_check_queries), and devils_advocate_audit (fresh_subagent_used=true, strongest_kill_argument, how_addressed):
 1. Stage A (first_experiment with experiment_stage="stage_a", <=10–15% of stated compute/API budget):
    One-sentence hypothesis, exact named datasets & disjoint splits, pinned model snapshots, conditions & seeds, strongest matched baseline (compute/API/tuning/harness parity), primary + guardrail metrics, key control + Popperian implication check, numerical falsification bar using df-aware two-sided Welch p < 0.05 (e.g., t >= 2.78 at df=4 for n=3 seeds, plus paired item-level CI on fixed benchmarks), asymmetric null-result plan + bug-vs-null diagnostic, Stage A resource_estimate (verifying arithmetic), AND anti_niche_audit (who_cares_outside_subniche, why_not_obvious_to_human, why_not_narrow_patch).
 2. Stage B (stage_b_spotlight_plan — unlocked ONLY if Stage A passes; optional/lean if workshop_oral):

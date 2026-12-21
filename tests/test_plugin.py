@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.5.0"
+EXPECTED_VERSION = "3.6.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -87,7 +87,7 @@ class TestPluginStructure(unittest.TestCase):
         self.assertEqual(actual_scripts, ["audit_results_log.py", "lit_harvest.py", "validate_hypothesis_spec.py"])
 
         actual_agents = sorted(p.name for p in (ROOT / "agents").glob("*.md"))
-        self.assertEqual(actual_agents, ["ml-sac-reviewer.md"])
+        self.assertEqual(actual_agents, ["ml-devils-advocate.md", "ml-sac-reviewer.md"])
 
         for md in ROOT.rglob("*.md"):
             text = md.read_text(encoding="utf-8")
@@ -113,12 +113,17 @@ class TestPluginStructure(unittest.TestCase):
             self.assertIn(f"name: {skill_name}", text)
             self.assertIn("description:", text)
 
-        agent_text = (ROOT / "agents" / "ml-sac-reviewer.md").read_text(encoding="utf-8")
-        self.assertTrue(agent_text.startswith("---\n"))
-        self.assertIn("name: ml-sac-reviewer", agent_text)
-        tools_match = re.search(r"^tools:\s*(.+)$", agent_text, re.M)
-        self.assertIsNotNone(tools_match)
-        self.assertEqual([t.strip() for t in tools_match.group(1).split(",")], ["Read", "Grep", "Glob"])
+        for agent_name in ("ml-devils-advocate", "ml-sac-reviewer"):
+            agent_text = (ROOT / "agents" / f"{agent_name}.md").read_text(encoding="utf-8")
+            self.assertTrue(agent_text.startswith("---\n"), f"{agent_name}.md missing YAML frontmatter")
+            self.assertIn(f"name: {agent_name}", agent_text)
+            tools_match = re.search(r"^tools:\s*(.+)$", agent_text, re.M)
+            self.assertIsNotNone(tools_match, f"{agent_name}.md missing tools list")
+            self.assertEqual([t.strip() for t in tools_match.group(1).split(",")], ["Read", "Grep", "Glob"])
+
+        # Ensure prompt-templates.md does not hardcode old global LLM basins in Jump B
+        pt_text = (ROOT / "skills" / "ml-spotlight-hypothesis" / "references" / "prompt-templates.md").read_text(encoding="utf-8")
+        self.assertNotIn("evaluation_validity, agent_coordination", pt_text)
 
     def test_both_reference_schemas_pass_with_zero_errors_and_warnings(self):
         for schema_path in (SPEC_SCHEMA, NEXT_ROUND_SCHEMA):
@@ -304,6 +309,43 @@ class TestHypothesisValidator(unittest.TestCase):
         errs2 = " | ".join(json.loads(res_bad.stdout)["errors"])
         self.assertIn("closely repeats falsified hypothesis", errs2)
         self.assertIn("local-minimum tunneling violation", errs2)
+
+    def test_devils_advocate_audit_and_interest_area_custom_basins(self):
+        # 1. fresh_subagent_used=False or missing kill fields MUST error; omitted on main_spotlight_oral MUST warn
+        spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        spec["devils_advocate_audit"] = {
+            "fresh_subagent_used": False,
+            "strongest_kill_argument": "",
+            "how_addressed": "TBD",
+        }
+        res_bad = self._run(spec, ["--json"])
+        self.assertEqual(res_bad.returncode, 1)
+        errs = " | ".join(json.loads(res_bad.stdout)["errors"])
+        self.assertIn("fresh_subagent_used must be true", errs)
+        self.assertIn("strongest_kill_argument is missing or empty", errs)
+        self.assertIn("placeholder token", errs)
+
+        spec_no_da = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del spec_no_da["devils_advocate_audit"]
+        res_warn = self._run(spec_no_da, ["--json"])
+        self.assertEqual(res_warn.returncode, 0, res_warn.stdout)
+        warns = " | ".join(json.loads(res_warn.stdout)["warnings"])
+        self.assertIn("devils_advocate_audit missing", warns)
+
+        # 2. Domain-specific orthogonal basins derived from non-LLM interest_areas pass cleanly with 0 errors & 0 warnings
+        bio_spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bio_spec["interest_areas"] = ["de novo protein design", "biophysical oracle evaluation"]
+        bio_spec["lit_review_audit"]["basins_covered"] = [
+            "symmetry_and_physical_inductive_bias",
+            "oracle_and_surrogate_shift",
+            "in_silico_vs_wet_lab_eval_validity",
+        ]
+        bio_spec["hypotheses"][0]["basin"] = "oracle_and_surrogate_shift"
+        res_bio = self._run(bio_spec, ["--json"])
+        self.assertEqual(res_bio.returncode, 0, res_bio.stdout)
+        rep_bio = json.loads(res_bio.stdout)
+        self.assertEqual(rep_bio["errors"], [])
+        self.assertEqual(rep_bio["warnings"], [])
 
 
 class TestResultsAuditor(unittest.TestCase):

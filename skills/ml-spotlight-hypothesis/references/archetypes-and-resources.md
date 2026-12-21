@@ -13,20 +13,27 @@ The #1 mistake LLM agents make under tight resources is shrinking **question imp
 | *"Hybrid layer-norm cosine temperature scheduling for ViT-Tiny on CIFAR-100"* | *"Do published LLM-as-a-judge leaderboards flip rankings solely due to verbosity and self-preference bias—and does pairwise calibration eliminate it?"* | Exposes an evaluation flaw affecting the entire field |
 | *"Dynamic memory pruning with semantic decay for 8k-context dialogue"* | *"Does test-time scaling obey a clean compute-optimal split between parallel sampling and sequential revision across difficulty regimes?"* | Yields a general allocation law anyone can apply tomorrow |
 
-## 2. Open, Domain-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
+## 2. Interest-Area-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
 
-To stop agents from generating 4 variations of one micro-corner, **diverge across >=3 empirically orthogonal basins FIRST** (distinct causal levers + low paper-set overlap `< 0.7` in `lit_harvest.py`). Use any relevant **starter lenses** below **or define custom domain-specific orthogonal basins** (do not force non-LLM fields into LLM labels):
+**Orthogonal basins are NOT a fixed global menu—they MUST differ based on the researcher's broad `interest_areas` and be refined by the Turn 0–1 harvested literature.** Using a single fixed ML taxonomy either collapses distinct subfield debates into one coarse bucket or forces irrelevant buckets onto specialized domains.
 
-- **`training_and_objectives`:** Optimization dynamics, loss functions, RL/post-training, alignment objectives, regularization.
-- **`data_and_distribution`:** Data mixtures, synthetic data collapse, curriculum, OOD shift, contamination, scaling data quality.
-- **`architecture_and_representation`:** Inductive biases, attention/SSM/diffusion/graph design, internal representations, interpretability.
-- **`inference_and_scaling`:** Test-time compute, decoding, search, verification, compute-optimal allocation trade-offs.
-- **`evaluation_and_benchmarks`:** Metric/leaderboard validity, judge bias, benchmark leakage, harness confounds, measurement science.
-- **`systems_and_efficiency`:** Quantization, sparsity, memory/IO bottlenecks, distributed training, hardware-algorithm co-design.
-- **`safety_and_robustness`:** Adversarial failure, reward hacking, jailbreaks, privacy, unlearning, calibration, uncertainty.
-- **`agents_and_interaction`:** Memory, tool use, verification, multi-agent coordination, human-AI decision systems.
-- **`domain_and_multimodal`:** Vision, embodied/robotics control, scientific ML (bio/physics/chem), multimodal fusion.
-*(Custom concise tags like `offline_rl_exploration` or `protein_folding_dynamics` are welcome whenever they better capture distinct levers in your field.)*
+Derive **>=3 (typically 3–6) orthogonal basins** directly for `interest_areas` using this **3-part domain-agnostic orthogonality test**:
+1. **Distinct Causal Lever:** Each basin manipulates a fundamentally different experimental lever (not two hyperparameter tweaks of the same mechanism).
+2. **Independent Falsification:** Disproving a hypothesis in Basin A does NOT settle the core scientific question in Basin B.
+3. **Empirical Corpus Separation:** Retrieved paper sets across basins show low overlap (`Jaccard < 0.7`, ideally `< 0.35`, audited by `lit_harvest.py`).
+
+### Illustrative Examples (How Orthogonal Basins Differ Across Interest Areas — NOT a Closed List)
+
+| Broad Interest Area | Example Orthogonal Basins Derived Specifically for That Area |
+| :--- | :--- |
+| **RL Post-Training & Reasoning** | `reward_and_verifier_design`, `exploration_vs_distillation_collapse`, `on_vs_off_policy_optimization`, `test_time_search_vs_rl`, `reasoning_eval_contamination` |
+| **AI Coding & Tool-Use Agents** | `tool_and_environment_interface`, `long_horizon_memory_and_context`, `verification_and_recovery_loops`, `multi_agent_vs_single_agent_scaling`, `agent_harness_and_eval_validity` |
+| **Vision & Embodied Robotics** | `sim_to_real_and_embodiment_transfer`, `world_models_and_planning`, `visual_tokenization_and_representation`, `demonstration_data_scaling`, `closed_loop_control_eval` |
+| **Scientific ML & Generative Biology** | `symmetry_and_physical_inductive_bias`, `oracle_and_surrogate_shift`, `generative_prior_vs_evolutionary_msa`, `in_silico_vs_wet_lab_eval_validity`, `multi_scale_simulation_efficiency` |
+| **Mechanistic Interpretability & Safety** | `feature_geometry_and_superposition`, `causal_circuit_faithfulness`, `steering_and_control_generalization`, `adversarial_robustness_and_unlearning`, `interpretability_eval_baselines` |
+| **Broad / Whole-Field Empirical ML** | `optimization_and_objectives`, `data_and_distribution`, `architecture_and_representation`, `inference_and_scaling`, `systems_and_efficiency`, `evaluation_and_benchmarks` |
+
+*(Always invent concise `snake_case` basin tags that cleanly partition the researcher's actual `interest_areas`, and merge/split/rename them in Turn 1 if the harvested corpus reveals cleaner orthogonal structure.)*
 
 | Archetype Key | What Wins SAC Champions (Top ~1–5%) | Fits Tight Resources? | Typical Failure Mode to Block |
 | :--- | :--- | :--- | :--- |

@@ -13,9 +13,11 @@ Checks:
 4. Researcher-stated ground-truth resources ('user_resources'): validates types/non-negativity,
    VRAM, GPU-hours, disk space, API dollar cap, Stage A budget share (respecting experiment_stage),
    declared available APIs, and CUMULATIVE Stage A + Stage B spend against total budget.
-5. Mandatory Literature Review & Turn-5 Scoop-Check audit ('lit_review_audit'):
-   - Errors if missing or scoop_check_done != true on any test spec; catches negative/impossible
-     counts (full_text > wide_scan) and duplicate/non-string queries.
+5. Mandatory Literature Review, Turn-5 Scoop-Check & Fresh-Subagent Devil's Advocate audit:
+   - Errors if lit_review_audit is missing or scoop_check_done != true on any test spec; catches
+     impossible counts (full_text > wide_scan) and duplicate/non-string queries.
+   - Validates devils_advocate_audit (errors if fresh_subagent_used != true or kill-argument fields
+     are missing; warns if omitted on main_spotlight_oral test specs).
 6. Hard Anti-Tunneling checks in 'iteration_context' (Rounds >= 2):
    - Exact + fuzzy Jaccard check against falsified_hypotheses.
    - Blocks re-entering abandoned_basins or staying in parent_basin past 2 non-confirmed rounds
@@ -42,18 +44,6 @@ VALID_ARCHETYPES = {
     "cross_paradigm_unification",
     "agentic_systems_principle",
 }
-
-STARTER_BASINS = (
-    "training_and_objectives",
-    "data_and_distribution",
-    "architecture_and_representation",
-    "inference_and_scaling",
-    "evaluation_and_benchmarks",
-    "systems_and_efficiency",
-    "safety_and_robustness",
-    "agents_and_interaction",
-    "domain_and_multimodal",
-)
 
 VALID_ITERATION_OUTCOMES = {
     "strong_support",
@@ -563,7 +553,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                             )
                         else:
                             warnings.append(
-                                f"{hid}: missing 'basin' tag (use a starter basin like {', '.join(STARTER_BASINS)} or a custom domain-specific orthogonal basin)."
+                                f"{hid}: missing 'basin' tag (assign a concise orthogonal basin label derived specifically from interest_areas, e.g., 'reward_and_verifier_design', 'agent_harness_and_eval_validity', 'sim_to_real_transfer', or 'oracle_and_surrogate_shift')."
                             )
                     else:
                         non_mundane_basins.append(basin)
@@ -941,6 +931,27 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     warnings.append(
                         "lit_review_audit.scoop_check_queries has fewer than 2 distinct queries; include both direct mechanism queries and adjacent-subfield synonym queries."
                     )
+
+    # 5. Fresh-subagent Devil's Advocate audit
+    da_audit = spec.get("devils_advocate_audit")
+    if da_audit is None:
+        if has_experiment and track == "main_spotlight_oral":
+            warnings.append(
+                "devils_advocate_audit missing on main_spotlight_oral test spec: spawn a brand-new ml-devils-advocate subagent (never in-thread or reused) to prosecute hidden assumptions, mundane confounders, and scoop blind spots before running."
+            )
+    elif not isinstance(da_audit, dict):
+        errors.append("'devils_advocate_audit' must be a JSON object.")
+    else:
+        if da_audit.get("fresh_subagent_used") is not True:
+            errors.append(
+                "devils_advocate_audit.fresh_subagent_used must be true: run Devil's Advocate in a brand-new isolated subagent, never in the main thread or a reused subagent."
+            )
+        for dfld in ("strongest_kill_argument", "how_addressed"):
+            dval = _text(da_audit.get(dfld))
+            if not dval:
+                errors.append(f"devils_advocate_audit.{dfld} is missing or empty.")
+            else:
+                _check_placeholders(f"devils_advocate_audit.{dfld}", dval, errors)
 
     return errors, warnings
 
