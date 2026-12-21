@@ -106,6 +106,7 @@
     "anti_niche_audit": {
       "who_cares_outside_subniche": "Every ML lab and benchmark maintainer relying on LLM-as-a-judge leaderboards to rank post-trained models and agents.",
       "why_not_obvious_to_human": "Position swapping is widely assumed sufficient to debias LLM judges, whereas length confounding across fixed semantic content is rarely controlled causally.",
+      "why_natural_in_hindsight": "Because RLHF judges reward thorough-looking formatting as a proxy for helpfulness, separating verbosity from factual content immediately explains leaderboard inversions cleanly.",
       "why_not_narrow_patch": "Tests a general evaluation validity principle across judge families and public leaderboards rather than tuning one prompt."
     },
     "num_seeds": 3,

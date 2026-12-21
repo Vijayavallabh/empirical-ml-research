@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.6.0"
+EXPECTED_VERSION = "3.7.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -346,6 +346,48 @@ class TestHypothesisValidator(unittest.TestCase):
         rep_bio = json.loads(res_bio.stdout)
         self.assertEqual(rep_bio["errors"], [])
         self.assertEqual(rep_bio["warnings"], [])
+
+    def test_cross_domain_synthesis_and_hindsight_obviousness_checks(self):
+        # 1. Cross-domain synthesis ("Combines X and Y" with cross_domain_bridge) must NOT trigger incremental warning
+        synth = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        synth["hypotheses"][0]["cross_domain_bridge"] = "OS virtual-memory paging -> non-contiguous KV-cache block allocation"
+        synth["hypotheses"][0]["sac_significance_pitch"] = (
+            "Combines OS virtual-memory paging and LLM KV-cache management to eliminate memory fragmentation across serving engines."
+        )
+        res_synth = self._run(synth, ["--json"])
+        self.assertEqual(res_synth.returncode, 0, res_synth.stdout)
+        rep_synth = json.loads(res_synth.stdout)
+        self.assertEqual(rep_synth["errors"], [])
+        self.assertEqual(rep_synth["warnings"], [])
+
+        # 2. Lazy same-subfield "Combines X and Y" mashup MUST still trigger incremental warning
+        mashup = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        mashup["hypotheses"][0]["archetype"] = "minimal_mechanism"
+        mashup["hypotheses"][0]["sac_significance_pitch"] = "Combines LoRA and cosine temperature scheduling for small gains on one dataset."
+        res_mash = self._run(mashup, ["--json"])
+        self.assertEqual(res_mash.returncode, 0, res_mash.stdout)
+        self.assertTrue(any("incremental/poster-ceiling" in w for w in json.loads(res_mash.stdout)["warnings"]))
+
+        # 3. why_natural_in_hindsight: omitted warns, empty errors; missing anti_niche_audit on workshop_oral warns
+        no_hindsight = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del no_hindsight["first_experiment"]["anti_niche_audit"]["why_natural_in_hindsight"]
+        res_nh = self._run(no_hindsight, ["--json"])
+        self.assertEqual(res_nh.returncode, 0)
+        self.assertTrue(any("why_natural_in_hindsight missing" in w for w in json.loads(res_nh.stdout)["warnings"]))
+
+        empty_hindsight = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        empty_hindsight["first_experiment"]["anti_niche_audit"]["why_natural_in_hindsight"] = ""
+        res_eh = self._run(empty_hindsight, ["--json"])
+        self.assertEqual(res_eh.returncode, 1)
+        self.assertTrue(any("why_natural_in_hindsight is empty" in e for e in json.loads(res_eh.stdout)["errors"]))
+
+        ws_no_audit = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        ws_no_audit["target_track"] = "workshop_oral"
+        ws_no_audit["workshop_justification"] = "Targeting ICLR Evaluation Workshop Oral."
+        del ws_no_audit["first_experiment"]["anti_niche_audit"]
+        res_ws = self._run(ws_no_audit, ["--json"])
+        self.assertEqual(res_ws.returncode, 0)
+        self.assertTrue(any("anti_niche_audit missing on workshop_oral" in w for w in json.loads(res_ws.stdout)["warnings"]))
 
 
 class TestResultsAuditor(unittest.TestCase):

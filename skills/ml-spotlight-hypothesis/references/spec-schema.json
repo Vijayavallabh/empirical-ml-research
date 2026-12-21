@@ -94,6 +94,7 @@
     "anti_niche_audit": {
       "who_cares_outside_subniche": "Every LLM agent, reasoning, and test-time compute researcher deciding whether multi-agent orchestration justifies its cost over parallel sampling.",
       "why_not_obvious_to_human": "Dozens of highly cited papers claim multi-agent debate improves reasoning, yet rarely control for exact dollar/token parity against simple parallel sampling.",
+      "why_natural_in_hindsight": "Once you recognize that copies of the same base model share correlated errors, it feels completely natural that ungrounded peer discussion amplifies consensus errors while only an external execution signal breaks the symmetry.",
       "why_not_narrow_patch": "Tests a general architectural principle across model families and benchmarks rather than proposing a fiddly prompt or architecture tweak."
     },
     "num_seeds": 3,

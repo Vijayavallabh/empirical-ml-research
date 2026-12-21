@@ -13,6 +13,24 @@ The #1 mistake LLM agents make under tight resources is shrinking **question imp
 | *"Hybrid layer-norm cosine temperature scheduling for ViT-Tiny on CIFAR-100"* | *"Do published LLM-as-a-judge leaderboards flip rankings solely due to verbosity and self-preference bias—and does pairwise calibration eliminate it?"* | Exposes an evaluation flaw affecting the entire field |
 | *"Dynamic memory pruning with semantic decay for 8k-context dialogue"* | *"Does test-time scaling obey a clean compute-optimal split between parallel sampling and sequential revision across difficulty regimes?"* | Yields a general allocation law anyone can apply tomorrow |
 
+## 1b. The Spotlight/Oral Signature: Surprising Ex Ante, Inevitable in Hindsight (Main & Workshop Orals)
+
+The hallmark of memorable Main-Track Spotlights/Orals **and** Workshop Orals is NOT weird complexity—it is **hindsight-obvious simplicity that was hard to see before someone showed it works**:
+
+| | **Unnatural / Contrived in Hindsight** | **Natural & Inevitable in Hindsight (*"Wait—of course!"*)** |
+| :--- | :--- | :--- |
+| **Obvious Ex Ante** (*"Everyone already expects this"*) | Boring patchwork — **KILL** | Trivial truism / local variation — **KILL** |
+| **Hard to See Ex Ante** (*"Wait—does that actually work?"*) | Baroque Rube Goldberg gimmick — **POSTER-CEILING / KILL** | **SPOTLIGHT / ORAL SWEET SPOT** *(Surprising before shown; crystal-clear once demonstrated)* |
+
+### How to Escape Variations: Structural Cross-Domain Synthesis (Bisociation ≠ Frankenstein Patchwork)
+
+| Same-Subfield Frankenstein Patchwork (**REJECT**) | Structural Cross-Domain Bisociation (**GOLD**) | Why It Feels Inevitable in Hindsight |
+| :--- | :--- | :--- |
+| Bolting two neighboring tricks in the same subfield (*"LoRA + cosine entropy-gated temperature scheduling"*) | **OS Virtual Memory Paging → LLM KV-Cache (PagedAttention):** Treats fragmented KV tensors like non-contiguous memory pages | Once shown, everyone asks why KV-caches weren't paged like RAM from day one |
+| Stacking 3 prompt heuristics on one QA dataset | **Psychometrics / Item Response Theory → LLM Evaluation:** Models benchmark difficulty & judge discrimination instead of raw averages | Immediately explains noisy leaderboards and slashes eval cost cleanly |
+| Adding an auxiliary loss term to a reward model | **Proper Scoring Rules / Mechanism Design → Multi-Agent Calibration:** Aligns agent communication/stopping incentives with calibrated probability scoring | Replaces fragile prompt engineering with one principled decision rule |
+| Tweaking diffusion noise schedules for one small dataset | **Sequential Hypothesis Testing (SPRT) → Test-Time Compute Allocation:** Stops sampling dynamically once posterior margin crosses a statistical bound | Turns wasteful fixed-N best-of-N into an obvious optimal-stopping law |
+
 ## 2. Interest-Area-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
 
 **Orthogonal basins are NOT a fixed global menu—they MUST differ based on the researcher's broad `interest_areas` and be refined by the Turn 0–1 harvested literature.** Using a single fixed ML taxonomy either collapses distinct subfield debates into one coarse bucket or forces irrelevant buckets onto specialized domains.
@@ -58,4 +76,4 @@ Derive **>=3 (typically 3–6) orthogonal basins** directly for `interest_areas`
 | :--- | :--- | :--- |
 | **Activation** | Always default | **ONLY** when researcher explicitly targets a workshop |
 | **Target tier** | Top ~1–5% NeurIPS/ICLR/ICML Main Track | Top ~5–15% target workshop (Oral talk) |
-| **Anti-niche bar** | Must matter beyond a narrow sub-niche + Stage B multi-regime generalization & failure boundary | Must spark real workshop-room debate—still never a fiddly obvious micro-tweak |
+| **Anti-niche & hindsight bar** | Must matter beyond a narrow sub-niche, feel **surprising ex ante yet inevitable in hindsight**, and verify Stage B generalization & failure boundaries | Must spark real workshop-room debate AND feel **surprising ex ante yet natural in hindsight**—never a fiddly obvious variation or contrived gimmick |

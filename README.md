@@ -1,8 +1,8 @@
 # Empirical ML Spotlight Hypothesis Engine — Plugin for Claude Code & Antigravity
 
-A focused, brutally honest, anti-drift **v3.6.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
+A focused, brutally honest, anti-drift **v3.7.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
 
-1. **`ml-spotlight-hypothesis`** — Starts from **only broad interest areas** (no initial hypothesis, no initial code) and **your stated ground-truth resources** (compute, disk space, API keys/budget, timeline), using **3-point 4-axis literature harvesting**, **interest-area-adaptive orthogonal basins** (derived per domain, never a fixed global list), **human anti-niche filters**, a **mandatory Turn-5 adversarial scoop-check**, and **brand-new isolated Devil's Advocate & SAC subagents**.
+1. **`ml-spotlight-hypothesis`** — Starts from **only broad interest areas** (no initial hypothesis, no initial code) and **your stated ground-truth resources** (compute, disk space, API keys/budget, timeline), using **3-point 4-axis literature harvesting**, **interest-area-adaptive orthogonal basins**, **cross-domain structural synthesis** (bringing together seemingly unrelated ideas rather than remixing variations), the **ex-ante surprising / hindsight-obvious** Spotlight & Oral filter (for both main and workshop orals), a **mandatory Turn-5 adversarial scoop-check**, and **brand-new isolated Devil's Advocate & SAC subagents**.
 2. **`ml-result-iteration`** — Audits your raw experimental results with **exact Welch-Satterthwaite `df` & `p`-values**, **Holm-Bonferroni multiplicity**, **negative-control & survivorship checks**, and **subgroup split detection**; spawns a **brand-new Devil's Advocate subagent** against apparent Stage-A wins, mixed splits, and rescue pushback; enforces a **hard 2-round anti-tunneling brake**; maintains a persistent **Budget- & Basin-Aware Hypothesis Ledger**; and proposes either **Spotlight/Oral elevations** or **interest-area orthogonal basin jumps** on disjoint evaluation splits.
 
 You run the experiments and write the paper yourself—this plugin stays laser-focused on **anti-drift hypothesis discovery, falsifiable test design, and closed-loop post-result learning**.
@@ -13,7 +13,7 @@ You run the experiments and write the paper yourself—this plugin stays laser-f
 | :--- | :--- |
 | Anchors on one narrow paper or positive-only echo chamber | **3-Point, 4-Axis Literature Engine (`scripts/lit_harvest.py`):** Point 1 scans 40–80 papers via public arXiv + OpenAlex + per-basin citation snowballing across `>=3` basins, pro + contra/negative stances, bleeding-edge + canonical + foundational horizons, and adjacent-field synonyms → 10–15 deep full-text reads; Point 2 runs a mandatory 15–30 paper Turn-5 recency-sorted scoop-check; Point 3 runs triggered 10–25 paper checks on basin jumps, anomalies, and Stage-B escalations. |
 | Shrinks *question importance* to fit small GPU/API budget | **Macro Question First, Compact Apparatus Second:** Keep the question field-wide and memorable; shrink only the controlled test apparatus. Validator enforces cumulative `Stage A + Stage B <= user_resources`. |
-| Stacks 4–5 jargon qualifiers ("adaptive X-aware Y-gated Z") | **3-Second Human Sniff Test + Deterministic Checks:** Enforces `<=20`-word plain hallway pitches, mandatory `first_experiment.anti_niche_audit`, strict `{up, down, flat}` predictions across `>=2` shared tests, and qualifier-stacking/patchwork warnings. |
+| Stacks jargon qualifiers, remixes local variations, or invents baroque gimmicks | **Cross-Domain Synthesis + 2×2 Hindsight-Obviousness Bar (Main & Workshop):** Harvests distant-field structural bridges, mandates `>=1–2` cross-domain bisociation candidates, and enforces `<=20`-word hallway pitches + `anti_niche_audit.why_natural_in_hindsight` (surprising ex ante, natural and inevitable once shown—killing both ex-ante truisms and Rube Goldberg tricks). |
 | Sugar-coats weak ideas, noisy `n=3` wins, or self-critiques in a biased chat | **Fresh-Subagent Devil's Advocate (`ml-devils-advocate`) + SAC (`ml-sac-reviewer`) + Exact Stats:** Every devil's advocate scenario (drift autopsy, pre-run red-team, post-result skepticism, pushback stress-test) spawns a **brand-new isolated read-only subagent** with raw artifacts only (validated by `devils_advocate_audit.fresh_subagent_used == true`); `audit_results_log.py` computes exact Welch-Satterthwaite `df` & `p` (`t_0.05 >= 2.78` at `n=3`, not `1.96`), Holm-Bonferroni `p_adj_holm`, survivorship rates (`--fail-value`), negative controls (`--control-labels`), subgroup splits (`--subgroup-col`), and `10%` spend parity. |
 | Tunnels into micro-patches after weak/null results | **Hard Anti-Tunneling Brake:** `validate_hypothesis_spec.py` errors on `>=2` consecutive non-confirmed rounds staying in `parent_basin`, re-entering `abandoned_basins`, or repeating falsified hypotheses (exact or fuzzy token overlap), while permitting an explicit `consensus_refutation_pivot: true` on clean nulls. |
 
@@ -22,9 +22,9 @@ You run the experiments and write the paper yourself—this plugin stays laser-f
 ```text
 empirical-ml-research/
 ├── .claude-plugin/
-│   ├── plugin.json                                     # Claude Code plugin manifest (v3.6.0)
+│   ├── plugin.json                                     # Claude Code plugin manifest (v3.7.0)
 │   └── marketplace.json                                # Claude Code marketplace catalog
-├── plugin.json                                         # Antigravity plugin manifest (v3.6.0)
+├── plugin.json                                         # Antigravity plugin manifest (v3.7.0)
 ├── assets/logo.svg                                     # Vector plugin icon
 ├── rules/AGENTS.md                                     # Lean always-on brutal honesty, fresh-subagent DA, interest-area basins & statistical rules
 ├── agents/

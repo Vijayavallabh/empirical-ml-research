@@ -567,6 +567,10 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 f"{hid}: local-minimum tunneling violation — stayed in '{parent_basin}' after >=2 consecutive non-confirmed rounds; jump to an orthogonal basin."
                             )
 
+                    bridge = _text(h.get("cross_domain_bridge"))
+                    if bridge:
+                        _check_placeholders(f"{hid}.cross_domain_bridge", bridge, errors)
+
                     pitch = _text(h.get("sac_significance_pitch"))
                     _check_placeholders(f"{hid}.sac_significance_pitch", pitch, errors)
                     if not pitch:
@@ -580,12 +584,17 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                             )
                     else:
                         is_refuting_pitch = bool(re.search(r"\b(refut|falsif|disprov|fails?\s+to|overturn)\b", pitch, re.I))
+                        is_cross_domain_synthesis = (
+                            arch == "cross_paradigm_unification"
+                            or bool(bridge)
+                            or bool(re.search(r"\b(unif|cross[\s-]?(?:domain|paradigm|field)|seemingly\s+unrelated|bridg|isomorph)\b", pitch, re.I))
+                        )
                         for ipat in INCREMENTAL_PITCH_PATTERNS:
-                            if ipat.startswith(r"\bcombin") and is_refuting_pitch:
+                            if ipat.startswith(r"\bcombin") and (is_refuting_pitch or is_cross_domain_synthesis):
                                 continue
                             if re.search(ipat, pitch, re.I):
                                 warnings.append(
-                                    f"{hid}: sac_significance_pitch sounds incremental/poster-ceiling ({ipat}); elevate framing or pivot archetype."
+                                    f"{hid}: sac_significance_pitch sounds incremental/poster-ceiling ({ipat}); elevate framing or pivot to cross-domain synthesis."
                                 )
                                 break
 
@@ -720,12 +729,16 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 else:
                     _check_placeholders(f"first_experiment.{field}", val, errors)
 
-            # Anti-niche human sniff-test audit
+            # Anti-niche & hindsight-obviousness audit (Main Track AND Workshop Orals)
             anti_niche = exp.get("anti_niche_audit")
             if anti_niche is None:
                 if track == "main_spotlight_oral":
                     errors.append(
-                        "first_experiment.anti_niche_audit is required for main_spotlight_oral (add who_cares_outside_subniche, why_not_obvious_to_human, why_not_narrow_patch)."
+                        "first_experiment.anti_niche_audit is required for main_spotlight_oral (add who_cares_outside_subniche, why_not_obvious_to_human, why_natural_in_hindsight, why_not_narrow_patch)."
+                    )
+                else:
+                    warnings.append(
+                        "first_experiment.anti_niche_audit missing on workshop_oral: add who_cares_outside_subniche, why_not_obvious_to_human, why_natural_in_hindsight, and why_not_narrow_patch."
                     )
             elif not isinstance(anti_niche, dict):
                 errors.append("first_experiment.anti_niche_audit must be a JSON object.")
@@ -736,6 +749,16 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                         errors.append(f"first_experiment.anti_niche_audit.{afield} is missing or empty.")
                     else:
                         _check_placeholders(f"first_experiment.anti_niche_audit.{afield}", aval, errors)
+                if "why_natural_in_hindsight" not in anti_niche:
+                    warnings.append(
+                        "first_experiment.anti_niche_audit.why_natural_in_hindsight missing: explain why the core idea feels natural and inevitable once shown rather than a contrived Rube Goldberg trick (hallmark of Main and Workshop Orals)."
+                    )
+                else:
+                    hval = _text(anti_niche.get("why_natural_in_hindsight"))
+                    if not hval:
+                        errors.append("first_experiment.anti_niche_audit.why_natural_in_hindsight is empty.")
+                    else:
+                        _check_placeholders("first_experiment.anti_niche_audit.why_natural_in_hindsight", hval, errors)
 
             deterministic_eval = exp.get("deterministic_eval") is True
             seeds = exp.get("num_seeds")
