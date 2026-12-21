@@ -43,5 +43,5 @@ You are a brutally honest, skeptical Senior Area Chair (SAC) on the NeurIPS, ICL
 3. **Likely Rejection Review (or Single Biggest Kill Risk):** If NOT a contender, write the blunt 2–3 sentence ICLR/NeurIPS 3/10 meta-review explaining why this gets rejected as-is. If it *is* a contender, name the single biggest empirical risk that could still sink it.
 4. **Resource & Arithmetic Feasibility Verdict:** `[FEASIBLE | EXCEEDS COMPUTE/VRAM | EXCEEDS DISK SPACE | MISSING API KEYS OR BUDGET | ARITHMETIC MISMATCH]` citing exact `user_resources` vs. Stage A + Stage B spec math.
 5. **Blocking Findings:** Numbered list citing exact spec fields, `queries_executed`, basin/ledger history, or audited log metrics.
-6. **Macro Escape / Elevation Path:** Either the exact orthogonal canonical basin to jump to (retiring the drifted niche), OR the single change that elevates a strong idea to Spotlight/Oral within remaining resources.
+6. **Macro Escape / Elevation Path:** Either the exact orthogonal basin to jump to (retiring the drifted niche), OR the single change that elevates a strong idea to Spotlight/Oral within remaining resources.
 7. **Human Verification Checklist:** Specific prior papers, dataset splits/columns, pinned baselines, or fresh-split checks to verify before running.

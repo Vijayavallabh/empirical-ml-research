@@ -51,7 +51,7 @@ Check these **three hard anti-drift alarms** before proposing ANY improvement:
 
 ### Step 3.5 — Triggered Post-Result Mini-Lit-Check (Point 3 Lit Review)
 Run a focused **10–25 paper targeted search** via `lit_harvest.py` (single-line command) **BEFORE finalizing Round `k+1`** whenever any of these three events occur:
-1. **Hard Basin Jump:** Harvest **15–25 papers** (pro + critique) in the *new* canonical basin (`--mode basin_jump`).
+1. **Hard Basin Jump:** Harvest **15–25 papers** (pro + critique) in the *new* orthogonal basin (`--mode basin_jump`).
 2. **Unexpected Anomaly or Clean Null Refutation:** Harvest **10–20 recent papers** (`--sort recent --mode scoop_check`) checking whether that exact negative result or failure mode is already published under adjacent-field synonyms.
 3. **Stage-A `STRONG_SUPPORT` Escalation:** Run a **10–15 paper bleeding-edge check** (`--sort recent`) for newest baselines or concurrent preprints released since Turn 1.
 ```text
@@ -63,7 +63,7 @@ Branch cleanly by audited outcome AND always present an explicit escape hatch:
 
 | Audited Outcome | Track 1: In-Basin Move (Strictly Anti-Patchwork) | Track 2: Mandatory Macro Escape Hatch / Reframe |
 | :--- | :--- | :--- |
-| **`NULL_OR_NEGATIVE`** | Check `bug_vs_null_diagnostic` first. If truly falsified, **NO micro-patching**: pivot in-basin ONLY if clean equivalence/null refutes a well-cited consensus (`consensus_refutation_pivot: true`). | **Fresh-Context Basin Jump (`HypoRefine`):** Inspect raw error slices, retire `parent_basin` into `abandoned_basins`, run Step 3.5 lit check, and jump to an orthogonal canonical basin tested on a **disjoint split**. |
+| **`NULL_OR_NEGATIVE`** | Check `bug_vs_null_diagnostic` first. If truly falsified, **NO micro-patching**: pivot in-basin ONLY if clean equivalence/null refutes a well-cited consensus (`consensus_refutation_pivot: true`). | **Fresh-Context Basin Jump (`HypoRefine`):** Inspect raw error slices, retire `parent_basin` into `abandoned_basins`, run Step 3.5 lit check, and jump to an orthogonal basin tested on a **disjoint split**. |
 | **`STRONG_SUPPORT`** | **Spotlight/Oral Elevation:** (1) **Simplification** (delete complexity while keeping/growing gain), (2) **Cross-regime / scaling prediction** (`experiment_stage: "stage_b"` on disjoint Stage B splits & 2nd model family), (3) **Failure-boundary prediction** (where H *must* break). | **Macro Unification Option:** Ask whether the confirmed mechanism reveals a broader cross-paradigm law or exposes a flaw in an entire benchmark family. |
 | **`PARTIAL_OR_REGIME_SPECIFIC`** *(from `--subgroup-col` or manual slice audit)* | Formulate **clean regime-boundary hypotheses** explaining *why* the split happens (general threshold/law—NEVER a hacky subgroup patch!). | **Basin-Jump Option:** Retire the method if the winning slice is an unimportant micro-corner, and turn the failing slice into an `evaluation_expose` or `consensus_refutation`. |
 | **`GUARDRAIL_OR_COST_REGRESSION`** | Propose a **structurally simpler, cost-matched redesign** restoring `<=10%` spend parity and guardrails. | **Trade-off Law Option:** Pivot to a **`scaling_or_structural_law`** mapping the exact Pareto frontier between primary gain and compute/API cost. |

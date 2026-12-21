@@ -87,7 +87,7 @@ Bug-vs-null diagnostic confirmation: [PASTE_DIAGNOSTIC]
 Execute in order:
 1. Causal Post-Mortem & Tunneling Check: State what is RULED OUT. If consecutive_same_basin_rounds >= 2 without strong_support—or if rescuing it requires >=2 special-case patches—RETIRE parent_basin into abandoned_basins.
 2. Consensus-Refutation Opportunity & Novelty Check: Run a 10–20 paper targeted search (lit_harvest.py --sort recent --mode scoop_check) to verify whether this clean null/failure slice is already published; if novel and supported by equivalence/power (TOST), pitch a <=20-word hallway claim with consensus_refutation_pivot=true.
-3. Mandatory Orthogonal Basin Jump: Ignoring the old mechanism completely, inspect the raw error slices, run a 15–25 paper mini-harvest (--mode basin_jump) on an UNTOUCHED canonical basin, and propose 2–3 bold, simple hypotheses fitting remaining resources (plus 1 mundane confounder) tested on a DISJOINT fresh evaluation split.
+3. Mandatory Orthogonal Basin Jump: Ignoring the old mechanism completely, inspect the raw error slices, run a 15–25 paper mini-harvest (--mode basin_jump) on an UNTOUCHED orthogonal basin, and propose 2–3 bold, simple hypotheses fitting remaining resources (plus 1 mundane confounder) tested on a DISJOINT fresh evaluation split.
 4. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + full next_round_spec.json conforming to next-round-spec-schema.json.
 ```
 

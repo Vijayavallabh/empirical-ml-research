@@ -1,6 +1,6 @@
 # Empirical ML Spotlight Hypothesis Engine — Plugin for Claude Code & Antigravity
 
-A focused, brutally honest, anti-drift **v3.4.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
+A focused, brutally honest, anti-drift **v3.5.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
 
 1. **`ml-spotlight-hypothesis`** — Starts from **only broad interest areas** (no initial hypothesis, no initial code) and **your stated ground-truth resources** (compute, disk space, API keys/budget, timeline), using **3-point 4-axis literature harvesting**, **multi-basin macro search**, **human anti-niche filters**, and a **mandatory Turn-5 adversarial scoop-check**.
 2. **`ml-result-iteration`** — Audits your raw experimental results with **exact Welch-Satterthwaite `df` & `p`-values**, **Holm-Bonferroni multiplicity**, **negative-control & survivorship checks**, and **subgroup split detection**; enforces a **hard 2-round anti-tunneling brake**; maintains a persistent **Budget- & Basin-Aware Hypothesis Ledger**; and proposes either **Spotlight/Oral elevations** or **orthogonal macro basin jumps** on disjoint evaluation splits.
@@ -22,9 +22,9 @@ You run the experiments and write the paper yourself—this plugin stays laser-f
 ```text
 empirical-ml-research/
 ├── .claude-plugin/
-│   ├── plugin.json                                     # Claude Code plugin manifest (v3.4.0)
+│   ├── plugin.json                                     # Claude Code plugin manifest (v3.5.0)
 │   └── marketplace.json                                # Claude Code marketplace catalog
-├── plugin.json                                         # Antigravity plugin manifest (v3.4.0)
+├── plugin.json                                         # Antigravity plugin manifest (v3.5.0)
 ├── assets/logo.svg                                     # Vector plugin icon
 ├── rules/AGENTS.md                                     # Lean always-on brutal honesty, anti-drift, lit-review & statistical rules
 ├── agents/

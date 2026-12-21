@@ -43,13 +43,16 @@ VALID_ARCHETYPES = {
     "agentic_systems_principle",
 }
 
-CANONICAL_BASINS = (
-    "consensus_objective",
-    "data_distribution",
-    "inference_scaling",
-    "agent_coordination",
-    "evaluation_validity",
-    "representation_structure",
+STARTER_BASINS = (
+    "training_and_objectives",
+    "data_and_distribution",
+    "architecture_and_representation",
+    "inference_and_scaling",
+    "evaluation_and_benchmarks",
+    "systems_and_efficiency",
+    "safety_and_robustness",
+    "agents_and_interaction",
+    "domain_and_multimodal",
 )
 
 VALID_ITERATION_OUTCOMES = {
@@ -560,7 +563,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                             )
                         else:
                             warnings.append(
-                                f"{hid}: missing 'basin' tag (canonical basins: {', '.join(CANONICAL_BASINS)})."
+                                f"{hid}: missing 'basin' tag (use a starter basin like {', '.join(STARTER_BASINS)} or a custom domain-specific orthogonal basin)."
                             )
                     else:
                         non_mundane_basins.append(basin)

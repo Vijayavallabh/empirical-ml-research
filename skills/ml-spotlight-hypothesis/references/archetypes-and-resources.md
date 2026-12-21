@@ -13,15 +13,20 @@ The #1 mistake LLM agents make under tight resources is shrinking **question imp
 | *"Hybrid layer-norm cosine temperature scheduling for ViT-Tiny on CIFAR-100"* | *"Do published LLM-as-a-judge leaderboards flip rankings solely due to verbosity and self-preference bias—and does pairwise calibration eliminate it?"* | Exposes an evaluation flaw affecting the entire field |
 | *"Dynamic memory pruning with semantic decay for 8k-context dialogue"* | *"Does test-time scaling obey a clean compute-optimal split between parallel sampling and sequential revision across difficulty regimes?"* | Yields a general allocation law anyone can apply tomorrow |
 
-## 2. The Six Spotlight / Oral Archetypes & Orthogonal Macro Basins
+## 2. Open, Domain-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
 
-To stop agents from generating 4 variations of one micro-corner, **diverge across >=3 orthogonal basins FIRST**:
-- **Basin 1 (`consensus_objective`):** Challenges a widely trusted training/RL/alignment/optimization recipe.
-- **Basin 2 (`data_distribution`):** Exposes how data mixture, synthetic data, contamination, or curriculum governs generalization/collapse.
-- **Basin 3 (`inference_scaling`):** Discovers test-time compute, decoding, search, or verification scaling laws.
-- **Basin 4 (`agent_coordination`):** Establishes general principles of memory, tool use, verification, or multi-agent vs. single-agent control.
-- **Basin 5 (`evaluation_validity`):** Proves an influential benchmark, metric, or judge protocol is confounded and validates a principled fix.
-- **Basin 6 (`representation_structure`):** Connects two separate phenomena via one clean mechanistic/scaling principle.
+To stop agents from generating 4 variations of one micro-corner, **diverge across >=3 empirically orthogonal basins FIRST** (distinct causal levers + low paper-set overlap `< 0.7` in `lit_harvest.py`). Use any relevant **starter lenses** below **or define custom domain-specific orthogonal basins** (do not force non-LLM fields into LLM labels):
+
+- **`training_and_objectives`:** Optimization dynamics, loss functions, RL/post-training, alignment objectives, regularization.
+- **`data_and_distribution`:** Data mixtures, synthetic data collapse, curriculum, OOD shift, contamination, scaling data quality.
+- **`architecture_and_representation`:** Inductive biases, attention/SSM/diffusion/graph design, internal representations, interpretability.
+- **`inference_and_scaling`:** Test-time compute, decoding, search, verification, compute-optimal allocation trade-offs.
+- **`evaluation_and_benchmarks`:** Metric/leaderboard validity, judge bias, benchmark leakage, harness confounds, measurement science.
+- **`systems_and_efficiency`:** Quantization, sparsity, memory/IO bottlenecks, distributed training, hardware-algorithm co-design.
+- **`safety_and_robustness`:** Adversarial failure, reward hacking, jailbreaks, privacy, unlearning, calibration, uncertainty.
+- **`agents_and_interaction`:** Memory, tool use, verification, multi-agent coordination, human-AI decision systems.
+- **`domain_and_multimodal`:** Vision, embodied/robotics control, scientific ML (bio/physics/chem), multimodal fusion.
+*(Custom concise tags like `offline_rl_exploration` or `protein_folding_dynamics` are welcome whenever they better capture distinct levers in your field.)*
 
 | Archetype Key | What Wins SAC Champions (Top ~1–5%) | Fits Tight Resources? | Typical Failure Mode to Block |
 | :--- | :--- | :--- | :--- |

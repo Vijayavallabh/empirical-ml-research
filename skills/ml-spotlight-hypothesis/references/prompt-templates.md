@@ -9,7 +9,7 @@ Placeholders:
 
 ---
 
-## Turn 0: Macro Debates & 4-Axis Wide Literature Harvest Plan (Point 1 Lit Review)
+## Turn 0: Unanchored 4-Axis Wide Harvest & Resource Reality Check (Point 1 Lit Review)
 
 ```text
 I am starting an empirical ML / AI-agent research project with NO initial hypothesis and NO initial code. Treat my stated resources as ground truth.
@@ -19,32 +19,31 @@ Context:
 - Broad interest areas: [INTEREST_AREAS]
 - Ground-truth resources: [USER_RESOURCES]
 
-Anti-Drift & Brutal Honesty Rules: Do NOT hunt for narrow Limitations of a single paper, do NOT shrink question importance to fit my resources (shrink only the apparatus), and be brutally honest if my preferred sub-problem is dead-on-arrival on [USER_RESOURCES] instead of pretending a toy run will win Spotlight/Oral.
+Anti-Drift & Brutal Honesty Rules: Do NOT brainstorm "top 5 debates" from stale pretraining memory BEFORE harvesting real papers, do NOT shrink question importance to fit my resources (shrink only the apparatus), and be brutally honest if my preferred sub-problem is dead-on-arrival on [USER_RESOURCES].
 
 Output ONLY:
-1. Five BIG unresolved debates or widely assumed beliefs inside [INTEREST_AREAS] that hundreds of NeurIPS/ICLR/ICML researchers care about, spanning AT LEAST 3 orthogonal basins (e.g., consensus_objective, data_distribution, inference_scaling, agent_coordination, evaluation_validity, representation_structure).
-2. For each macro debate, explain how it can be tested cleanly inside [USER_RESOURCES] (and bluntly name resource traps to skip).
-3. 9–12 structured search queries targeting a 40–80 paper wide scan across ALL 4 diversity axes:
-   - >=3 orthogonal basins
+1. Brutal Resource Reality Check: Name which sub-problems inside [INTEREST_AREAS] are dead-on-arrival on [USER_RESOURCES] vs. which high-leverage Spotlight/Oral archetypes fit cleanly.
+2. 9–12 unanchored search queries (ready for queries.json) targeting a 40–80 paper wide scan across ALL 4 diversity axes:
+   - >=3 orthogonal domain-relevant basins (pick from training_and_objectives, data_and_distribution, architecture_and_representation, inference_and_scaling, evaluation_and_benchmarks, systems_and_efficiency, safety_and_robustness, agents_and_interaction, domain_and_multimodal, OR custom domain-specific orthogonal basins) — include broad landscape + survey/position queries so emergent debates surface organically
    - 3–4 explicit negative-result / critique / failure-analysis queries ("fails", "rethinking", "illusion", "bias", "matched compute")
-   - Bleeding-edge preprints (last 6–12 months) + canonical accepted NeurIPS/ICLR/ICML + foundational classics
-   - Adjacent-subfield synonyms (what RL/statistics/systems/HCI calls the same mechanism) + OpenReview critiques + GitHub benchmarks.
+   - Bleeding-edge preprints (last 6–12 months) + accepted NeurIPS/ICLR/ICML + foundational classics
+   - Adjacent-subfield synonyms + OpenReview critiques + public repos/benchmarks.
 
-Run these queries via lit_harvest.py (or live search tools) now; otherwise stop and ask me for papers. Never fabricate citations from memory.
+Run these queries via lit_harvest.py now if online; otherwise stop and ask me for papers. Never fabricate citations from memory.
 ```
 
 ---
 
-## Turn 1: 2-Tier Funnel (40–80 Scan → 10–15 Deep Full-Text Reads)
+## Turn 1: Evidence-Driven Debate Clustering & 2-Tier Funnel (40–80 Scan → 10–15 Deep Reads)
 
 ```text
-Using ONLY the real papers/repos harvested from Turn 0 ([PASTE_HARVEST_SUMMARY_IF_OFFLINE]), verify 4-axis diversity (>=30–40 scanned papers, >=3 basins, >=3–5 critical/negative papers, bleeding-edge + canonical coverage) and select the top 10–15 papers (3–5 per basin, including >=4 critical/negative papers) for FULL-TEXT inspection (Methods, Tables, Limitations, Appendices).
-
-Build a Multi-Basin Frontier Map:
-Basin | Paper & Year | Stance (Pro/Critique) | Widely Assumed Claim | Strongest Public Baseline | Public Dataset & Est. Disk GB | Documented Contradiction or Crack | Provenance ([FULL TEXT READ] vs [ABSTRACT ONLY])
+Using ONLY the real papers/repos harvested from Turn 0 ([PASTE_HARVEST_SUMMARY_IF_OFFLINE]):
+1. Verify 4-axis diversity (>=30–40 scanned papers, >=3 low-overlap orthogonal basins, >=3–5 critical/negative papers, bleeding-edge + canonical + foundational coverage).
+2. Extract ALL genuinely distinct macro debates / unresolved tensions that actually emerge from the harvested papers (typically 3–8—zero arbitrary fixed count, zero filler padding). Every debate MUST cite >=2–3 real harvested papers (ideally conflicting pro vs. critique papers) and show a compact test apparatus fitting [USER_RESOURCES].
+3. Select the top 10–15 papers across those emergent debates (including >=4 critical/negative papers) for FULL-TEXT inspection (Methods, Tables, Limitations, Appendices) and build a Multi-Basin Frontier Map:
+Basin | Paper & Year | Stance (Pro/Critique) | Widely Assumed Claim | Strongest Public Baseline | Exact Public Dataset & Disk GB | Documented Contradiction or Crack | Provenance ([FULL TEXT READ] vs [ABSTRACT ONLY])
 
 Rules:
-- Keep coverage balanced across >=3 basins—do not anchor on 1 narrow paper.
 - Exclude baselines/datasets violating [USER_RESOURCES].
 - Admit plainly whenever full text was not read; tag recalled facts [UNVERIFIED — CHECK MANUALLY].
 ```

@@ -9,7 +9,7 @@ Assume the researcher starts with **only broad interest areas (no initial hypoth
 
 2. **Block niche-drift and local-minimum tunneling—Macro Question First, Compact Apparatus Second.**
    - Never shrink *question importance* to fit tight compute, disk, or API budgets—shrink only the *experimental apparatus*.
-   - Reject single-paper Limitation anchoring and 4-adjective qualifier stacks. Main-track candidates must pass the **3-Second Human Sniff Test** (plain `<=20`-word hallway claim that matters outside the sub-sub-field) and diverge across `>=3` canonical orthogonal basins before converging.
+   - Reject single-paper Limitation anchoring and 4-adjective qualifier stacks. Main-track candidates must pass the **3-Second Human Sniff Test** (plain `<=20`-word hallway claim that matters outside the sub-sub-field) and diverge across `>=3` empirically orthogonal basins (harvested evidence-first, never memory-guessed "top 5" debates) before converging.
    - **Hard anti-tunneling brake:** After `>=2` consecutive non-confirmed rounds in the same basin—or `>=2` special-case patches—FORBID further patching; retire the basin (`abandoned_basins`) and jump to an orthogonal basin in fresh context (unless a clean null with equivalence/power justifies `consensus_refutation_pivot: true`).
 
 3. **Treat researcher-stated resources as ground truth—never profile hardware or read secrets.**
