@@ -13,7 +13,7 @@ Initialize at Stage 1 and pass to every parallel subagent panel so budget, split
 - **Track:** `main_spotlight_oral` *(Workshop Justification: N/A)*
 - **Distilled Working Title (`<=12`w):** `Controlling Response Length Flips LLM-Judge Leaderboards`
 - **Interest Areas:** `...` | **Model Access:** `black-box` | **GPUs / VRAM:** `0 / 0 GB` | **Timeline:** `14 days`
-- **Used Discovery & Eval Splits (DO NOT REUSE):** `turn2_discovery_probe_50`, `stage_a_v1`, `stage_a_v2`
+- **Used Discovery & Eval Splits (DO NOT REUSE):** `stage2_discovery_probe_50`, `stage_a_v1`, `stage_a_v2`
 
 ## Atomic Assumption Tracker (`invariant | verified | untested_linchpin | fragile_convention | falsified | deleted`)
 | ID | Atomic Assumption | Status | Implication / Spotlight Gap |
@@ -37,7 +37,7 @@ Initialize at Stage 1 and pass to every parallel subagent panel so budget, split
 ## Literature, Grey-Lit & Subagent Audit Registry
 - **Grounding:** `full_text` | **Emergent Basins:** `agent_coordination`, `inference_scaling`, `evaluation_validity` | **Critiques:** `7` | **Grey-Lit:** `16`
 - **Artifacts:** `lit_wide_scan.json`, `lit_clustered.json`, `full_text_digests.md`, `lit_scoop_check.json`, `lit_round_check.json`
-- **Subagent & DA/SAC Log:** R1 (16 scouts, 5 ideators, 3 DAs, 2 unanimous SACs); R2→R3 (2 Post-Result DAs, 4 scouts, 4 ideators, 3 Pre-Run DAs, 2 unanimous SACs, 2 grounding scouts).
+- **Subagent & DA/SAC Log:** R1 (22 scouts, 5 ideators, 3 DAs, 2 unanimous SACs); R2→R3 (2 Post-Result DAs, 4 scouts, 4 ideators, 2 grounding scouts, 3 Pre-Run DAs, 2 unanimous SACs).
 
 ## Round History (`CONFIRMED | PARTIAL | FALSIFIED | CONFOUNDED | INCONCLUSIVE`; Non-Conf. Streak resets to `0` on `CONFIRMED`)
 | Round | Basin | Streak | Split | Claim (`<=20`w) | Audited Stats (Mean±SE, n, df, p, p_holm, Comp%, Spend) | Status | Lesson |
@@ -52,9 +52,9 @@ Strict `observed_outcome` enum: `"strong_support" | "strong_support_equivalence"
 
 Hard `[ERROR]` blocks in `validate_hypothesis_spec.py`:
 - Repeating `falsified_hypotheses` (exact or fuzzy overlap; exempting polarity-inverted `consensus_refutation_pivot`).
-- Re-entering `abandoned_basins` or `abandoned_concept_primitives`, or re-assuming `falsified_assumptions` as `invariant`/`verified`.
-- Staying in `parent_basin` at `consecutive_non_confirmed_same_basin_rounds >= 2` without confirmed support *(only exception: strictly once at `consec == 2` with `consensus_refutation_pivot: true` on `null_or_negative` + `consensus_refutation` / `evaluation_expose`)*.
-- Missing `parent_basin`/`used_splits` (`round >= 2`), missing `consecutive_non_confirmed_same_basin_rounds` (`round >= 3`), `consec == 0` on non-confirmed outcome, reusing `evaluation_split_id`, omitting `target_assumption_ids` / `devils_advocate_audit` / `sac_review_audit` / `subagent_coverage_audit` (`main_spotlight_oral`), or `sac_review_audit.unanimous_contender: false`.
+- Re-entering `abandoned_basins` or `abandoned_concept_primitives`, or re-assuming `falsified_assumptions` as `invariant`/`verified`/`untested_linchpin`.
+- Staying in `parent_basin` at `consecutive_non_confirmed_same_basin_rounds >= 2` without confirmed support *(only exception: strictly once at `consec == 2`—hard-blocked at `consec >= 3`—with `consensus_refutation_pivot: true` on a superiority `null_or_negative` + diagnostic tight-null evidence using `consensus_refutation` / `evaluation_expose` so Round `k+1` pre-registers formal TOST on a disjoint split)*.
+- Missing `parent_basin`/`used_splits` (`round >= 2`), missing `consecutive_non_confirmed_same_basin_rounds` (`round >= 3`), `consec == 0` on non-confirmed outcome, reusing `evaluation_split_id`, omitting `target_assumption_ids` / `devils_advocate_audit` / `sac_review_audit`, omitting `subagent_coverage_audit` (`main_spotlight_oral` only; warns on `workshop_oral`), or `sac_review_audit.unanimous_contender: false` (or omitted on multi-chair/`main_spotlight_oral`).
 
 ## 3. Copy-Paste Iteration Prompts (A–D)
 
@@ -65,21 +65,21 @@ Placeholders: `[K]` (round), `[TARGET_TRACK]`, `[INTEREST_AREAS]`, `[PASTE_LEDGE
 Round [K] returned NULL/NEGATIVE ([TARGET_TRACK] | [INTEREST_AREAS]). Zero noise-spinning or micro-patches.
 Ledger: [PASTE_LEDGER] | Audit & Error Slices: [PASTE_AUDIT_AND_SLICES] | Bug Diagnostic: [PASTE_DIAG]
 
-1. Spawn 2–3 parallel ml-devils-advocate (POST_RESULT_SKEPTIC) on raw audit/slices/ledger to pinpoint broken A_k (mark falsified). If non-confirmed streak >= 2 (or >=2 patches needed), retire parent_basin & dead concept_primitive.
-2. Spawn 3–5 parallel ml-frontier-scout subagents (papers, lab blogs/reports, OpenReview, GitHub issues, top digests) into round_queries.json + round_grey_lit.json and run `lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --sort relevance --snowball-top 2 --mode basin_jump --output lit_round_check.json --markdown-out lit_round_check.md` (or `--mode scoop_check --since-year <YYYY-1>` for a refutation null).
-3. Spawn 3–4 strictly isolated ml-basin-ideators in parallel (1-time TOST consensus_refutation_pivot only if consec==2; untouched corpus-emergent basin jump or fresh unanchored lever; cross-domain bridge; mundane baseline) on a DISJOINT evaluation_split_id.
-4. Draft next_round_spec.json, run 2–3 parallel PRE_RUN_RED_TEAM DAs → 2 parallel unanimous SAC chairs + 1–2 grounding scouts, validate via `validate_hypothesis_spec.py --input next_round_spec.json`, and update hypothesis_ledger.md.
+1. Spawn 2–3 parallel ml-devils-advocate (POST_RESULT_SKEPTIC) on raw audit/slices/ledger to pinpoint broken A_k (mark falsified in ledger). If non-confirmed streak >= 2 (or >=2 patches needed), retire parent_basin & dead concept_primitive.
+2. Spawn 3–5 parallel ml-frontier-scout subagents (papers, lab blogs/reports, OpenReview, GitHub issues, top digests) into round_queries.json + round_grey_lit.json and run `lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --sort relevance --snowball-top 2 --mode basin_jump --output lit_round_check.json --markdown-out lit_round_check.md` (or `--mode scoop_check --since-year <YYYY-1>` omitting `--sort` for a refutation null).
+3. Spawn 3–4 strictly isolated ml-basin-ideators in parallel (1-time CONSENSUS_INVERSION_SYNTHESIS only if consec==2 with diagnostic tight-null evidence to pre-register formal TOST; untouched ORTHOGONAL_BASIN_SYNTHESIS or fresh unanchored lever; CROSS_DOMAIN_BRIDGE_SYNTHESIS; MUNDANE_CONFOUNDER_DESIGNER) on a DISJOINT evaluation_split_id.
+4. Draft next_round_spec.json → spawn 1–2 EXECUTION_GROUNDING_VERIFIER scouts BEFORE DA/SAC → run 2–3 parallel PRE_RUN_RED_TEAM DAs → 2 parallel unanimous SAC chairs, record audits, validate via `validate_hypothesis_spec.py --input next_round_spec.json` (0 errors), and update hypothesis_ledger.md.
 ```
 
-### Prompt B — `STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE` (Stage-B Spotlight Elevation)
+### Prompt B — `STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE` (Stage-B Spotlight Elevation or Terminal Completion)
 ```text
 Round [K] achieved STRONG SUPPORT passing exact Welch/Holm, controls, survivorship, guardrails, and <=10% spend parity ([TARGET_TRACK]).
 Ledger: [PASTE_LEDGER] | Audit & Edge Slices: [PASTE_AUDIT_AND_SLICES]
 
-1. Spawn 2–3 parallel ml-devils-advocate (POST_RESULT_SKEPTIC) on raw audit/slices/ledger to expose remaining untested_linchpin gaps capping this as a Poster and up to 3 confound risks.
-2. Spawn 3–4 parallel ml-frontier-scout subagents for newest papers, lab blogs/reports, OpenReview, and GitHub baselines (`lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 6 --sort relevance --since-year <YYYY-1> --mode scoop_check --output lit_round_check.json --markdown-out lit_round_check.md`).
-3. Spawn 3–4 strictly isolated ml-basin-ideators in parallel: Stage-B elevation (experiment_stage="stage_b", omit stale stage_b_spotlight_plan; delete fragile_convention knobs, tighten distilled_title <=12w, test 2nd model family/regime on disjoint splits, add TOST failure boundary), cross-domain unification check, and mundane/failure-boundary control.
-4. Draft next_round_spec.json (streak=0), run 2–3 PRE_RUN DAs → 2 unanimous SAC chairs + Stage-B grounding scouts, validate via `validate_hypothesis_spec.py --input next_round_spec.json`, and update hypothesis_ledger.md.
+1. Spawn 2–3 parallel ml-devils-advocate (POST_RESULT_SKEPTIC) on raw audit/slices/ledger to expose remaining untested_linchpin gaps capping this as a Poster and up to 3 confound risks. (If this already completed Stage B with no fatal confounds—or completed workshop_oral Stage A cleanly—emit "STAGE B COMPLETE — READY FOR PAPER WRITE-UP" and STOP!)
+2. Otherwise spawn 3–4 parallel ml-frontier-scout subagents for newest papers, lab blogs/reports, OpenReview, and GitHub baselines (`lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --since-year <YYYY-1> --mode scoop_check --output lit_round_check.json --markdown-out lit_round_check.md`, omitting --sort so output sorts by recency).
+3. Spawn 3–4 strictly isolated ml-basin-ideators in parallel: STAGE_B_ELEVATION_SYNTHESIS (experiment_stage="stage_b", omit stale stage_b_spotlight_plan; delete fragile_convention knobs, tighten distilled_title <=12w, test 2nd model family/regime on disjoint splits, add TOST failure boundary), CROSS_DOMAIN_BRIDGE_SYNTHESIS unification check, and MUNDANE_CONFOUNDER_DESIGNER.
+4. Draft next_round_spec.json (streak=0) → spawn 1–2 Stage-B EXECUTION_GROUNDING_VERIFIER scouts BEFORE DA/SAC → run 2–3 PRE_RUN_RED_TEAM DAs → 2 unanimous SAC chairs, record audits, validate via `validate_hypothesis_spec.py --input next_round_spec.json`, and update hypothesis_ledger.md.
 ```
 
 ### Prompt C — `PARTIAL_OR_REGIME_SPECIFIC` or `GUARDRAIL_OR_COST_REGRESSION`
@@ -89,8 +89,8 @@ Ledger: [PASTE_LEDGER] | Per-Subgroup Audit & Winning vs. Failing Slices: [PASTE
 
 1. Increment non-confirmed streak; if >=2, forbid Track 1 and retire parent_basin & concept_primitive immediately.
 2. Spawn 2–3 parallel POST_RESULT_SKEPTIC DAs to isolate the exact assumption separating winning vs. failing slices, plus 3–4 parallel scouts checking papers, blogs, OpenReview, and GitHub issues for known subgroup/cost artifacts.
-3. Spawn 3–4 isolated ml-basin-ideators in parallel on a DISJOINT split: Track 1 (clean general regime/Pareto law ONLY if streak < 2), Track 2 (untouched emergent basin jump or evaluation_expose/bridge), and mundane baseline.
-4. Draft next_round_spec.json, run 2–3 PRE_RUN DAs → 2 unanimous SAC chairs + grounding check, validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and update hypothesis_ledger.md.
+3. Spawn 3–4 isolated ml-basin-ideators in parallel on a DISJOINT split: Track 1 (clean general regime/Pareto law ONLY if streak < 2), Track 2 (untouched ORTHOGONAL_BASIN_SYNTHESIS or CONSENSUS_INVERSION_SYNTHESIS / CROSS_DOMAIN_BRIDGE_SYNTHESIS), and MUNDANE_CONFOUNDER_DESIGNER.
+4. Draft next_round_spec.json → spawn 1–2 EXECUTION_GROUNDING_VERIFIER scouts BEFORE DA/SAC → run 2–3 PRE_RUN_RED_TEAM DAs → 2 unanimous SAC chairs, record audits, validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and update hypothesis_ledger.md.
 ```
 
 ### Prompt D — `INCONCLUSIVE_LOW_POWER`
@@ -100,5 +100,5 @@ Ledger: [PASTE_LEDGER] | Audit & Crash Slices: [PASTE_AUDIT_AND_SLICES]
 
 1. Increment non-confirmed streak; if >=2, retire parent_basin & concept_primitive and switch to Prompt A.
 2. Spawn 2–3 parallel POST_RESULT_SKEPTIC DAs (CONFOUNDER_AND_BASELINE + RESOURCE_AND_STATS) + 1–2 scouts checking GitHub/benchmark issues to separate survivorship (--fail-value), broken RNG, missing paired CI (--item-col), tiny effect size (kill now!), vs. clean underpowered signal.
-3. Kill & switch to Prompt A if --fail-value flips negative, any DA finds a kill-shot, or optimistic effect is Poster-Ceiling. Only if streak < 2 AND DA panel clears rerun ROI, draft next_round_spec.json on a DISJOINT split, clear 2 unanimous SAC chairs, validate via `validate_hypothesis_spec.py --input next_round_spec.json`, and update hypothesis_ledger.md.
+3. Kill & switch to Prompt A if --fail-value flips negative, any DA finds a kill-shot, or optimistic effect is Poster-Ceiling. Only if streak < 2 AND DA panel clears rerun ROI, draft next_round_spec.json on a DISJOINT split → verify live splits/prices (EXECUTION_GROUNDING_VERIFIER) → run 2–3 fresh PRE_RUN_RED_TEAM DAs → clear 2 unanimous SAC chairs → record all audits + subagent_coverage_audit → validate via `validate_hypothesis_spec.py --input next_round_spec.json` → update hypothesis_ledger.md.
 ```

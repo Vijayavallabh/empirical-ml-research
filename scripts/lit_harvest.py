@@ -12,8 +12,8 @@ Supports two subcommands:
    title, tags source types, time horizons, and critical/negative stance signals, and
    emits a diversity report + compact markdown triage table.
 2. `audit-corpus` — Offline diversity & coverage check on a harvested JSON corpus
-   (with optional `--extra-sources` merge) against `wide_scan`, `scoop_check`,
-   `basin_jump`, or `bridge` quotas.
+   (with optional `--extra-sources` merge) against `wide_scan`, `emergent_basins`,
+   `scoop_check`, `basin_jump`, or `bridge` quotas.
 """
 
 import argparse
@@ -34,7 +34,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/3.15.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/3.16.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 VALID_SOURCE_TYPES = {
     "paper",
@@ -171,6 +171,20 @@ def _safe_int(val: Any) -> Optional[int]:
         except ValueError:
             return None
     return None
+
+
+def _parse_bool(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return val != 0
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s in ("true", "1", "yes", "y"):
+            return True
+        if s in ("false", "0", "no", "n", "", "null", "none"):
+            return False
+    return bool(val)
 
 
 def _as_str_list(val: Any) -> List[str]:
@@ -315,7 +329,8 @@ def _detect_stance_signals(title: str, abstract: str) -> List[str]:
 
 
 def _axis_base(axis: str) -> str:
-    return axis.split(":", 1)[0].strip().lower()
+    raw = (axis or "").split(":", 1)[0].strip().lower()
+    return re.sub(r"[^a-z0-9]+", "_", raw).strip("_")
 
 
 def _strip_snowball_suffix(axis: str) -> str:
@@ -328,18 +343,19 @@ def _strip_snowball_suffix(axis: str) -> str:
 
 def _is_probe_axis(axis: str) -> bool:
     clean = _strip_snowball_suffix(axis)
-    return ":" in clean and _axis_base(clean) in PROBE_AXIS_PREFIXES
+    parts = clean.split(":", 1)
+    return len(parts) == 2 and _axis_base(parts[0]) in PROBE_AXIS_PREFIXES and bool(parts[1].strip())
 
 
 def _is_bridge_axis(axis: str) -> bool:
-    segs = [seg.strip().lower() for seg in (axis or "").split(":") if seg.strip()]
+    segs = [re.sub(r"[^a-z0-9]+", "_", seg.strip().lower()).strip("_") for seg in (axis or "").split(":") if seg.strip()]
     return any(seg in BRIDGE_AXIS_PREFIXES for seg in segs)
 
 
 def _should_bypass_global_arxiv_cats(axis: str) -> bool:
     if _is_bridge_axis(axis):
         return True
-    segs = [seg.strip().lower() for seg in (axis or "").split(":") if seg.strip()]
+    segs = [re.sub(r"[^a-z0-9]+", "_", seg.strip().lower()).strip("_") for seg in (axis or "").split(":") if seg.strip()]
     return any(seg in {"synonym", "synonyms"} for seg in segs)
 
 
@@ -356,8 +372,8 @@ def _build_arxiv_clauses(tokens: List[str], drop_stopwords: bool) -> Tuple[List[
             continue
         # Match boolean operators STRICTLY case-sensitively so lowercase English 'not'/'or'/'and' stay search terms
         if raw in {"AND", "OR", "NOT", "ANDNOT"}:
-            if term_count == 0 and raw in {"NOT", "ANDNOT"}:
-                raise ValueError(f"Leading '{raw}' without a preceding positive search term is invalid in arXiv queries.")
+            if raw in {"NOT", "ANDNOT"} and not last_was_value:
+                raise ValueError(f"'{raw}' requires a preceding positive search term in arXiv queries.")
             if last_was_value:
                 pending_op = "ANDNOT" if raw in {"NOT", "ANDNOT"} else raw
             continue
@@ -668,19 +684,26 @@ def snowball_openalex(
     by_basin: Dict[str, List[Dict[str, Any]]] = {}
     for oa, p in deduped_by_oa.items():
         axes = list(dict.fromkeys(oa_axes.get(oa, [])))
-        probe_candidates = [_strip_snowball_suffix(ax) for ax in axes if _is_probe_axis(ax)]
         real_candidates = [_axis_base(ax) for ax in axes if _axis_base(ax) not in META_AXES]
+        probe_candidates = [_strip_snowball_suffix(ax) for ax in axes if _is_probe_axis(ax)]
+        bridge_candidates = [
+            _strip_snowball_suffix(ax)
+            for ax in axes
+            if _is_bridge_axis(ax) and ":" in _strip_snowball_suffix(ax) and _strip_snowball_suffix(ax).split(":", 1)[1].strip()
+        ]
         if real_candidates:
             basin = real_candidates[0]
         elif probe_candidates:
             basin = probe_candidates[0]
+        elif bridge_candidates:
+            basin = bridge_candidates[0]
         else:
             basin = _axis_base(axes[0]) if axes else "general"
         by_basin.setdefault(basin, []).append(p)
     for blist in by_basin.values():
         blist.sort(key=lambda r: (_safe_int(r.get("cited_by_count")) or 0), reverse=True)
 
-    # Prefer real problem basins or explicit unanchored Turn-0 retrieval probes over bare meta-axes
+    # Prefer real problem basins or explicit Stage-1 retrieval probes / bridge axes over bare meta-axes
     real_basins = [b for b in by_basin if b not in META_AXES]
     active_basins = real_basins if real_basins else list(by_basin.keys())
     basin_keys = sorted(
@@ -734,6 +757,17 @@ def _ids_conflict(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     if da and db and da != db:
         if not (_is_arxiv_doi(da) or _is_arxiv_doi(db)):
             return True
+    # Keep papers distinct from same-title OpenReview threads, blog posts, repos, or distinct-URL tech reports
+    sta = _norm_source_type(a.get("source_type"), default="paper")
+    stb = _norm_source_type(b.get("source_type"), default="paper")
+    if sta != stb and "other" not in (sta, stb):
+        distinct_grey = {"blog", "openreview", "repo_or_benchmark"}
+        if sta in distinct_grey or stb in distinct_grey:
+            return True
+        if {sta, stb} == {"paper", "tech_report"}:
+            ua, ub = _norm_url(a.get("url")), _norm_url(b.get("url"))
+            if ua and ub and ua != ub:
+                return True
     # Protect distinct non-paper web URLs (blogs/reports/repos) from false title-only collisions
     if not (a.get("arxiv_id") or b.get("arxiv_id") or da or db):
         ua, ub = _norm_url(a.get("url")), _norm_url(b.get("url"))
@@ -853,16 +887,16 @@ def merge_and_deduplicate(
             "matched_concepts": _dedup_ci(_as_str_list(p.get("matched_concepts"))),
             "matched_assumptions": _dedup_ci(_as_str_list(p.get("matched_assumptions"))),
             "emergent_basins": _dedup_ci(_as_str_list(p.get("emergent_basins")) + _as_str_list(p.get("basin"))),
-            "full_text_read": bool(p.get("full_text_read", False)),
-            "_manual_critical": bool(p.get("is_critical_or_negative", False)),
+            "full_text_read": _parse_bool(p.get("full_text_read", False)),
+            "_manual_critical": _parse_bool(p.get("is_critical_or_negative", False)),
         }
 
-        # Match hard IDs first; only fall back to title match if IDs do not conflict
+        # Match hard IDs first (respecting source-type/ID conflicts); only fall back to title match if IDs do not conflict
         matched_primaries: List[str] = []
         for k in id_keys:
             if k in alias_to_key and alias_to_key[k] in by_key:
                 cand = alias_to_key[k]
-                if cand not in matched_primaries:
+                if cand not in matched_primaries and not _ids_conflict(by_key[cand], norm_rec):
                     matched_primaries.append(cand)
         if title_key and title_key in alias_to_key and alias_to_key[title_key] in by_key:
             cand = alias_to_key[title_key]
@@ -875,7 +909,8 @@ def merge_and_deduplicate(
             primary = all_keys[0] if all_keys[0] not in by_key else f"{all_keys[0]}#{rec_idx}"
             by_key[primary] = norm_rec
             for k in id_keys:
-                alias_to_key[k] = primary
+                if k not in alias_to_key:
+                    alias_to_key[k] = primary
             if title_key and title_key not in alias_to_key:
                 alias_to_key[title_key] = primary
         else:
@@ -952,6 +987,20 @@ def _count_effective_basins(basin_paper_sets: Dict[str, Set[int]], overlap_edges
     return len({find(b) for b in basin_paper_sets})
 
 
+def _find_overlap_edges(sets_map: Dict[str, Set[int]]) -> List[Tuple[str, str, float]]:
+    names = sorted(sets_map.keys())
+    edges: List[Tuple[str, str, float]] = []
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            s1, s2 = sets_map[names[i]], sets_map[names[j]]
+            union = len(s1 | s2)
+            if union >= 1:
+                jacc = len(s1 & s2) / union
+                if (union >= 2 and jacc > 0.7) or (s1 == s2):
+                    edges.append((names[i], names[j], jacc))
+    return edges
+
+
 def audit_corpus_diversity(
     papers: List[Dict[str, Any]],
     mode: str = "wide_scan",
@@ -962,7 +1011,9 @@ def audit_corpus_diversity(
     assumption_counts: Counter = Counter()
     basin_paper_sets: Dict[str, Set[int]] = {}
     probe_paper_sets: Dict[str, Set[int]] = {}
+    bridge_sub_sets: Dict[str, Set[int]] = {}
     emergent_basin_sets: Dict[str, Set[int]] = {}
+    clustered_indices: Set[int] = set()
     scoop_axis_sets: Dict[str, Set[int]] = {}
     time_counts: Counter = Counter()
     source_counts: Counter = Counter()
@@ -979,13 +1030,15 @@ def audit_corpus_diversity(
             axis_counts[ax] += 1
             b = _axis_base(ax)
             seen_bases.add(b)
+            stripped_ax = _strip_snowball_suffix(ax)
             if _is_bridge_axis(ax):
                 bridge_paper_indices.add(idx)
+                if ":" in stripped_ax and stripped_ax.split(":", 1)[1].strip():
+                    bridge_sub_sets.setdefault(stripped_ax, set()).add(idx)
             if _is_probe_axis(ax):
-                probe_paper_sets.setdefault(_strip_snowball_suffix(ax), set()).add(idx)
-            full_ax = ax.strip().lower()
-            if full_ax not in ("unspecified", "general"):
-                scoop_axis_sets.setdefault(full_ax, set()).add(idx)
+                probe_paper_sets.setdefault(stripped_ax, set()).add(idx)
+            if stripped_ax and stripped_ax not in ("unspecified", "general"):
+                scoop_axis_sets.setdefault(stripped_ax, set()).add(idx)
         for b in seen_bases:
             base_basin_counts[b] += 1
             if b not in META_AXES:
@@ -994,13 +1047,11 @@ def audit_corpus_diversity(
         raw_eb = _dedup_ci(_as_str_list(p.get("emergent_basins")) + _as_str_list(p.get("basin")))
         if raw_eb:
             for eb in raw_eb:
+                eb_base = _axis_base(eb)
                 eb_slug = re.sub(r"[^a-z0-9]+", "_", eb.strip().lower()).strip("_")
-                if eb_slug and eb_slug not in META_AXES and not _is_probe_axis(eb):
+                if eb_slug and eb_base not in META_AXES and eb_slug not in META_AXES and not _is_probe_axis(eb) and not _is_bridge_axis(eb):
                     emergent_basin_sets.setdefault(eb_slug, set()).add(idx)
-        else:
-            for b in seen_bases:
-                if b not in META_AXES:
-                    emergent_basin_sets.setdefault(b, set()).add(idx)
+                    clustered_indices.add(idx)
 
         for cp in _dedup_ci(_as_str_list(p.get("matched_concepts"))):
             concept_counts[cp.lower()] += 1
@@ -1035,36 +1086,37 @@ def audit_corpus_diversity(
             active_sets = probe_paper_sets
             clustering_stage = "unanchored_wide_scan"
         elif probe_paper_sets and basin_paper_sets:
-            active_sets = {**basin_paper_sets, **probe_paper_sets}
+            # Never union probes and pre-tagged basins into one inflated count; audit basins separately and warn
+            active_sets = basin_paper_sets
             clustering_stage = "mixed_wide_scan"
+            warnings.append(
+                "Mixed Stage-1 axes detected: corpus combines pre-tagged topic basins with unanchored 'probe:*' lenses. Keep Stage 1 strictly unanchored ('probe:*' / 'seed:*') and defer topic basin labels to Stage 2 ('emergent_basins')."
+            )
         else:
             active_sets = basin_paper_sets
             clustering_stage = "pretagged_wide_scan"
+    elif mode == "basin_jump":
+        active_sets = basin_paper_sets if basin_paper_sets else {**bridge_sub_sets, **probe_paper_sets}
     else:
         active_sets = basin_paper_sets
 
     # Check high Jaccard overlap across supposedly distinct basins/axes (incl. identical small sets)
-    bnames = sorted(active_sets.keys())
-    overlap_edges: List[Tuple[str, str]] = []
-    for i in range(len(bnames)):
-        for j in range(i + 1, len(bnames)):
-            s1, s2 = active_sets[bnames[i]], active_sets[bnames[j]]
-            union = len(s1 | s2)
-            if union >= 1:
-                jacc = len(s1 & s2) / union
-                if (union >= 2 and jacc > 0.7) or (s1 == s2):
-                    overlap_edges.append((bnames[i], bnames[j]))
-                    lbl = "retrieval-probe" if clustering_stage == "unanchored_wide_scan" else "basin"
-                    warnings.append(
-                        f"High {lbl} overlap (Jaccard={jacc:.2f}) between '{bnames[i]}' and '{bnames[j]}'; queries are returning near-identical papers."
-                    )
+    raw_overlap = _find_overlap_edges(active_sets)
+    overlap_edges: List[Tuple[str, str]] = [(a, b) for a, b, _ in raw_overlap]
+    for a, b, jacc in raw_overlap:
+        lbl = "retrieval-probe" if clustering_stage == "unanchored_wide_scan" else "basin"
+        warnings.append(
+            f"High {lbl} overlap (Jaccard={jacc:.2f}) between '{a}' and '{b}'; queries are returning near-identical papers."
+        )
 
     distinct_basins = _count_effective_basins(active_sets, overlap_edges)
+    probe_overlap = [(a, b) for a, b, _ in _find_overlap_edges(probe_paper_sets)]
+    distinct_retrieval_probes = _count_effective_basins(probe_paper_sets, probe_overlap)
 
     if mode == "wide_scan":
         if total < 30:
             warnings.append(
-                f"Shallow wide scan: only {total} unique sources harvested (target 40-80 papers + 10-20 blogs/reports/OpenReview/repos via parallel ml-frontier-scout subagents before bottom-up Turn-1 clustering and full-text reading)."
+                f"Shallow wide scan: only {total} unique sources harvested (target 40-80 papers + 10-20 blogs/reports/OpenReview/repos via parallel ml-frontier-scout subagents before bottom-up Stage-2 clustering and full-text reading)."
             )
         if total >= 30 and paper_sources < 20:
             warnings.append(
@@ -1077,11 +1129,11 @@ def audit_corpus_diversity(
         if distinct_basins < 3:
             if clustering_stage == "unanchored_wide_scan":
                 warnings.append(
-                    f"Narrow Turn-0 exploratory sweep: only {distinct_basins} effective non-overlapping retrieval probe(s) covered (target >=3 distinct probe lenses such as probe:landscape, probe:bleeding_edge, probe:critique, probe:synonym, probe:reports_blogs)."
+                    f"Narrow Stage-1 exploratory sweep: only {distinct_basins} effective non-overlapping retrieval probe(s) covered (target >=3 distinct probe lenses such as probe:landscape, probe:bleeding_edge, probe:critique, probe:synonym, probe:reports_blogs)."
                 )
             else:
                 warnings.append(
-                    f"Low basin diversity: only {distinct_basins} effective non-overlapping problem basin(s) covered (prefer unanchored Turn-0 retrieval probes like probe:landscape/probe:critique/probe:synonym and discover emergent basins bottom-up at Turn 1; bare meta-axes like 'critique'/'bridge' do not count)."
+                    f"Low basin diversity: only {distinct_basins} effective non-overlapping problem basin(s) covered (prefer unanchored Stage-1 retrieval probes like probe:landscape/probe:critique/probe:synonym and discover emergent basins bottom-up at Stage 2; bare meta-axes like 'critique'/'bridge' do not count)."
                 )
         if len(concept_counts) < 2:
             warnings.append(
@@ -1098,12 +1150,24 @@ def audit_corpus_diversity(
     elif mode == "emergent_basins":
         if not emergent_basin_sets:
             warnings.append(
-                "No bottom-up emergent basins tagged on corpus records ('emergent_basins' or 'basin'); cluster the Turn-0 corpus dynamically from observed causal levers before auditing."
+                "No bottom-up emergent basins tagged on corpus records ('emergent_basins' or 'basin'); cluster the Stage-1 corpus dynamically from observed causal levers before auditing."
             )
-        elif distinct_basins < 2:
-            warnings.append(
-                f"Low emergent basin separation: only {distinct_basins} effective non-overlapping corpus-derived basin(s) found (Jaccard < 0.7); verify whether Turn-0 retrieval missed a synonym/critique/grey-lit channel before assuming the space has only one lever."
-            )
+        else:
+            if distinct_basins < 2:
+                warnings.append(
+                    f"Low emergent basin separation: only {distinct_basins} effective non-overlapping corpus-derived basin(s) found (Jaccard < 0.7); verify whether Stage-1 retrieval missed a synonym/critique/grey-lit channel before assuming the space has only one lever."
+                )
+            clustered_ratio = (len(clustered_indices) / total) if total > 0 else 0.0
+            if total >= 5 and clustered_ratio < 0.70:
+                warnings.append(
+                    f"Sparse emergent-basin clustering: only {len(clustered_indices)}/{total} ({clustered_ratio * 100:.0f}%) sources carry valid 'emergent_basins' tags (target >=70% corpus coverage so bottom-up clusters reflect the full Stage-1 harvest)."
+                )
+            if total >= 10:
+                tiny_clusters = sorted(k for k, v in emergent_basin_sets.items() if len(v) < 3)
+                if tiny_clusters:
+                    warnings.append(
+                        f"Micro-cluster risk in emergent_basins: {tiny_clusters} contain <3 source(s) each; verify these represent genuine causal levers rather than isolated single-paper splinters."
+                    )
         if critical_count < 3:
             warnings.append(
                 f"Echo-chamber risk across emergent basins: only {critical_count} critical/negative/critique source(s) detected."
@@ -1115,7 +1179,7 @@ def audit_corpus_diversity(
     elif mode == "scoop_check":
         if total < 10:
             warnings.append(
-                f"Thin Turn-5 scoop check: only {total} targeted sources retrieved (target 15-30 across direct + concept-space + inverse-claim queries)."
+                f"Thin Stage-4/Step-2 scoop check: only {total} targeted sources retrieved (target 15-30 across direct + concept-space + inverse-claim queries)."
             )
         if non_paper_sources == 0:
             warnings.append(
@@ -1133,16 +1197,20 @@ def audit_corpus_diversity(
             warnings.append(f"Weak recency scoop defense: only {time_counts.get('bleeding_edge', 0)} bleeding-edge source(s) from the last 0-1 years.")
     elif mode == "basin_jump":
         if total < 10:
-            warnings.append(f"Thin post-result basin-jump scan: only {total} sources retrieved in the new basin/anomaly space (target 10-25).")
+            warnings.append(f"Thin basin-jump scan: only {total} sources retrieved in the new basin/anomaly space (target 10-25).")
         if distinct_basins < 1:
-            warnings.append("No real problem basin tagged in basin_jump scan (only general/meta axes found).")
+            warnings.append("No real problem basin, bridge:<donor>, or probe:<lens> axis tagged in basin_jump scan (only general/meta axes found).")
+        if non_paper_sources == 0:
+            warnings.append(
+                "No non-paper frontier sources (blogs, lab reports, OpenReview, or GitHub/benchmark issues) included in basin_jump scan; check grey-lit channels in the new basin/anomaly space."
+            )
         if len(concept_counts) < 1:
             warnings.append("No concept_primitive tagged in basin_jump scan; decompose jump queries into first-principles concept primitives.")
         if critical_count < 1:
             warnings.append("No negative/critique sources found in the new basin; verify whether this anomaly is already documented.")
     elif mode == "bridge":
         if total < 5:
-            warnings.append(f"Thin Turn-2 distant-field bridge harvest: only {total} source(s) retrieved (target >=5-15 donor-field papers/reports).")
+            warnings.append(f"Thin Stage-2 distant-field bridge harvest: only {total} source(s) retrieved (target >=5-15 donor-field papers/reports).")
         if len(bridge_paper_indices) < 3:
             warnings.append(f"Few bridge-tagged sources ({len(bridge_paper_indices)}); tag distant-field queries with 'bridge:<donor_concept>'.")
         if len(concept_counts) < 1:
@@ -1156,7 +1224,9 @@ def audit_corpus_diversity(
         "non_paper_sources": non_paper_sources,
         "source_type_counts": dict(source_type_counts),
         "distinct_basins": distinct_basins,
-        "distinct_retrieval_probes": len(probe_paper_sets),
+        "distinct_retrieval_probes": distinct_retrieval_probes,
+        "clustered_papers": len(clustered_indices),
+        "unclustered_papers": total - len(clustered_indices),
         "emergent_basin_counts": {k: len(v) for k, v in emergent_basin_sets.items()},
         "raw_named_basins": len(active_sets),
         "bridge_papers": len(bridge_paper_indices),
@@ -1177,10 +1247,20 @@ def audit_corpus_diversity(
 
 def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], limit: int = 100) -> str:
     has_concepts = any(p.get("matched_concepts") for p in papers)
+    has_emergent = (report.get("mode") == "emergent_basins") or any(p.get("emergent_basins") for p in papers)
+    cstage = report.get("clustering_stage", report["mode"])
+    if cstage == "unanchored_wide_scan":
+        eff_label = "Effective retrieval probes"
+    elif cstage == "bottom_up_emergent_basins":
+        eff_label = "Effective emergent basins"
+    elif report.get("mode") == "scoop_check":
+        eff_label = "Effective query axes"
+    else:
+        eff_label = "Effective basins/axes"
     lines = [
-        f"# Literature & Frontier Harvest Summary ({report['mode']})",
+        f"# Literature & Frontier Harvest Summary ({report['mode']} | {cstage})",
         "",
-        f"- **Total unique sources:** {report['total_unique_papers']} (papers={report.get('paper_sources', report['total_unique_papers'])}, blogs/reports/other={report.get('non_paper_sources', 0)}) | **Effective basins/axes:** {report['distinct_basins']} | **Concept primitives:** {report.get('concept_primitives_covered', 0)} | **Bridge:** {report.get('bridge_papers', 0)}",
+        f"- **Total unique sources:** {report['total_unique_papers']} (papers={report.get('paper_sources', report['total_unique_papers'])}, blogs/reports/other={report.get('non_paper_sources', 0)}) | **{eff_label}:** {report['distinct_basins']} | **Concept primitives:** {report.get('concept_primitives_covered', 0)} | **Bridge:** {report.get('bridge_papers', 0)}",
         f"- **Source types:** {report.get('source_type_counts', {})} | **Time buckets:** {report['time_buckets']}",
         f"- **Critical/negative stance:** {report['critical_or_negative_papers']} | **Code/benchmark hints:** {report['code_or_benchmark_hint_papers']}",
     ]
@@ -1188,36 +1268,44 @@ def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], 
         lines.append("- **Diversity warnings:**")
         for w in report["warnings"]:
             lines.append(f"  - {w}")
+    headers = ["#", "Year", "Cites", "Basins/Axes"]
+    aligns = [":---:", ":---:", ":---:", ":---"]
+    if has_emergent:
+        headers.append("Emergent Basins")
+        aligns.append(":---")
     if has_concepts:
-        lines.extend([
-            "",
-            "| # | Year | Cites | Basins/Axes | Concept Primitives | Stance | Type / Venue | Title & Link |",
-            "| :---: | :---: | :---: | :--- | :--- | :---: | :--- | :--- |",
-        ])
-    else:
-        lines.extend([
-            "",
-            "| # | Year | Cites | Basins/Axes | Stance | Type / Venue | Title & Link |",
-            "| :---: | :---: | :---: | :--- | :---: | :--- | :--- |",
-        ])
+        headers.append("Concept Primitives")
+        aligns.append(":---")
+    headers.extend(["Stance", "Type / Venue", "Title & Link"])
+    aligns.extend([":---:", ":---", ":---"])
+    lines.extend([
+        "",
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join(aligns) + " |",
+    ])
     for idx, p in enumerate(papers[:limit], start=1):
         yr = p.get("year") or "?"
         cites = p["cited_by_count"] if p.get("cited_by_count") is not None else "-"
-        axes = re.sub(r"\s+", " ", ", ".join(p.get("matched_axes") or [])).replace("|", "/").replace("`", "'")
+        axes = re.sub(r"\s+", " ", ", ".join(p.get("matched_axes") or [])).replace("|", "/").replace("`", "'").strip()
+        axes_cell = f"`{axes}`" if axes else "-"
         stance = "CRIT/NEG" if p.get("is_critical_or_negative") else "std"
         st = _norm_source_type(p.get("source_type"), default="paper")
         badge = SOURCE_TYPE_BADGES.get(st, "")
         raw_venue = re.sub(r"\s+", " ", str(p.get("venue") or "")).replace("|", "/")
         venue = f"{badge} {raw_venue}".strip()[:32] if badge else raw_venue[:28]
         title = re.sub(r"\s+", " ", str(p.get("title") or "")).replace("|", "/").replace("[", r"\[").replace("]", r"\]")
-        url = str(p.get("url") or "").replace(")", "%29").replace(" ", "%20")
+        url = str(p.get("url") or "").replace("|", "%7C").replace(")", "%29").replace(" ", "%20")
         tlink = f"[{title}]({url})" if url else title
+        row = [str(idx), str(yr), str(cites), axes_cell]
+        if has_emergent:
+            ebs = re.sub(r"\s+", " ", ", ".join(p.get("emergent_basins") or [])).replace("|", "/").replace("`", "'").strip()
+            row.append(f"`{ebs}`" if ebs else "-")
         if has_concepts:
             raw_c = "; ".join(re.sub(r"\s+", " ", str(c)).replace("|", "/") for c in (p.get("matched_concepts") or []))
             concepts = (raw_c[:60] + "...") if len(raw_c) > 63 else (raw_c or "-")
-            lines.append(f"| {idx} | {yr} | {cites} | `{axes}` | {concepts} | {stance} | {venue} | {tlink} |")
-        else:
-            lines.append(f"| {idx} | {yr} | {cites} | `{axes}` | {stance} | {venue} | {tlink} |")
+            row.append(concepts)
+        row.extend([stance, venue, tlink])
+        lines.append("| " + " | ".join(row) + " |")
     if len(papers) > limit:
         lines.append("")
         lines.append(f"*(Showing top {limit} of {len(papers)} sources; inspect full JSON or pass `--md-limit {len(papers)}` to view all.)*")
@@ -1252,7 +1340,10 @@ def _load_extra_sources(extra_paths: List[str]) -> List[Dict[str, Any]]:
             if not title:
                 raise ValueError(f"--extra-sources '{p}'[{idx}] is missing a non-empty 'title'.")
             st = _norm_source_type(item.get("source_type"), default="other", strict=True)
-            axes = _as_str_list(item.get("matched_axes")) or _as_str_list(item.get("axis") or item.get("basin")) or ["general"]
+            emergent_basins = _dedup_ci(_as_str_list(item.get("emergent_basins")) + _as_str_list(item.get("basin")))
+            axes = _as_str_list(item.get("matched_axes")) or _as_str_list(item.get("axis"))
+            if not axes:
+                axes = _as_str_list(item.get("basin")) or ["general"]
             concepts = _as_str_list(item.get("matched_concepts")) or _as_str_list(item.get("concept_primitive"))
             assumptions = _as_str_list(item.get("matched_assumptions")) or _as_str_list(item.get("target_assumption"))
             authors = _as_str_list(item.get("authors")) or _as_str_list(item.get("author"))
@@ -1277,8 +1368,9 @@ def _load_extra_sources(extra_paths: List[str]) -> List[Dict[str, Any]]:
                 "matched_queries": _as_str_list(item.get("matched_queries")) or _as_str_list(item.get("query")),
                 "matched_concepts": concepts,
                 "matched_assumptions": assumptions,
-                "full_text_read": bool(item.get("full_text_read", False)),
-                "is_critical_or_negative": bool(item.get("is_critical_or_negative", False)),
+                "emergent_basins": emergent_basins,
+                "full_text_read": _parse_bool(item.get("full_text_read", False)),
+                "is_critical_or_negative": _parse_bool(item.get("is_critical_or_negative", False)),
             })
     return loaded
 
@@ -1444,7 +1536,7 @@ def resolve_query_arxiv_cats(axis: str, global_cats: List[str], override_cats: O
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Multi-axis literature harvester & diversity auditor (arXiv + OpenAlex).")
+    parser = argparse.ArgumentParser(description="Multi-axis literature & grey-lit harvester and diversity auditor (arXiv + OpenAlex + --extra-sources).")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_search = sub.add_parser("search", help="Harvest papers across tagged queries from arXiv and OpenAlex.")
@@ -1515,7 +1607,8 @@ def main() -> int:
         if args.json:
             print(json.dumps(rep, indent=2))
         else:
-            print(f"Corpus Audit ({args.mode}): {rep['total_unique_papers']} unique sources (papers={rep['paper_sources']}, grey_lit={rep['non_paper_sources']}) across {rep['distinct_basins']} effective basin(s) | Concept primitives: {rep['concept_primitives_covered']}")
+            eff_noun = "probe(s)" if rep["clustering_stage"] == "unanchored_wide_scan" else ("emergent basin(s)" if rep["clustering_stage"] == "bottom_up_emergent_basins" else "effective basin(s)/axes")
+            print(f"Corpus Audit ({args.mode} | {rep['clustering_stage']}): {rep['total_unique_papers']} unique sources (papers={rep['paper_sources']}, grey_lit={rep['non_paper_sources']}) across {rep['distinct_basins']} {eff_noun} | Concept primitives: {rep['concept_primitives_covered']}")
             print(f"Source types: {rep['source_type_counts']} | Time buckets: {rep['time_buckets']} | Critical/negative: {rep['critical_or_negative_papers']} | Bridge: {rep['bridge_papers']} | Full-text read: {rep['full_text_read_papers']}")
             print(f"Warnings: {len(rep['warnings'])}")
             for w in rep["warnings"]:
@@ -1620,7 +1713,8 @@ def main() -> int:
     if args.json:
         print(json.dumps(bundle, indent=2))
     else:
-        print(f"Harvested {report['total_unique_papers']} unique sources (papers={report['paper_sources']}, grey_lit={report['non_paper_sources']}, {args.mode}) across {report['distinct_basins']} effective basin(s)/axes (concepts={report['concept_primitives_covered']}, bridge={report['bridge_papers']}).")
+        eff_noun = "probe(s)" if report["clustering_stage"] == "unanchored_wide_scan" else ("emergent basin(s)" if report["clustering_stage"] == "bottom_up_emergent_basins" else "effective basin(s)/axes")
+        print(f"Harvested {report['total_unique_papers']} unique sources (papers={report['paper_sources']}, grey_lit={report['non_paper_sources']}, {args.mode} | {report['clustering_stage']}) across {report['distinct_basins']} {eff_noun} (concepts={report['concept_primitives_covered']}, bridge={report['bridge_papers']}).")
         print(f"Sources: {report['source_counts']} | Time buckets: {report['time_buckets']} | Critical/negative: {report['critical_or_negative_papers']}")
         if fetch_errors:
             print(f"Fetch errors: {len(fetch_errors)}")

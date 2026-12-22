@@ -1,8 +1,8 @@
 # Empirical ML Spotlight Hypothesis Engine — Claude Code & Antigravity Plugin
 
-A focused, brutally honest, anti-drift **v3.15.0** plugin for **Claude Code** and **Google Antigravity** targeting **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** research (with `workshop_oral` strictly opt-in for workshops). You run experiments and write the paper yourself—the plugin handles **100% dynamic hypothesis discovery, falsifiable test specs, and closed-loop post-result learning**.
+A focused, brutally honest, anti-drift **v3.16.0** plugin for **Claude Code** and **Google Antigravity** targeting **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** research (with `workshop_oral` strictly opt-in for workshops). You run experiments and write the paper yourself—the plugin handles **100% dynamic hypothesis discovery, falsifiable test specs, and closed-loop post-result learning**.
 
-- **`ml-spotlight-hypothesis` (4 Stages + Recovery):** Starts from broad interest areas and stated ground-truth resources (no initial hypothesis, code, or pre-baked basin taxonomy). Runs unanchored multi-lens scouting across papers + domain-active grey literature, discovers orthogonal basins bottom-up from the corpus, spawns strictly isolated parallel ideators, red-teams drafted `spec.json` with parallel DA + unanimous 2-chair SAC panels, and verifies live splits/repos/pricing before locking `spec.json`.
+- **`ml-spotlight-hypothesis` (4 Stages + Recovery):** Starts from broad interest areas and stated ground-truth resources (no initial hypothesis, code, or pre-baked basin taxonomy). Runs unanchored multi-lens scouting across papers + domain-active grey literature, discovers orthogonal basins bottom-up from the corpus, spawns strictly isolated parallel ideators, verifies live splits/repos/pricing before red-teaming drafted `spec.json` with parallel DA + unanimous 2-chair SAC panels, and validates before locking `spec.json`.
 - **`ml-result-iteration` (4 Steps):** Audits raw logs deterministically (exact Welch `df`/`p`, Holm-Bonferroni across arms and subgroups, negative controls, survivorship, paired bootstrap CIs, TOST equivalence, 10% spend parity), updates atomic assumptions and `distilled_title`, enforces a hard 2-round non-confirmed brake, and clears Round `k+1` `next_round_spec.json` on disjoint splits through parallel DA + unanimous SAC panels.
 
 ## Core Anti-Drift Defenses
@@ -18,8 +18,8 @@ A focused, brutally honest, anti-drift **v3.15.0** plugin for **Claude Code** an
 
 ```text
 empirical-ml-research/
-├── .claude-plugin/          # Claude Code manifest & marketplace (v3.15.0)
-├── plugin.json              # Antigravity manifest (v3.15.0)
+├── .claude-plugin/          # Claude Code manifest & marketplace (v3.16.0)
+├── plugin.json              # Antigravity manifest (v3.16.0)
 ├── rules/AGENTS.md          # Always-on rules in Antigravity (<5 KB; mirrored in both SKILL.md files)
 ├── agents/                  # 4 read-only roles: ml-frontier-scout, ml-basin-ideator, ml-devils-advocate, ml-sac-reviewer
 ├── scripts/                 # Pure-stdlib tools: lit_harvest.py, validate_hypothesis_spec.py, audit_results_log.py
@@ -36,15 +36,22 @@ empirical-ml-research/
 claude plugin marketplace add Vijayavallabh/empirical-ml-research
 claude plugin install empirical-ml-research@empirical-ml-research-marketplace
 ```
-Update: `claude plugin marketplace update empirical-ml-research-marketplace && claude plugin update empirical-ml-research@empirical-ml-research-marketplace`  
-Commands: `/empirical-ml-research:ml-spotlight-hypothesis`, `/empirical-ml-research:ml-result-iteration` | Agents: `ml-frontier-scout`, `ml-basin-ideator`, `ml-devils-advocate`, `ml-sac-reviewer`.
+Update (separate commands work in both Bash and PowerShell):
+```bash
+claude plugin marketplace update empirical-ml-research-marketplace
+claude plugin update empirical-ml-research@empirical-ml-research-marketplace
+```
+Commands: `/empirical-ml-research:ml-spotlight-hypothesis`, `/empirical-ml-research:ml-result-iteration` | Agents: `empirical-ml-research:ml-frontier-scout`, `empirical-ml-research:ml-basin-ideator`, `empirical-ml-research:ml-devils-advocate`, `empirical-ml-research:ml-sac-reviewer`.
 
 **Google Antigravity:**
 ```bash
+# macOS / Linux
 git clone https://github.com/Vijayavallabh/empirical-ml-research.git ~/.gemini/config/plugins/empirical-ml-research
-# Windows PowerShell: "$env:USERPROFILE\.gemini\config\plugins\empirical-ml-research"
+
+# Windows PowerShell
+git clone https://github.com/Vijayavallabh/empirical-ml-research.git "$env:USERPROFILE\.gemini\config\plugins\empirical-ml-research"
 ```
-*(Antigravity loads `rules/AGENTS.md` always-on and spawns parallel subagents via `invoke_subagent`: `TypeName="self"` read-only+web for `ml-frontier-scout`, `TypeName="research"` for offline `ml-basin-ideator`, `ml-devils-advocate`, `ml-sac-reviewer`.)*
+*(Antigravity loads `rules/AGENTS.md` always-on and spawns parallel subagents via `invoke_subagent`: `TypeName="self"` read-only+web for `ml-frontier-scout`, `TypeName="research"` for offline `ml-basin-ideator`, `ml-devils-advocate`, `ml-sac-reviewer`. Use `python` on Windows and `python3` on macOS/Linux.)*
 
 ## CLI & Validation (Bash & PowerShell Single-Line)
 

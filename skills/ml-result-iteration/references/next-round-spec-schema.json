@@ -52,8 +52,8 @@
     "parallel_sac_panel_size": 2,
     "subagent_roles_summary": [
       "Step 2: 2 parallel POST_RESULT_SKEPTIC DAs + 4 parallel paper/blog/OpenReview/repo scouts auditing Round-2 null slices and evaluation_validity",
-      "Step 3: 4 strictly isolated ml-basin-ideator subagents (basin jump, psychometrics DIF bridge, consensus inversion, mundane baseline) -> 3 parallel PRE_RUN_RED_TEAM DAs",
-      "Step 4: 2 parallel unanimous ml-sac-reviewer chairs + 2 EXECUTION_GROUNDING_VERIFIER scouts confirming disjoint Arena splits"
+      "Step 3: 4 strictly isolated ml-basin-ideator subagents (basin jump, psychometrics DIF bridge, consensus inversion, mundane baseline) -> 2 EXECUTION_GROUNDING_VERIFIER scouts confirming disjoint Arena splits -> 3 parallel PRE_RUN_RED_TEAM DAs",
+      "Step 4: 2 parallel unanimous ml-sac-reviewer chairs clearing grounded next_round_spec.json"
     ]
   },
   "user_resources": {
@@ -76,7 +76,7 @@
     "observed_outcome": "null_or_negative",
     "consensus_refutation_pivot": false,
     "used_splits": [
-      "turn2_discovery_probe_50",
+      "stage2_discovery_probe_50",
       "stage_a_v1",
       "stage_a_v2"
     ],
@@ -167,7 +167,7 @@
     ],
     "evaluation_split_id": "stage_a_arena_60_disjoint",
     "previously_used_splits": [
-      "turn2_discovery_probe_50",
+      "stage2_discovery_probe_50",
       "stage_a_v1",
       "stage_a_v2"
     ],

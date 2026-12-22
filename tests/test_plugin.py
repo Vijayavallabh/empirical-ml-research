@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.15.0"
+EXPECTED_VERSION = "3.16.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -70,8 +70,10 @@ class TestPluginStructure(unittest.TestCase):
         self.assertEqual(ag["version"], EXPECTED_VERSION)
         self.assertEqual(cc["name"], "empirical-ml-research")
         self.assertEqual(cc["version"], EXPECTED_VERSION)
+        self.assertEqual(mkt["plugins"][0]["version"], EXPECTED_VERSION)
         self.assertIn(f"/{EXPECTED_VERSION} ", lh_mod.USER_AGENT)
         self.assertIn(f"**v{EXPECTED_VERSION}**", readme_raw)
+        self.assertNotIn(" && ", readme_raw, "Avoid PowerShell-breaking '&&' command chaining in README.md")
         self.assertEqual(ag["description"], cc["description"])
         self.assertEqual(ag["description"], mkt["plugins"][0]["description"])
         self.assertEqual(ag["repository"], cc["repository"])
@@ -96,15 +98,19 @@ class TestPluginStructure(unittest.TestCase):
             ["ml-basin-ideator.md", "ml-devils-advocate.md", "ml-frontier-scout.md", "ml-sac-reviewer.md"],
         )
 
-        for md in ROOT.rglob("*.md"):
-            text = md.read_text(encoding="utf-8")
+        stale_stage_re = re.compile(r"\b(?:Turn[\s-]?\d|turn\d|Step\s*3\.5|Step\s*4\.5)\b")
+        for fpath in list(ROOT.rglob("*.md")) + list((ROOT / "scripts").glob("*.py")):
+            text = fpath.read_text(encoding="utf-8")
             for removed in REMOVED_NAMES:
-                self.assertNotIn(removed, text, f"Stale reference '{removed}' found in {md}")
+                self.assertNotIn(removed, text, f"Stale reference '{removed}' found in {fpath}")
+            self.assertIsNone(stale_stage_re.search(text), f"Stale Turn-N / Step-3.5 terminology found in {fpath}")
 
         for skill_name in EXPECTED_SKILLS:
             text = (ROOT / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
             self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", text, f"Hardcoded ${{CLAUDE_PLUGIN_ROOT}} breaks PowerShell/Antigravity in {skill_name}")
             self.assertNotRegex(text, r"\\\s*\n\s*--", f"Backslash line continuation breaks PowerShell in {skill_name}")
+            self.assertIn("empirical-ml-research:ml-frontier-scout", text if skill_name == "ml-result-iteration" else text.replace("empirical-ml-research:<role>", "empirical-ml-research:ml-frontier-scout"))
+            self.assertIn("forbid file edits, shell execution, and `.env` access", text)
 
     def test_skills_rules_and_readonly_agents(self):
         rules = (ROOT / "rules" / "AGENTS.md").read_text(encoding="utf-8")
@@ -246,7 +252,7 @@ class TestHypothesisValidator(unittest.TestCase):
             "scoop_check_done": True,
             "scoop_check_queries": ["TBD", "tbd"],
         }
-        spec["first_experiment"]["evaluation_split_id"] = "turn2_discovery_probe_50"
+        spec["first_experiment"]["evaluation_split_id"] = "stage2_discovery_probe_50"
         res = self._run(spec, ["--json"])
         self.assertEqual(res.returncode, 1)
         rep = json.loads(res.stdout)
@@ -600,7 +606,7 @@ class TestHypothesisValidator(unittest.TestCase):
             "parallel_ideators_spawned": 1,
             "parallel_da_panel_size": 1,
             "parallel_sac_panel_size": 1,
-            "subagent_roles_summary": ["Turn 0: 2 scouts", "Turn 5: 1 DA + 1 SAC"],
+            "subagent_roles_summary": ["Stage 1: 2 scouts across lenses", "Stage 4: 1 DA + 1 SAC check"],
         }
         res_thin = self._run(thin, ["--json"])
         self.assertEqual(res_thin.returncode, 0, res_thin.stdout)
@@ -609,7 +615,7 @@ class TestHypothesisValidator(unittest.TestCase):
         self.assertIn("Thin parallel isolated ideation", warns_t)
         self.assertIn("Single-lens DA review", warns_t)
         self.assertIn("Single-chair SAC review", warns_t)
-        self.assertIn("lists fewer than 3 entries", warns_t)
+        self.assertIn("lists fewer than 3 distinct entries", warns_t)
 
         # 3. Non-unanimous SAC, zero DA/SAC panels, panel mismatch, and placeholder roles -> hard ERROR
         bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
@@ -642,6 +648,154 @@ class TestHypothesisValidator(unittest.TestCase):
         res_r3_t = self._run(r3_thin, ["--json"])
         self.assertEqual(res_r3_t.returncode, 0, res_r3_t.stdout)
         self.assertTrue(any("Thin parallel isolated ideation" in w for w in json.loads(res_r3_t.stdout)["warnings"]))
+
+    def test_v316_validator_hardening_bypasses_and_stage3_orthogonality(self):
+        # 1. Empty/whitespace strings on verdict, evaluation_split_id, distilled_title, concept_primitive, and enums ALL error
+        empty_spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        empty_spec["target_track"] = "   "
+        empty_spec["model_access"] = ""
+        empty_spec["grounding_mode"] = ""
+        empty_spec["sac_review_audit"]["verdict"] = "   "
+        empty_spec["first_experiment"]["evaluation_split_id"] = "---"
+        empty_spec["first_experiment"]["experiment_stage"] = ""
+        empty_spec["hypotheses"][0]["distilled_title"] = "   "
+        empty_spec["hypotheses"][0]["concept_primitive"] = ""
+        res_e = self._run(empty_spec, ["--json"])
+        self.assertEqual(res_e.returncode, 1)
+        errs_e = " | ".join(json.loads(res_e.stdout)["errors"])
+        self.assertIn("target_track cannot be empty", errs_e)
+        self.assertIn("model_access cannot be empty", errs_e)
+        self.assertIn("grounding_mode cannot be empty", errs_e)
+        self.assertIn("sac_review_audit.verdict is missing or empty", errs_e)
+        self.assertIn("contains no alphanumeric identifier", errs_e)
+        self.assertIn("experiment_stage cannot be empty", errs_e)
+        self.assertIn("missing 'distilled_title'", errs_e)
+        self.assertIn("concept_primitive cannot be empty", errs_e)
+
+        # 2. Negated SAC verdict, omitted unanimous_contender on main track, placeholder da_adjudication, and missing Round>=2 sac.round
+        neg_sac = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        neg_sac["sac_review_audit"]["verdict"] = "NOT a SPOTLIGHT/ORAL CONTENDER — READY TO TEST"
+        del neg_sac["sac_review_audit"]["unanimous_contender"]
+        neg_sac["sac_review_audit"]["da_adjudication"] = "TBD"
+        del neg_sac["sac_review_audit"]["round"]
+        res_ns = self._run(neg_sac, ["--json"])
+        self.assertEqual(res_ns.returncode, 1)
+        rep_ns = json.loads(res_ns.stdout)
+        errs_ns = " | ".join(rep_ns["errors"])
+        warns_ns = " | ".join(rep_ns["warnings"])
+        self.assertIn("does not clear main_spotlight_oral", errs_ns)
+        self.assertIn("unanimous_contender is required", errs_ns)
+        self.assertIn("placeholder token", errs_ns)
+        self.assertIn("sac_review_audit.round missing", warns_ns)
+
+        # 3. Stage-3 orthogonal multi-basin candidates.json does NOT force cross-basin shared tests, while same-basin <2 keys still errors
+        orth_cands = {
+            "target_track": "main_spotlight_oral",
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "name": "Mechanism A",
+                    "distilled_title": "Mechanism A Simplifies Control",
+                    "basin": "basin_alpha",
+                    "archetype": "minimal_mechanism",
+                    "hallway_pitch": "Clean pitch A.",
+                    "sac_significance_pitch": "Broad impact A.",
+                    "cross_domain_bridge": {
+                        "donor_field": "Control Theory",
+                        "imported_invariant": "Lyapunov margin stabilizes rollouts",
+                        "deleted_complexity": "Deletes heuristic step clipping",
+                        "donor_implied_prediction": "Predicts drift collapses when gain stays bounded",
+                    },
+                    "first_principles_assumptions": [
+                        {"id": "A1", "assumption": "Rollout error compounds multiplicatively.", "kind": "verified", "if_false": "Error stays additive."},
+                        {"id": "A2", "assumption": "Bounded gain stabilizes horizon rollouts.", "kind": "untested_linchpin", "if_false": "Drift persists."},
+                    ],
+                    "mechanism": "Bounded gain stabilizes rollouts.",
+                    "predictions": {"alpha_t1": "up", "alpha_t2": "up"},
+                },
+                {
+                    "id": "H2",
+                    "name": "Mechanism B",
+                    "distilled_title": "Mechanism B Fixes Evaluation",
+                    "basin": "basin_beta",
+                    "archetype": "evaluation_expose",
+                    "hallway_pitch": "Clean pitch B.",
+                    "sac_significance_pitch": "Broad impact B.",
+                    "first_principles_assumptions": [
+                        {"id": "B1", "assumption": "Judge scores covary with token count.", "kind": "verified", "if_false": "Length independent."},
+                        {"id": "B2", "assumption": "Stratifying length removes rank flips.", "kind": "untested_linchpin", "if_false": "Flips remain."},
+                    ],
+                    "mechanism": "Length stratification removes bias.",
+                    "predictions": {"beta_t1": "up", "beta_t2": "down"},
+                },
+                {
+                    "id": "H3",
+                    "name": "Mundane null",
+                    "is_mundane_baseline": True,
+                    "mechanism": "No effect across either basin.",
+                    "predictions": {"alpha_t1": "flat", "alpha_t2": "flat", "beta_t1": "flat", "beta_t2": "flat"},
+                },
+            ],
+        }
+        res_orth = self._run(orth_cands, ["--json"])
+        self.assertEqual(res_orth.returncode, 0, res_orth.stdout)
+        self.assertEqual(json.loads(res_orth.stdout)["errors"], [])
+
+        same_basin_bad = json.loads(json.dumps(orth_cands))
+        same_basin_bad["hypotheses"][1]["basin"] = "basin_alpha"
+        res_sbb = self._run(same_basin_bad, ["--json"])
+        self.assertEqual(res_sbb.returncode, 1)
+        self.assertIn("share no common test keys", " | ".join(json.loads(res_sbb.stdout)["errors"]))
+
+        # 4. min_basins=2 alignment, probe:*/meta-axis rejection, zero scouts/ideators hard error, sac panel mismatch, duplicate/terse summary
+        two_basins = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        two_basins["lit_review_audit"]["basins_covered"] = ["agent_coordination", "evaluation_validity"]
+        res_2b = self._run(two_basins, ["--json"])
+        self.assertEqual(res_2b.returncode, 0, res_2b.stdout)
+        self.assertEqual(json.loads(res_2b.stdout)["warnings"], [])
+
+        meta_sub = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        meta_sub["lit_review_audit"]["basins_covered"] = ["probe:landscape", "bridge:control"]
+        meta_sub["lit_review_audit"]["scoop_check_queries"] = []
+        meta_sub["lit_review_audit"]["full_text_papers_read"] = 999
+        meta_sub["hypotheses"][0]["basin"] = "probe:critique"
+        meta_sub["subagent_coverage_audit"]["parallel_scouts_spawned"] = 0
+        meta_sub["subagent_coverage_audit"]["parallel_ideators_spawned"] = 0
+        meta_sub["subagent_coverage_audit"]["parallel_sac_panel_size"] = 3
+        meta_sub["subagent_coverage_audit"]["subagent_roles_summary"] = ["ok", "ok", "Stage 4: verified panel coverage"]
+        res_ms = self._run(meta_sub, ["--json"])
+        self.assertEqual(res_ms.returncode, 1)
+        rep_ms = json.loads(res_ms.stdout)
+        errs_ms = " | ".join(rep_ms["errors"])
+        warns_ms = " | ".join(rep_ms["warnings"])
+        self.assertIn("Stage-1 probe/meta-axis", errs_ms)
+        self.assertIn("requires non-empty 'scoop_check_queries'", errs_ms)
+        self.assertIn("total scanned sources", errs_ms)
+        self.assertIn("parallel_scouts_spawned must be >= 1", errs_ms)
+        self.assertIn("parallel_ideators_spawned must be >= 1", errs_ms)
+        self.assertIn("does not match sac_review_audit.panel_size", errs_ms)
+        self.assertIn("duplicate entries", warns_ms)
+        self.assertIn("terse (<3-word) entries", warns_ms)
+
+        # 5. falsified_assumptions re-entered as untested_linchpin, resource_estimate: null, timeline_days: 0, hyphenated white-box leak in pitch
+        linch_bad = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        linch_bad["hypotheses"][0]["first_principles_assumptions"][1]["assumption"] = (
+            "Unverified peer deliberation extracts independent error cancellation beyond matched-dollar sampling"
+        )
+        linch_bad["hypotheses"][0]["hallway_pitch"] = "LoRA-tuned gradient-based adapter flips LLM judge leaderboards."
+        linch_bad["first_experiment"]["resource_estimate"] = None
+        linch_bad["first_experiment"]["target_assumption_ids"] = ["A2", "A2"]
+        linch_bad["user_resources"]["timeline_days"] = 0
+        res_lb = self._run(linch_bad, ["--json"])
+        self.assertEqual(res_lb.returncode, 1)
+        rep_lb = json.loads(res_lb.stdout)
+        errs_lb = " | ".join(rep_lb["errors"])
+        warns_lb = " | ".join(rep_lb["warnings"])
+        self.assertIn("marks previously falsified assumption", errs_lb)
+        self.assertIn("Model-access contradiction", errs_lb)
+        self.assertIn("resource_estimate must be a JSON object", errs_lb)
+        self.assertIn("duplicate", warns_lb)
+        self.assertIn("timeline_days", warns_lb)
 
 
 class TestResultsAuditor(unittest.TestCase):
@@ -938,6 +1092,157 @@ class TestResultsAuditor(unittest.TestCase):
         self.assertIsNotNone(rep_pb["paired_ci_95"])
         self.assertGreater(rep_pb["paired_ci_95"][0], 0.0)
         self.assertEqual(rep_pb["iteration_branch"], "STRONG_SUPPORT")
+
+    def test_v316_results_auditor_stats_and_parity_fixes(self):
+        # 1. Borderline TOST (delta > margin but noisy, p_out >= 0.05) MUST return INCONCLUSIVE_LOW_POWER (NOT NULL_OR_NEGATIVE!)
+        tost_border = (
+            "condition,seed,score,status\n"
+            "baseline,1,0.50,ok\nbaseline,2,0.58,ok\nbaseline,3,0.42,ok\n"
+            "treat,1,0.53,ok\ntreat,2,0.61,ok\ntreat,3,0.45,ok\n"
+        )
+        rep_tb = json.loads(
+            self._run_file(
+                tost_border, ".csv",
+                ["--metric", "score", "--direction", "higher", "--equivalence-margin", "0.02", "--expected-outcome", "equivalence", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_tb["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+
+        # 2. --deterministic-eval --item-col --expected-outcome equivalence uses paired bootstrap CI
+        eq_items = []
+        for i in range(1, 25):
+            eq_items.append({"condition": "baseline", "item_id": f"i{i}", "score": 0.50 + 0.001 * (i % 2), "status": "ok"})
+            eq_items.append({"condition": "treat", "item_id": f"i{i}", "score": 0.50 + 0.001 * ((i + 1) % 2), "status": "ok"})
+        rep_det_eq = json.loads(
+            self._run_file(
+                json.dumps(eq_items), ".json",
+                ["--metric", "score", "--direction", "higher", "--deterministic-eval", "--item-col", "item_id", "--equivalence-margin", "0.02", "--expected-outcome", "equivalence", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_det_eq["iteration_branch"], "STRONG_SUPPORT_EQUIVALENCE")
+        self.assertTrue(rep_det_eq["tost_equivalent"])
+
+        # 3. $0-cost crashes + --fail-value CANNOT dilute spend parity, and warning reports true violating ratio (~2.00x)
+        crash_cost = (
+            "condition,seed,score,api_cost_usd,status\n"
+            "baseline,1,0.50,1.0,ok\nbaseline,2,0.51,1.0,ok\nbaseline,3,0.49,1.0,ok\n"
+            "agent,1,0.80,2.0,ok\nagent,2,0.81,2.0,ok\nagent,3,0.79,2.0,ok\n"
+            "agent,4,0.00,0.0,crash\nagent,5,0.00,0.0,crash\nagent,6,0.00,0.0,crash\n"
+        )
+        rep_cc = json.loads(
+            self._run_file(
+                crash_cost, ".csv",
+                ["--metric", "score", "--direction", "higher", "--cost-col", "api_cost_usd", "--fail-value", "0.0", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_cc["iteration_branch"], "GUARDRAIL_OR_COST_REGRESSION")
+        self.assertTrue(any("(2.00x;" in w for w in rep_cc["warnings"]))
+
+        # 4. Missing baseline guardrail/cost flags incomplete coverage
+        miss_base = (
+            "condition,seed,score,lat,api_cost_usd,status\n"
+            "baseline,1,0.50,,1.0,ok\nbaseline,2,0.51,1.0,,ok\nbaseline,3,0.49,1.0,1.0,ok\n"
+            "agent,1,0.80,1.0,1.0,ok\nagent,2,0.81,1.0,1.0,ok\nagent,3,0.79,1.0,1.0,ok\n"
+        )
+        rep_mb = json.loads(
+            self._run_file(
+                miss_base, ".csv",
+                ["--metric", "score", "--direction", "higher", "--guardrail-col", "lat", "--guardrail-direction", "lower", "--cost-col", "api_cost_usd", "--json"],
+            ).stdout
+        )
+        self.assertTrue(rep_mb["summary"]["agent"]["guardrail_regressed"])
+        self.assertTrue(rep_mb["summary"]["agent"]["cost_parity_violated"])
+        self.assertTrue(any("Incomplete/missing guardrail" in w for w in rep_mb["warnings"]))
+        self.assertTrue(any("Incomplete/missing cost" in w for w in rep_mb["warnings"]))
+        self.assertEqual(rep_mb["iteration_branch"], "GUARDRAIL_OR_COST_REGRESSION")
+
+        # 5. --deterministic-eval + --control-labels uses paired bootstrap CI (blocks fake +0.0001 win over control!)
+        det_ctrl_noci = (
+            "condition,seed,score,status\n"
+            "baseline,1,0.50,ok\ndummy,1,0.7999,ok\nagent,1,0.8000,ok\n"
+        )
+        rep_dcn = json.loads(
+            self._run_file(
+                det_ctrl_noci, ".csv",
+                ["--metric", "score", "--direction", "higher", "--deterministic-eval", "--paired-ci-lower", "0.10", "--control-labels", "dummy", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_dcn["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+
+        # 6. Multi-arm equivalence without --target-arm checks worst-case arm (catches collapsed arm2!)
+        multi_eq = (
+            "condition,seed,score,status\n"
+            "baseline,1,0.60,ok\nbaseline,2,0.61,ok\nbaseline,3,0.59,ok\n"
+            "arm_eq,1,0.60,ok\narm_eq,2,0.61,ok\narm_eq,3,0.59,ok\n"
+            "arm_far,1,0.90,ok\narm_far,2,0.91,ok\narm_far,3,0.89,ok\n"
+        )
+        rep_meq = json.loads(
+            self._run_file(
+                multi_eq, ".csv",
+                ["--metric", "score", "--direction", "higher", "--equivalence-margin", "0.02", "--expected-outcome", "equivalence", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_meq["best_condition"], "arm_far")
+        self.assertEqual(rep_meq["iteration_branch"], "NULL_OR_NEGATIVE")
+
+        # 7. --target-arm on 100%-crashed arm returns INCONCLUSIVE_LOW_POWER (NOT HOLD_NO_TREATMENT)
+        crashed_target = (
+            "condition,seed,score,status\n"
+            "baseline,1,0.60,ok\nbaseline,2,0.61,ok\nbaseline,3,0.59,ok\n"
+            "broken,1,0.0,crash\nbroken,2,0.0,crash\nbroken,3,0.0,crash\n"
+        )
+        rep_ct = json.loads(
+            self._run_file(
+                crashed_target, ".csv",
+                ["--metric", "score", "--direction", "higher", "--target-arm", "broken", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_ct["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+
+        # 8. n=2 underpowered control with delta > 0 returns INCONCLUSIVE_LOW_POWER (NOT NULL_OR_NEGATIVE)
+        underpow_ctrl = (
+            "condition,seed,score,status\n"
+            "baseline,1,0.50,ok\nbaseline,2,0.51,ok\nbaseline,3,0.49,ok\n"
+            "dummy,1,0.50,ok\ndummy,2,0.62,ok\n"
+            "agent,1,0.72,ok\nagent,2,0.74,ok\nagent,3,0.70,ok\n"
+        )
+        rep_upc = json.loads(
+            self._run_file(
+                underpow_ctrl, ".csv",
+                ["--metric", "score", "--direction", "higher", "--control-labels", "dummy", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_upc["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+
+        # 9. n=2 paired items rejected (<5 items), and global --paired-ci-lower does NOT bleed into n=1 deterministic subgroups
+        tiny_items = [
+            {"condition": "baseline", "item_id": "q1", "score": 0.0, "status": "ok"},
+            {"condition": "baseline", "item_id": "q2", "score": 0.0, "status": "ok"},
+            {"condition": "agent", "item_id": "q1", "score": 1.0, "status": "ok"},
+            {"condition": "agent", "item_id": "q2", "score": 1.0, "status": "ok"},
+        ]
+        rep_ti = json.loads(
+            self._run_file(
+                json.dumps(tiny_items), ".json",
+                ["--metric", "score", "--direction", "higher", "--deterministic-eval", "--item-col", "item_id", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_ti["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+        self.assertIsNone(rep_ti["paired_ci_95"])
+
+        det_sg = (
+            "condition,domain,seed,score,status\n"
+            "baseline,d1,1,0.50,ok\nbaseline,d2,1,0.50,ok\n"
+            "agent,d1,1,0.90,ok\nagent,d2,1,0.40,ok\n"
+        )
+        rep_dsg = json.loads(
+            self._run_file(
+                det_sg, ".csv",
+                ["--metric", "score", "--direction", "higher", "--deterministic-eval", "--paired-ci-lower", "0.05", "--subgroup-col", "domain", "--json"],
+            ).stdout
+        )
+        self.assertFalse(rep_dsg["subgroup_summary"]["d1"]["significant_win"])
+        self.assertNotEqual(rep_dsg["iteration_branch"], "PARTIAL_OR_REGIME_SPECIFIC")
 
 
 class TestLitHarvester(unittest.TestCase):
@@ -1365,6 +1670,111 @@ class TestLitHarvester(unittest.TestCase):
         self.assertEqual(rep_col["distinct_basins"], 1)
         self.assertTrue(any("High basin overlap" in w for w in rep_col["warnings"]))
         self.assertTrue(any("Low emergent basin separation" in w for w in rep_col["warnings"]))
+
+    def test_v316_lit_harvest_clustering_dedup_and_probe_hardening(self):
+        mod = _load_module("lit_harvest_v316", LIT_HARVEST)
+        cur_yr = datetime.date.today().year
+
+        # 1. _axis_base normalizes dashes/underscores; _is_probe_axis rejects empty suffix; NOT after '(' raises ValueError
+        self.assertEqual(mod._axis_base("agent-coordination:critique"), "agent_coordination")
+        self.assertFalse(mod._is_probe_axis("probe:"))
+        self.assertFalse(mod._is_probe_axis("probe:   "))
+        self.assertTrue(mod._is_probe_axis("probe:landscape"))
+        with self.assertRaises(ValueError):
+            mod.build_arxiv_search_query("agents AND (NOT medical)")
+
+        # 2. _load_extra_sources preserves emergent_basins + parses string "false" safely
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ex_p = Path(tmpdir) / "extra.json"
+            ex_p.write_text(
+                json.dumps([
+                    {
+                        "title": "Blog With Emergent Basin And String False",
+                        "url": "https://blog.example.org/post1",
+                        "source_type": "blog",
+                        "axis": "probe:reports_blogs",
+                        "emergent_basins": ["eval_bias"],
+                        "full_text_read": "false",
+                        "is_critical_or_negative": "false",
+                    }
+                ]),
+                encoding="utf-8",
+            )
+            loaded = mod._load_extra_sources([str(ex_p)])
+            self.assertEqual(loaded[0]["matched_axes"], ["probe:reports_blogs"])
+            self.assertEqual(loaded[0]["emergent_basins"], ["eval_bias"])
+            self.assertFalse(loaded[0]["full_text_read"])
+            self.assertFalse(loaded[0]["is_critical_or_negative"])
+
+        # 3. Same-title arXiv paper and OpenReview thread / blog MUST stay distinct (not merged/erased!)
+        paper_vs_or = [
+            {"title": "Multi-Agent Debate Fails Without Verification", "arxiv_id": "2502.00001", "source_type": "paper", "url": "https://arxiv.org/abs/2502.00001", "year": cur_yr, "matched_axes": ["probe:landscape"]},
+            {"title": "Multi-Agent Debate Fails Without Verification", "source_type": "openreview", "url": "https://openreview.net/forum?id=abc", "year": cur_yr, "matched_axes": ["probe:openreview_repos"]},
+            {"title": "Multi-Agent Debate Fails Without Verification", "source_type": "blog", "url": "https://blog.example.org/debate", "year": cur_yr, "matched_axes": ["probe:reports_blogs"]},
+        ]
+        m_po = mod.merge_and_deduplicate(paper_vs_or, current_year=cur_yr)
+        self.assertEqual(len(m_po), 3)
+        self.assertEqual({r["source_type"] for r in m_po}, {"paper", "openreview", "blog"})
+
+        # 4. mixed_wide_scan warns and does NOT inflate distinct_basins by unioning probes + basins
+        mixed = [
+            {"title": f"Mixed Paper {i} Long Enough Title", "url": f"https://example.org/m/{i}", "year": cur_yr, "matched_axes": ["only_basin", "probe:landscape", "probe:critique"], "matched_concepts": ["c1", "c2"]}
+            for i in range(6)
+        ]
+        rep_mix = mod.audit_corpus_diversity(mod.merge_and_deduplicate(mixed, current_year=cur_yr), mode="wide_scan")
+        self.assertEqual(rep_mix["clustering_stage"], "mixed_wide_scan")
+        self.assertEqual(rep_mix["distinct_basins"], 1)
+        self.assertTrue(any("Mixed Stage-1 axes detected" in w for w in rep_mix["warnings"]))
+
+        # 5. emergent_basins: NO silent matched_axes fallback; blocks bridge:/critique:/probe: prefixes; checks >=70% coverage & >=3 micro-clusters
+        pretagged_only = [
+            {"title": f"Pretagged Paper {i} Long Enough", "url": f"https://example.org/p/{i}", "year": cur_yr, "matched_axes": ["basin_a" if i % 2 == 0 else "basin_b"]}
+            for i in range(10)
+        ]
+        rep_no_eb = mod.audit_corpus_diversity(mod.merge_and_deduplicate(pretagged_only, current_year=cur_yr), mode="emergent_basins")
+        self.assertEqual(rep_no_eb["distinct_basins"], 0)
+        self.assertTrue(any("No bottom-up emergent basins tagged" in w for w in rep_no_eb["warnings"]))
+
+        sparse_eb = []
+        for i in range(12):
+            rec = {"title": f"Clustered Source {i} Long Enough", "url": f"https://example.org/c/{i}", "year": cur_yr, "source_type": "blog" if i == 0 else "paper", "abstract": "Method fails to beat baseline." if i < 4 else "Study.", "matched_axes": ["probe:landscape"]}
+            if i < 4:
+                rec["emergent_basins"] = ["lever_alpha"]
+            elif i < 6:
+                rec["emergent_basins"] = ["lever_beta", "bridge:control", "critique:foo"]
+            sparse_eb.append(rec)
+        rep_sp = mod.audit_corpus_diversity(mod.merge_and_deduplicate(sparse_eb, current_year=cur_yr), mode="emergent_basins")
+        self.assertEqual(set(rep_sp["emergent_basin_counts"].keys()), {"lever_alpha", "lever_beta"})
+        self.assertTrue(any("Sparse emergent-basin clustering" in w for w in rep_sp["warnings"]))
+        self.assertTrue(any("Micro-cluster risk" in w for w in rep_sp["warnings"]))
+
+        # 6. scoop_check strips snowball suffixes; basin_jump accepts bridge:* and warns when grey-lit == 0
+        sb_scoop = [
+            {"title": "Seed Paper One Long Enough", "year": cur_yr, "matched_axes": ["eval:direct"], "matched_concepts": ["c1", "c2"]},
+            {"title": "Forward Cite Paper Two Long Enough", "year": cur_yr, "matched_axes": ["eval:direct:forward_cite"], "matched_concepts": ["c1", "c2"]},
+        ]
+        rep_sbsc = mod.audit_corpus_diversity(mod.merge_and_deduplicate(sb_scoop, current_year=cur_yr), mode="scoop_check")
+        self.assertEqual(rep_sbsc["distinct_basins"], 1)
+
+        bj_bridge = [
+            {"title": f"Bridge Jump Paper {i} Long Enough", "year": cur_yr, "abstract": "Fails to beat baseline.", "matched_axes": ["bridge:control_theory"], "matched_concepts": ["lyapunov stability"]}
+            for i in range(10)
+        ]
+        rep_bj = mod.audit_corpus_diversity(mod.merge_and_deduplicate(bj_bridge, current_year=cur_yr), mode="basin_jump")
+        self.assertEqual(rep_bj["distinct_basins"], 1)
+        self.assertFalse(any("No real problem basin" in w for w in rep_bj["warnings"]))
+        self.assertTrue(any("No non-paper frontier sources" in w for w in rep_bj["warnings"]))
+
+        # 7. render_markdown_table displays Emergent Basins column and escapes '|' in URLs
+        md_eb = mod.render_markdown_table(
+            [{"title": "Paper With Pipe URL", "url": "https://example.org/a|b", "year": cur_yr, "matched_axes": [], "emergent_basins": ["lever_alpha"]}],
+            rep_sp,
+            limit=5,
+        )
+        self.assertIn("| Emergent Basins |", md_eb)
+        self.assertIn("`lever_alpha`", md_eb)
+        self.assertIn("https://example.org/a%7Cb", md_eb)
+        self.assertNotIn("``", md_eb)
 
 
 if __name__ == "__main__":
