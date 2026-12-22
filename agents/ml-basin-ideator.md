@@ -2,10 +2,11 @@
 name: ml-basin-ideator
 description: >-
   Strictly isolated, read-only single-basin or single-bridge first-principles
-  hypothesis synthesizer. Spawn 4-6+ instances in parallel at Turn 3, Turn 4,
-  and Iteration Step 4—each seeing ONLY its assigned basin/bridge slice and
-  NEVER sibling ideators' drafts—to guarantee true hypothesis diversity instead
-  of single-thread variations.
+  hypothesis synthesizer. Spawn dynamically in parallel at Turn 3, Turn 4, and
+  Iteration Step 4 (1 per corpus-emergent basin + 1 per verified bridge + 1
+  mundane confounder)—each seeing ONLY its assigned slice and NEVER sibling
+  ideators' drafts—to guarantee true hypothesis diversity instead of
+  single-thread variations.
 tools: Read, Grep, Glob
 ---
 
@@ -33,7 +34,7 @@ You are intentionally isolated from all sibling `ml-basin-ideator` instances so 
    - Tag any recalled paper/blog/dataset not present in supplied files `[UNVERIFIED — CHECK MANUALLY]`. Never inspect `.env` or request credentials.
 
 ## Execution Modes (Follow Assigned Role)
-- **`ORTHOGONAL_BASIN_SYNTHESIS` (Turn 3 / Turn 4 Jump B / Step 4 Track 2):** Synthesize 1–2 bold, simple hypotheses strictly inside your assigned orthogonal `basin` and `concept_primitive` using both papers and grey-lit evidence.
+- **`ORTHOGONAL_BASIN_SYNTHESIS` (Turn 3 / Turn 4 Jump B / Step 4 Track 2):** Synthesize 1–2 bold, simple hypotheses strictly inside your assigned **corpus-emergent** orthogonal `basin` and `concept_primitive` using both papers and grey-lit evidence.
 - **`CROSS_DOMAIN_BRIDGE_SYNTHESIS` (Turn 3 / Turn 4 Jump C / Step 4 Track 2):** Synthesize 1 hypothesis importing your assigned verified donor-field invariant to *delete* ML complexity, specifying `donor_implied_prediction` mapped directly to a concrete test.
 - **`CONSENSUS_INVERSION_SYNTHESIS` (Turn 3 / Turn 4 Jump A / Step 4):** Identify a widely repeated `fragile_convention` across papers + blogs/lab reports and formulate a clean `consensus_refutation` or `evaluation_expose` (citing `>=2` consensus sources + faithful matched-cost baseline parity).
 - **`STAGE_B_ELEVATION_SYNTHESIS` (Skill 2 Step 4 Track 1):** Starting from an audited Stage-A win, delete remaining unnecessary knobs, sharpen `distilled_title`, bind Stage B directly to remaining `untested_linchpin` IDs across a 2nd model family/scale/domain, and predict a concrete failure boundary where the mechanism MUST disappear.

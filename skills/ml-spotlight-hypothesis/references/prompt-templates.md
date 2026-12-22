@@ -10,50 +10,55 @@ Placeholders:
 
 ---
 
-## Turn 0: Intake, Ledger Init, Resource Check & Parallel 4-Axis Harvest (4–8+ Scouts)
+## Turn 0: Intake, Ledger Init, Resource Check & Unanchored Multi-Lens Harvest (ZERO Pre-Baked Basins!)
 
 ```text
-I am starting an empirical ML / AI-agent research project with NO initial hypothesis and NO initial code. Treat my stated resources as ground truth—never profile hardware, inspect .env, write experiment code, or draft paper prose.
+I am starting an empirical ML / AI-agent research project with NO initial hypothesis, NO initial code, and NO pre-baked basin taxonomy. Treat my stated resources as ground truth—never profile hardware, inspect .env, write experiment code, or draft paper prose.
 
 Context:
 - Target track: [TARGET_TRACK] (Workshop justification if applicable: [WORKSHOP_JUSTIFICATION])
 - Broad interest areas: [INTEREST_AREAS]
 - Ground-truth resources: [USER_RESOURCES]
 
-Anti-Drift, Parallel Swarm & Brutal Honesty Rules: If any critical limit in [USER_RESOURCES] is missing, pause and ask first—never guess. Do NOT brainstorm "top 5 debates" from pretraining memory BEFORE harvesting real sources, do NOT pretend wide coverage in a single thread, do NOT shrink question importance to fit my resources (shrink only the apparatus), and be brutally honest if my preferred sub-problem is dead-on-arrival.
+Anti-Drift, Dynamic Discovery & Brutal Honesty Rules: If any critical limit in [USER_RESOURCES] is missing, pause and ask first—never guess. NEVER guess "top 5 debates" OR invent/pre-split orthogonal basin names from pretraining memory BEFORE harvesting real sources! Do NOT pretend wide coverage in a single thread, do NOT shrink question importance to fit my resources (shrink only the apparatus), and be brutally honest if my preferred sub-problem is dead-on-arrival.
 
 Execute in order:
-1. Initialize hypothesis_ledger.md (Project & Ground-Truth Context incl. top-level model_access and Current Distilled Working Title, Atomic Assumption Tracker, Budget Ledger at $0/0h spent + Timeline Days, empty Abandoned Basins & Concept Primitives, Verified Literature & Grey-Lit Registry, Subagent Fan-Out Log, DA & SAC Audit Log).
-2. First-Principles Bottleneck & Brutal Resource Reality Check: Decompose [INTEREST_AREAS] from first principles into its fundamental causal constraints (information, optimization, data/environment, inference/compute, measurement) rather than surface buzzwords, and state bluntly which sub-problems are dead-on-arrival on [USER_RESOURCES] vs. which Spotlight/Oral archetypes fit cleanly.
-3. Derive >=3 orthogonal basins directly from causal levers in [INTEREST_AREAS] (NOT a fixed global menu), strip them into domain-neutral concept_primitive + target_assumption probes, and SPAWN 4–8+ PARALLEL ml-frontier-scout subagents (BASIN_GREY_LIT_SCOUT mode) IN ONE TURN:
-   - 1 scout per orthogonal basin (concept-space paper queries: pro + :critique + cross-community :synonym + basin blogs/repos)
-   - 1 dedicated Lab Technical Reports & Model/System Cards scout
-   - 1 dedicated OpenReview Critiques & GitHub Benchmark/Issue scout
-4. Consolidate scout outputs into structured queries.json ([{"axis": "<basin>[:critique|:synonym]", "concept_primitive": "...", "target_assumption": "...", "query": "..."}], targeting 40–80 papers across 9–15 queries) AND grey_lit.json (10–20 non-paper frontier sources with explicit source_type: "blog"|"tech_report"|"openreview"|"repo_or_benchmark").
+1. Initialize hypothesis_ledger.md (Project & Ground-Truth Context incl. top-level model_access and Current Distilled Working Title, Atomic Assumption Tracker, Budget Ledger at $0/0h spent + Timeline Days, Emergent Basins set to [PENDING TURN-1 CORPUS CLUSTERING], empty Abandoned Basins & Concept Primitives, Verified Literature & Grey-Lit Registry, Subagent Fan-Out Log, DA & SAC Audit Log).
+2. Brutal Resource & Access Reality Check: Strictly from [USER_RESOURCES] and model_access, state bluntly which experimental scales/interventions are dead-on-arrival vs. feasible (without pre-slicing [INTEREST_AREAS] into static subfield buckets!).
+3. Strip [INTEREST_AREAS] into domain-neutral concept_primitive + target_assumption probes and SPAWN PARALLEL ml-frontier-scout subagents (EXPLORATORY_LENS_SCOUT mode) IN ONE TURN partitioned strictly by EVIDENCE / RETRIEVAL LENS (ZERO pre-invented basin buckets!):
+   - Scout 1 (probe:landscape): Broad surveys, position papers & high-citation anchors
+   - Scout 2 (probe:bleeding_edge): Newest 0–1 yr preprints & recent venue Orals/Spotlights
+   - Scout 3 (probe:critique): Failures, pitfalls, "rethinking", negative results & assumption critiques
+   - Scout 4 (probe:synonym): Domain-neutral concept-primitive synonyms across adjacent communities (auto-bypassing --arxiv-cats)
+   - Scout 5 (probe:reports_blogs): Active frontier lab technical reports, model/system cards & domain engineering blogs
+   - Scout 6 (probe:openreview_repos): OpenReview meta-reviews/rebuttals (or domain-equivalent forums) & GitHub/benchmark issue trackers
+   (Plus dynamic seed:<user_phrase> scouts if [INTEREST_AREAS] contains multiple distinct interest phrases.)
+4. Consolidate scout outputs into structured queries.json (40–80 papers using probe:*/seed:* axes + concept_primitive + target_assumption) AND grey_lit.json (10–20 non-paper frontier sources with explicit source_type: "blog"|"tech_report"|"openreview"|"repo_or_benchmark").
 
-Run via `lit_harvest.py search --queries-file queries.json --extra-sources grey_lit.json --per-query 8 --snowball-top 4 --mode wide_scan --output lit_wide_scan.json --markdown-out lit_wide_scan.md` now if online (adapting --arxiv-cats to [INTEREST_AREAS]); otherwise stop, ask me for papers/blogs/reports, log them into lit_wide_scan.json, and run `lit_harvest.py audit-corpus --input lit_wide_scan.json --mode wide_scan`. Never fabricate citations.
+Run unchained via `lit_harvest.py search --queries-file queries.json --extra-sources grey_lit.json --per-query 8 --snowball-top 4 --mode wide_scan --output lit_wide_scan.json --markdown-out lit_wide_scan.md` now if online (omit --arxiv-cats unless homonym noise requires filtering); otherwise stop, ask me for papers/blogs/reports, log them into lit_wide_scan.json, and run `lit_harvest.py audit-corpus --input lit_wide_scan.json --mode wide_scan`. Never fabricate citations.
 ```
 
 ---
 
-## Turn 1: Evidence-Driven Debate Clustering, Parallel Full-Text Funnel (5–8+ Scouts) & `frontier_map.md`
+## Turn 1: Bottom-Up Emergent Basin Discovery (From Corpus!), Parallel Digest Funnel & `frontier_map.md`
 
 ```text
 Using ONLY the real sources harvested from Turn 0 ([PASTE_HARVEST_SUMMARY_IF_OFFLINE]):
-1. Verify 4-axis + source-type diversity (>=30–40 scanned sources incl. >=20 papers + 10–20 blogs/reports/OpenReview/repos, >=3 effective non-overlapping orthogonal basins tailored to [INTEREST_AREAS], >=2 concept primitives, >=3–5 critiques, bleeding-edge + canonical + foundational horizons). Refine/split/rename basins if Jaccard overlap >0.7 or sharper orthogonal levers emerge.
-2. Extract ALL genuinely distinct macro debates that actually emerge from the harvested papers, blogs, lab reports, OpenReview critiques, and repos (typically 3–8—zero arbitrary count, zero padding). Every debate MUST cite >=2–3 real harvested sources (ideally pro vs. critique), decompose its underlying assumptions from first principles (invariant vs. untested_linchpin / fragile_convention), and show a compact apparatus fitting [USER_RESOURCES].
-3. Select the top 10–18 sources across those debates (including >=4 critiques AND top lab technical reports, researcher blogs, OpenReview threads, and repo post-mortems). SPAWN 5–8+ PARALLEL ml-frontier-scout subagents (FULL_TEXT_DIGEST_READER mode) IN ONE TURN—assigning ONLY 2–3 specific sources per scout so each actually reads full experiment tables, appendices, blog post-mortems, and OpenReview rebuttals instead of skimming in one thread! Merge verified digests into full_text_digests.md (>=8 full texts on main_spotlight_oral, >=4 on workshop_oral), save frontier_map.md, and update hypothesis_ledger.md (counts, grey_lit_sources_checked, scout count, basins, concept primitives, URLs):
-Basin | Concept Primitive | Source Type (paper/tech_report/blog/openreview/repo) | Source & Year | Stance (Pro/Critique) | Widely Assumed Claim | Atomic Assumptions (invariant / verified / untested_linchpin / fragile_convention) | Strongest Public Baseline | Exact Public Dataset & Disk GB | Documented Contradiction or Crack | Provenance ([FULL TEXT READ] / [BLOG / NON-PEER-REVIEWED] / [ABSTRACT ONLY])
+1. Verify Turn-0 retrieval diversity (>=30–40 scanned sources incl. >=20 papers + 10–20 blogs/reports/OpenReview/repos, >=3 non-overlapping retrieval probes, >=2 concept primitives, >=3–5 critiques, bleeding-edge + canonical + foundational horizons).
+2. Discover Orthogonal Basins STRICTLY BOTTOM-UP From the Harvested Corpus (ZERO Pre-Baked Menu, ZERO Fixed Count!): Cluster the actual Turn-0 papers, lab reports, blogs, OpenReview critiques, and repos around the real empirical fault lines, citation neighborhoods, competing causal levers, and Pro-vs-Critique clashes observed in the corpus. Let BOTH the basin names and the number of basins emerge purely from the data! Tag each source's corpus-derived "emergent_basins" in lit_clustered.json and run `lit_harvest.py audit-corpus --input lit_clustered.json --mode emergent_basins` to verify empirical separation (Jaccard < 0.7; merge overlapping clusters, or run missing synonym/critique probes if <2 orthogonal clusters emerge).
+3. Extract ALL genuinely distinct macro debates supported by >=2–3 real harvested sources (ideally pro vs. critique), decompose underlying assumptions from first principles (invariant vs. untested_linchpin / fragile_convention), and map each debate to a compact apparatus fitting [USER_RESOURCES].
+4. Select the highest-signal sources spanning all emergent debates (including >=4 critiques AND top lab reports, blogs, OpenReview threads, and repo post-mortems). SPAWN 1 PARALLEL ml-frontier-scout (FULL_TEXT_DIGEST_READER) PER 2–3 ASSIGNED SOURCES IN ONE TURN so each genuinely reads full tables, appendices, blog post-mortems, and OpenReview rebuttals! Merge verified digests into full_text_digests.md (>=8 full texts on main_spotlight_oral, >=4 on workshop_oral), save frontier_map.md, and update hypothesis_ledger.md:
+Emergent Basin | Concept Primitive | Source Type (paper/tech_report/blog/openreview/repo) | Source & Year | Stance (Pro/Critique) | Widely Assumed Claim | Atomic Assumptions (invariant / verified / untested_linchpin / fragile_convention) | Strongest Public Baseline | Exact Public Dataset & Disk GB | Documented Contradiction or Crack | Provenance ([FULL TEXT READ] / [BLOG / NON-PEER-REVIEWED] / [ABSTRACT ONLY])
 
 Rules: Exclude baselines/datasets violating [USER_RESOURCES]; NEVER mark an unverified blog/marketing claim as verified without inspected controlled evidence (treat it as untested_linchpin or fragile_convention); admit plainly whenever full text was not read; tag recalled facts [UNVERIFIED — CHECK MANUALLY].
 ```
 
 ---
 
-## Turn 2: 2×2 Hindsight-Obvious Gap Filter + Parallel Bridge & Grey-Lit Scouts (4–6+ Scouts)
+## Turn 2: 2×2 Hindsight-Obvious Gap Filter + Dynamic Unchained Donor-Field & Grey-Lit Scouts
 
 ```text
-From frontier_map.md and full_text_digests.md, reason from first principles to break each candidate gap into atomic assumptions (invariant | verified | untested_linchpin | fragile_convention)—verifying zero invariant/verified premises are already falsified in frontier_map.md—and extract 3–5 macro gaps spanning >=2 distinct basins where testing ONE untested_linchpin or deleting ONE fragile_convention yields a standout Spotlight/Oral paper within [USER_RESOURCES]. Do NOT propose methods yet.
+From frontier_map.md and full_text_digests.md, reason from first principles to break each candidate gap into atomic assumptions (invariant | verified | untested_linchpin | fragile_convention)—verifying zero invariant/verified premises are already falsified in frontier_map.md—and extract macro gaps spanning >=2 corpus-emergent basins where testing ONE untested_linchpin or deleting ONE fragile_convention yields a standout Spotlight/Oral paper within [USER_RESOURCES]. Do NOT propose methods yet.
 
 Before keeping ANY gap, apply the 4 Spotlight/Oral Filters (for BOTH main_spotlight_oral and workshop_oral) and DELETE failures immediately:
 1. <=12-Word Title / <=20-Word Hallway Filter: Can the core insight distill into a crisp <=12-word paper title and <=20-word hallway pitch without jargon stacks?
@@ -61,22 +66,22 @@ Before keeping ANY gap, apply the 4 Spotlight/Oral Filters (for BOTH main_spotli
 3. Anti-Variation / Anti-Patchwork Filter: Reject same-subfield variations, 4-adjective stacks, micro-percentile subsets, and lazy same-subfield "bolt X + Y" mashups—while welcoming structural cross-domain bridges that DELETE complexity.
 4. High-Stakes Filter: Does it change how practitioners train, prompt, evaluate, or spend compute/API dollars?
 
-NEXT, strip all ML/model brand names from each surviving untested_linchpin down to its pure domain-neutral concept_primitive and SPAWN 4–6+ PARALLEL ml-frontier-scout subagents IN ONE TURN:
-- 3–4 BRIDGE_DONOR_SCOUTs assigned to DISTINCT seemingly unrelated disciplines (hunting donor papers AND seminal engineering write-ups/repos)
-- 1–2 grey-lit reality-check scouts checking whether any surviving untested_linchpin is already answered or debunked in frontier lab blogs, system cards, OpenReview critiques, or GitHub issue trackers!
-Merge into bridge_queries.json + bridge_grey_lit.json and run `lit_harvest.py search --queries-file bridge_queries.json --extra-sources bridge_grey_lit.json --per-query 6 --mode bridge --output lit_bridges.json --markdown-out lit_bridges.md` (auto-unchained from ML --arxiv-cats; append verified bridges & grey-lit checks to frontier_map.md).
+NEXT, strip all domain/model brand names from each surviving untested_linchpin down to its pure domain-neutral concept_primitive, run an UNCHAINED cross-field probe (zero category filter) to discover dynamically WHICH unrelated disciplines actually publish on that exact primitive (ZERO preset donor-field menu!), and SPAWN PARALLEL ml-frontier-scout subagents IN ONE TURN:
+- 1 BRIDGE_DONOR_SCOUT per dynamically discovered unrelated discipline (hunting donor papers AND seminal engineering write-ups/repos)
+- 1–2 grey-lit reality-check scouts checking whether any surviving untested_linchpin is already answered or debunked in active lab blogs, system cards, OpenReview critiques, or GitHub issue trackers!
+Merge into bridge_queries.json + bridge_grey_lit.json and run `lit_harvest.py search --queries-file bridge_queries.json --extra-sources bridge_grey_lit.json --per-query 6 --mode bridge --output lit_bridges.json --markdown-out lit_bridges.md` (append verified bridges & grey-lit checks to frontier_map.md).
 
 If literature + grey-lit are thin, suggest ONE tiny exploratory probe (50–200 examples on a dedicated discovery split logged in hypothesis_ledger.md—NEVER the final evaluation split!) that I can run before Turn 3.
 ```
 
 ---
 
-## Turn 3: Strictly Isolated Parallel Basin/Bridge Ideation (4–6+ `ml-basin-ideator`s → `candidates.json`)
+## Turn 3: Dynamic Strictly Isolated Parallel Basin/Bridge Ideation (`ml-basin-ideator`s → `candidates.json`)
 
 ```text
-Do NOT brainstorm competing hypotheses sequentially in one thread! SPAWN 4–6+ STRICTLY ISOLATED ml-basin-ideator subagents IN PARALLEL IN ONE TURN (zero visibility into sibling ideators!) using our surviving macro gaps ([PASTE_GAPS_OR_PROBE_SLICES]):
-- 2–3 ORTHOGONAL_BASIN_SYNTHESIS ideators (1 per surviving orthogonal basin derived from [INTEREST_AREAS], receiving ONLY its assigned basin's slice of frontier_map.md + full_text_digests.md incl. relevant blogs/reports/OpenReview critiques)
-- 1–2 CROSS_DOMAIN_BRIDGE_SYNTHESIS ideators (1 per verified Turn-2 distant donor field—ONLY if genuine structural bridges survived Turn 2; zero decorative analogies!)
+Do NOT brainstorm competing hypotheses sequentially in one thread! SPAWN STRICTLY ISOLATED ml-basin-ideator subagents IN PARALLEL IN ONE TURN scaled dynamically to Turn 1 & Turn 2 (zero visibility into sibling ideators!) using our surviving macro gaps ([PASTE_GAPS_OR_PROBE_SLICES]):
+- 1 ORTHOGONAL_BASIN_SYNTHESIS ideator per surviving corpus-emergent basin from Turn 1 (receiving ONLY its assigned basin's slice of frontier_map.md + full_text_digests.md incl. relevant blogs/reports/OpenReview critiques)
+- 1 CROSS_DOMAIN_BRIDGE_SYNTHESIS ideator per verified Turn-2 dynamically discovered donor field (ONLY if genuine structural bridges survived Turn 2; zero decorative analogies!)
 - 1 MUNDANE_CONFOUNDER_DESIGNER ideator designing the sharpest matched-cost mundane baseline (is_mundane_baseline=true) & negative control!
 (Allow any ideator to emit an honest ABSTAIN if its basin/bridge cannot clear Spotlight/Oral hindsight-obviousness.)
 
@@ -112,7 +117,7 @@ Using the parallel Devil's Advocate autopsy panel above, update hypothesis_ledge
 1. Spawn 2–3 PARALLEL ml-frontier-scout subagents scanning the untouched jump basin, distant-field donor literature, AND relevant blogs/lab reports/OpenReview critiques into jump_queries.json + jump_grey_lit.json, and run `lit_harvest.py search --queries-file jump_queries.json --extra-sources jump_grey_lit.json --per-query 8 --sort relevance --snowball-top 2 --mode basin_jump --output lit_jump.json --markdown-out lit_jump.md`.
 2. Spawn 3–5 STRICTLY ISOLATED ml-basin-ideator subagents IN PARALLEL (zero sibling visibility):
    - Jump A (CONSENSUS_INVERSION_SYNTHESIS): Negate a major belief in [INTEREST_AREAS] into a bold, simple hypothesis.
-   - Jump B (ORTHOGONAL_BASIN_SYNTHESIS): Untouched orthogonal basin AND distinct concept_primitive derived from [INTEREST_AREAS].
+   - Jump B (ORTHOGONAL_BASIN_SYNTHESIS): Untouched corpus-emergent basin (or freshly discovered lever from unanchored scouting) AND distinct concept_primitive.
    - Jump C (CROSS_DOMAIN_BRIDGE_SYNTHESIS): Clean, proven invariant from a SEEMINGLY UNRELATED discipline that deletes complexity so the idea feels surprising ex ante yet inevitable in hindsight.
    - Mundane Designer (MUNDANE_CONFOUNDER_DESIGNER): Sharpest matched-cost mundane baseline.
 Verify distinct {up, down, flat} Same-Test predictions and save updated candidates.json. Honesty Gate: if nothing clears [TARGET_TRACK] + [USER_RESOURCES], output "NO SPOTLIGHT-CALIBER HYPOTHESIS YET" (or "NO WORKSHOP-ORAL HYPOTHESIS YET") and stop.

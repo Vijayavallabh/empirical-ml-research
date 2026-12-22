@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.13.0"
+EXPECTED_VERSION = "3.14.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -141,6 +141,19 @@ class TestPluginStructure(unittest.TestCase):
         ip_text = (ROOT / "skills" / "ml-result-iteration" / "references" / "iteration-playbooks.md").read_text(encoding="utf-8")
         self.assertNotIn("lit_harvest.py --mode", ip_text)
         self.assertNotIn("lit_harvest.py --sort", ip_text)
+
+        # v3.14.0 anti-static-taxonomy checks: ZERO pre-baked domain basin lookup tables or hardcoded --arxiv-cats defaults
+        ar_text = (ROOT / "skills" / "ml-spotlight-hypothesis" / "references" / "archetypes-and-resources.md").read_text(encoding="utf-8")
+        for static_slug in (
+            "reward_and_verifier_design",
+            "sim_to_real_and_embodiment_transfer",
+            "symmetry_and_physical_inductive_bias",
+            "feature_geometry_and_superposition",
+            "Illustrative Examples",
+        ):
+            self.assertNotIn(static_slug, ar_text, f"Static pre-baked basin list '{static_slug}' must not appear in archetypes-and-resources.md")
+        sk1_text = (ROOT / "skills" / "ml-spotlight-hypothesis" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertNotIn("--arxiv-cats cs.LG", sk1_text, "Turn-0 wide_scan must stay unchained without hardcoded ML --arxiv-cats")
 
     def test_both_reference_schemas_pass_with_zero_errors_and_warnings(self):
         for schema_path in (SPEC_SCHEMA, NEXT_ROUND_SCHEMA):
@@ -1305,6 +1318,53 @@ class TestLitHarvester(unittest.TestCase):
             cli_rep = json.loads(cli_res.stdout)
             self.assertEqual(cli_rep["paper_sources"], 1)
             self.assertEqual(cli_rep["non_paper_sources"], 4)
+
+    def test_v314_unanchored_wide_scan_and_emergent_basins_clustering(self):
+        mod = _load_module("lit_harvest_v314", LIT_HARVEST)
+        cur_yr = datetime.date.today().year
+
+        # 1. Pure unanchored Turn-0 retrieval probes (probe:*) pass wide_scan without pre-invented basins!
+        probes = ["probe:landscape", "probe:bleeding_edge", "probe:critique", "probe:synonym", "probe:reports_blogs"]
+        unanchored = []
+        for i in range(35):
+            ax = probes[i % len(probes)]
+            is_grey = ax == "probe:reports_blogs"
+            unanchored.append({
+                "title": f"Unanchored Frontier Source Number {i} Analysis",
+                "url": f"https://example.org/src/{i}",
+                "source_type": "blog" if is_grey else "paper",
+                "year": cur_yr if i % 3 == 0 else (cur_yr - 5 if i % 3 == 1 else cur_yr - 2),
+                "abstract": "Method fails to outperform baseline under matched compute." if i % 5 == 0 else "Empirical study.",
+                "matched_axes": [ax],
+                "matched_concepts": [f"concept_primitive_{i % 3}"],
+                "sources": ["web_grey_lit"] if is_grey else ["openalex"],
+            })
+        merged_u = mod.merge_and_deduplicate(unanchored, current_year=cur_yr)
+        rep_u = mod.audit_corpus_diversity(merged_u, mode="wide_scan")
+        self.assertEqual(rep_u["clustering_stage"], "unanchored_wide_scan")
+        self.assertEqual(rep_u["distinct_retrieval_probes"], 5)
+        self.assertEqual(rep_u["warnings"], [])
+
+        # 2. Raw probe:* labels CANNOT spoof Turn-1 --mode emergent_basins!
+        rep_unclustered = mod.audit_corpus_diversity(merged_u, mode="emergent_basins")
+        self.assertTrue(any("No bottom-up emergent basins tagged" in w for w in rep_unclustered["warnings"]))
+
+        # 3. Bottom-up corpus-emergent basins pass --mode emergent_basins cleanly when Jaccard < 0.7,
+        #    and warn when two emergent clusters collapse to the exact same sources!
+        for idx, rec in enumerate(merged_u):
+            rec["emergent_basins"] = [f"corpus_cluster_{idx % 3}"]
+        rep_eb = mod.audit_corpus_diversity(merged_u, mode="emergent_basins")
+        self.assertEqual(rep_eb["clustering_stage"], "bottom_up_emergent_basins")
+        self.assertEqual(rep_eb["distinct_basins"], 3)
+        self.assertEqual(rep_eb["warnings"], [])
+
+        collapsed = json.loads(json.dumps(merged_u[:10]))
+        for rec in collapsed:
+            rec["emergent_basins"] = ["fake_split_a", "fake_split_b"]
+        rep_col = mod.audit_corpus_diversity(collapsed, mode="emergent_basins")
+        self.assertEqual(rep_col["distinct_basins"], 1)
+        self.assertTrue(any("High basin overlap" in w for w in rep_col["warnings"]))
+        self.assertTrue(any("Low emergent basin separation" in w for w in rep_col["warnings"]))
 
 
 if __name__ == "__main__":

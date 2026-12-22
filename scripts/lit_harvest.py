@@ -34,7 +34,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/3.13.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/3.14.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 VALID_SOURCE_TYPES = {
     "paper",
@@ -93,6 +93,14 @@ BRIDGE_AXIS_PREFIXES = {
     "analogy",
 }
 
+PROBE_AXIS_PREFIXES = {
+    "probe",
+    "lens",
+    "sweep",
+    "seed",
+    "channel",
+}
+
 META_AXES = {
     "unspecified",
     "general",
@@ -101,7 +109,7 @@ META_AXES = {
     "synonym",
     "synonyms",
     "baseline",
-} | BRIDGE_AXIS_PREFIXES
+} | BRIDGE_AXIS_PREFIXES | PROBE_AXIS_PREFIXES
 
 TITLE_CRITICAL_RE = re.compile(
     r"\b("
@@ -308,6 +316,19 @@ def _detect_stance_signals(title: str, abstract: str) -> List[str]:
 
 def _axis_base(axis: str) -> str:
     return axis.split(":", 1)[0].strip().lower()
+
+
+def _strip_snowball_suffix(axis: str) -> str:
+    ax = (axis or "").strip().lower()
+    for suf in (":forward_cite", ":backward_ref"):
+        if ax.endswith(suf):
+            ax = ax[: -len(suf)]
+    return ax
+
+
+def _is_probe_axis(axis: str) -> bool:
+    clean = _strip_snowball_suffix(axis)
+    return ":" in clean and _axis_base(clean) in PROBE_AXIS_PREFIXES
 
 
 def _is_bridge_axis(axis: str) -> bool:
@@ -647,13 +668,19 @@ def snowball_openalex(
     by_basin: Dict[str, List[Dict[str, Any]]] = {}
     for oa, p in deduped_by_oa.items():
         axes = list(dict.fromkeys(oa_axes.get(oa, [])))
+        probe_candidates = [_strip_snowball_suffix(ax) for ax in axes if _is_probe_axis(ax)]
         real_candidates = [_axis_base(ax) for ax in axes if _axis_base(ax) not in META_AXES]
-        basin = real_candidates[0] if real_candidates else (_axis_base(axes[0]) if axes else "general")
+        if real_candidates:
+            basin = real_candidates[0]
+        elif probe_candidates:
+            basin = probe_candidates[0]
+        else:
+            basin = _axis_base(axes[0]) if axes else "general"
         by_basin.setdefault(basin, []).append(p)
     for blist in by_basin.values():
         blist.sort(key=lambda r: (_safe_int(r.get("cited_by_count")) or 0), reverse=True)
 
-    # Prefer real problem basins over meta-axes; order basins by max citation count (not alphabetically)
+    # Prefer real problem basins or explicit unanchored Turn-0 retrieval probes over bare meta-axes
     real_basins = [b for b in by_basin if b not in META_AXES]
     active_basins = real_basins if real_basins else list(by_basin.keys())
     basin_keys = sorted(
@@ -721,6 +748,9 @@ def _merge_two(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
     dst["matched_queries"] = list(dict.fromkeys(dst["matched_queries"] + src["matched_queries"]))
     dst["matched_concepts"] = _dedup_ci(dst.get("matched_concepts", []) + src.get("matched_concepts", []))
     dst["matched_assumptions"] = _dedup_ci(dst.get("matched_assumptions", []) + src.get("matched_assumptions", []))
+    merged_eb = _dedup_ci(dst.get("emergent_basins", []) + src.get("emergent_basins", []))
+    if merged_eb or "emergent_basins" in dst or "emergent_basins" in src:
+        dst["emergent_basins"] = merged_eb
     if dst.get("source_type", "paper") == "other" and src.get("source_type") not in (None, "", "other"):
         dst["source_type"] = src["source_type"]
     if not dst.get("arxiv_id") and src.get("arxiv_id"):
@@ -822,6 +852,7 @@ def merge_and_deduplicate(
             "matched_queries": list(dict.fromkeys(_as_str_list(p.get("matched_queries")))),
             "matched_concepts": _dedup_ci(_as_str_list(p.get("matched_concepts"))),
             "matched_assumptions": _dedup_ci(_as_str_list(p.get("matched_assumptions"))),
+            "emergent_basins": _dedup_ci(_as_str_list(p.get("emergent_basins")) + _as_str_list(p.get("basin"))),
             "full_text_read": bool(p.get("full_text_read", False)),
             "_manual_critical": bool(p.get("is_critical_or_negative", False)),
         }
@@ -930,6 +961,8 @@ def audit_corpus_diversity(
     concept_counts: Counter = Counter()
     assumption_counts: Counter = Counter()
     basin_paper_sets: Dict[str, Set[int]] = {}
+    probe_paper_sets: Dict[str, Set[int]] = {}
+    emergent_basin_sets: Dict[str, Set[int]] = {}
     scoop_axis_sets: Dict[str, Set[int]] = {}
     time_counts: Counter = Counter()
     source_counts: Counter = Counter()
@@ -948,6 +981,8 @@ def audit_corpus_diversity(
             seen_bases.add(b)
             if _is_bridge_axis(ax):
                 bridge_paper_indices.add(idx)
+            if _is_probe_axis(ax):
+                probe_paper_sets.setdefault(_strip_snowball_suffix(ax), set()).add(idx)
             full_ax = ax.strip().lower()
             if full_ax not in ("unspecified", "general"):
                 scoop_axis_sets.setdefault(full_ax, set()).add(idx)
@@ -955,6 +990,18 @@ def audit_corpus_diversity(
             base_basin_counts[b] += 1
             if b not in META_AXES:
                 basin_paper_sets.setdefault(b, set()).add(idx)
+
+        raw_eb = _dedup_ci(_as_str_list(p.get("emergent_basins")) + _as_str_list(p.get("basin")))
+        if raw_eb:
+            for eb in raw_eb:
+                eb_slug = re.sub(r"[^a-z0-9]+", "_", eb.strip().lower()).strip("_")
+                if eb_slug and eb_slug not in META_AXES and not _is_probe_axis(eb):
+                    emergent_basin_sets.setdefault(eb_slug, set()).add(idx)
+        else:
+            for b in seen_bases:
+                if b not in META_AXES:
+                    emergent_basin_sets.setdefault(b, set()).add(idx)
+
         for cp in _dedup_ci(_as_str_list(p.get("matched_concepts"))):
             concept_counts[cp.lower()] += 1
         for asm in _dedup_ci(_as_str_list(p.get("matched_assumptions"))):
@@ -976,7 +1023,25 @@ def audit_corpus_diversity(
     total = len(papers)
     non_paper_sources = sum(v for k, v in source_type_counts.items() if k != "paper")
     paper_sources = source_type_counts.get("paper", 0)
-    active_sets = scoop_axis_sets if mode == "scoop_check" else basin_paper_sets
+
+    clustering_stage = mode
+    if mode == "scoop_check":
+        active_sets = scoop_axis_sets
+    elif mode == "emergent_basins":
+        active_sets = emergent_basin_sets
+        clustering_stage = "bottom_up_emergent_basins"
+    elif mode == "wide_scan":
+        if probe_paper_sets and not basin_paper_sets:
+            active_sets = probe_paper_sets
+            clustering_stage = "unanchored_wide_scan"
+        elif probe_paper_sets and basin_paper_sets:
+            active_sets = {**basin_paper_sets, **probe_paper_sets}
+            clustering_stage = "mixed_wide_scan"
+        else:
+            active_sets = basin_paper_sets
+            clustering_stage = "pretagged_wide_scan"
+    else:
+        active_sets = basin_paper_sets
 
     # Check high Jaccard overlap across supposedly distinct basins/axes (incl. identical small sets)
     bnames = sorted(active_sets.keys())
@@ -989,8 +1054,9 @@ def audit_corpus_diversity(
                 jacc = len(s1 & s2) / union
                 if (union >= 2 and jacc > 0.7) or (s1 == s2):
                     overlap_edges.append((bnames[i], bnames[j]))
+                    lbl = "retrieval-probe" if clustering_stage == "unanchored_wide_scan" else "basin"
                     warnings.append(
-                        f"High basin overlap (Jaccard={jacc:.2f}) between '{bnames[i]}' and '{bnames[j]}'; queries are returning near-identical papers."
+                        f"High {lbl} overlap (Jaccard={jacc:.2f}) between '{bnames[i]}' and '{bnames[j]}'; queries are returning near-identical papers."
                     )
 
     distinct_basins = _count_effective_basins(active_sets, overlap_edges)
@@ -998,7 +1064,7 @@ def audit_corpus_diversity(
     if mode == "wide_scan":
         if total < 30:
             warnings.append(
-                f"Shallow wide scan: only {total} unique sources harvested (target 40-80 papers + 10-20 blogs/reports/OpenReview/repos across >=3 basins via parallel ml-frontier-scout subagents before deep-reading 8-15 full texts)."
+                f"Shallow wide scan: only {total} unique sources harvested (target 40-80 papers + 10-20 blogs/reports/OpenReview/repos via parallel ml-frontier-scout subagents before bottom-up Turn-1 clustering and full-text reading)."
             )
         if total >= 30 and paper_sources < 20:
             warnings.append(
@@ -1009,9 +1075,14 @@ def audit_corpus_diversity(
                 "No non-paper frontier sources (blogs, lab technical reports, OpenReview critiques, or public repos) merged; pair papers with 10-20 high-signal grey-lit sources via parallel scouts + --extra-sources."
             )
         if distinct_basins < 3:
-            warnings.append(
-                f"Low basin diversity: only {distinct_basins} effective non-overlapping problem basin(s) covered (target >=3 orthogonal interest-area basins; meta-axes like 'critique'/'bridge' do not count as problem basins)."
-            )
+            if clustering_stage == "unanchored_wide_scan":
+                warnings.append(
+                    f"Narrow Turn-0 exploratory sweep: only {distinct_basins} effective non-overlapping retrieval probe(s) covered (target >=3 distinct probe lenses such as probe:landscape, probe:bleeding_edge, probe:critique, probe:synonym, probe:reports_blogs)."
+                )
+            else:
+                warnings.append(
+                    f"Low basin diversity: only {distinct_basins} effective non-overlapping problem basin(s) covered (prefer unanchored Turn-0 retrieval probes like probe:landscape/probe:critique/probe:synonym and discover emergent basins bottom-up at Turn 1; bare meta-axes like 'critique'/'bridge' do not count)."
+                )
         if len(concept_counts) < 2:
             warnings.append(
                 f"Weak concept-space decomposition: only {len(concept_counts)} concept_primitive(s) tagged in wide_scan (pass structured {{axis, concept_primitive, target_assumption, query}} entries via --queries-file to search in first-principles concept space)."
@@ -1024,6 +1095,23 @@ def audit_corpus_diversity(
             warnings.append(f"Scoop risk: only {time_counts.get('bleeding_edge', 0)} bleeding-edge source(s) from the last 0-1 years.")
         if time_counts.get("foundational", 0) < 1:
             warnings.append("Missing foundational grounding: 0 sources >=4 years old found (use --snowball-top or classic queries to avoid reinventing prior work).")
+    elif mode == "emergent_basins":
+        if not emergent_basin_sets:
+            warnings.append(
+                "No bottom-up emergent basins tagged on corpus records ('emergent_basins' or 'basin'); cluster the Turn-0 corpus dynamically from observed causal levers before auditing."
+            )
+        elif distinct_basins < 2:
+            warnings.append(
+                f"Low emergent basin separation: only {distinct_basins} effective non-overlapping corpus-derived basin(s) found (Jaccard < 0.7); verify whether Turn-0 retrieval missed a synonym/critique/grey-lit channel before assuming the space has only one lever."
+            )
+        if critical_count < 3:
+            warnings.append(
+                f"Echo-chamber risk across emergent basins: only {critical_count} critical/negative/critique source(s) detected."
+            )
+        if non_paper_sources == 0:
+            warnings.append(
+                "No non-paper frontier sources (blogs, lab reports, OpenReview, or repos) present in the clustered corpus."
+            )
     elif mode == "scoop_check":
         if total < 10:
             warnings.append(
@@ -1062,11 +1150,14 @@ def audit_corpus_diversity(
 
     return {
         "mode": mode,
+        "clustering_stage": clustering_stage,
         "total_unique_papers": total,
         "paper_sources": paper_sources,
         "non_paper_sources": non_paper_sources,
         "source_type_counts": dict(source_type_counts),
         "distinct_basins": distinct_basins,
+        "distinct_retrieval_probes": len(probe_paper_sets),
+        "emergent_basin_counts": {k: len(v) for k, v in emergent_basin_sets.items()},
         "raw_named_basins": len(active_sets),
         "bridge_papers": len(bridge_paper_indices),
         "concept_primitives_covered": len(concept_counts),
@@ -1365,7 +1456,7 @@ def main() -> int:
     p_search.add_argument("--since-year", type=int, default=None, help="Optional lower publication year bound.")
     p_search.add_argument("--sort", choices=["relevance", "cited", "recent"], default=None, help="Sort priority (default: relevance; scoop_check defaults to recent output ordering unless overridden).")
     p_search.add_argument("--snowball-top", type=int, default=0, help="Snowball backward/forward citations on top-K OpenAlex hits round-robin across basins.")
-    p_search.add_argument("--mode", choices=["wide_scan", "scoop_check", "basin_jump", "bridge"], default="wide_scan", help="Diversity quota mode.")
+    p_search.add_argument("--mode", choices=["wide_scan", "emergent_basins", "scoop_check", "basin_jump", "bridge"], default="wide_scan", help="Diversity quota mode.")
     p_search.add_argument("--sleep", type=float, default=0.5, help="Polite delay seconds for OpenAlex (arXiv automatically enforces >=3.0s).")
     p_search.add_argument("--extra-sources", action="append", default=[], help="Optional JSON file(s) of web grey-lit sources (blogs, lab tech reports, OpenReview critiques, public repos) to merge & audit alongside papers.")
     p_search.add_argument("--md-limit", type=int, default=100, help="Max sources to include in Markdown table (default: 100).")
@@ -1376,7 +1467,7 @@ def main() -> int:
     p_audit = sub.add_parser("audit-corpus", help="Audit an existing harvested JSON corpus offline against diversity quotas (optionally merging --extra-sources).")
     p_audit.add_argument("--input", required=True, help="Path to harvested JSON file.")
     p_audit.add_argument("--extra-sources", action="append", default=[], help="Optional JSON file(s) of grey-lit blogs/reports/OpenReview/repos to merge before auditing.")
-    p_audit.add_argument("--mode", choices=["wide_scan", "scoop_check", "basin_jump", "bridge"], default="wide_scan")
+    p_audit.add_argument("--mode", choices=["wide_scan", "emergent_basins", "scoop_check", "basin_jump", "bridge"], default="wide_scan")
     p_audit.add_argument("--output", default=None, help="Optional path to write merged JSON.")
     p_audit.add_argument("--markdown-out", default=None, help="Optional path to write merged Markdown summary.")
     p_audit.add_argument("--md-limit", type=int, default=100, help="Max sources in Markdown output (default: 100).")

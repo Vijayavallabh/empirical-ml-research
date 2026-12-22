@@ -50,10 +50,10 @@
     "parallel_da_panel_size": 3,
     "parallel_sac_panel_size": 2,
     "subagent_roles_summary": [
-      "Turn 0: 5 parallel ml-frontier-scout subagents (3 orthogonal basins + lab blogs/tech reports + OpenReview/GitHub critique scout)",
-      "Turn 1: 5 parallel FULL_TEXT_DIGEST_READER scouts reading 12 papers + 14 grey-lit blogs/reports/OpenReview threads",
-      "Turn 2: 4 parallel BRIDGE_DONOR_SCOUT + grey-lit reality-check scouts across distributed systems, statistics, and econometrics",
-      "Turn 3: 5 strictly isolated ml-basin-ideator subagents (3 basin specialists + 1 cross-domain bridge synthesizer + 1 mundane confounder designer)",
+      "Turn 0: 6 parallel ml-frontier-scout subagents (unanchored retrieval lenses: landscape, bleeding_edge, critique, synonym, reports_blogs, openreview_repos — zero pre-baked basins)",
+      "Turn 1: bottom-up emergent basin clustering from harvested corpus (--mode emergent_basins) + 5 parallel FULL_TEXT_DIGEST_READER scouts reading 12 papers + 14 grey-lit sources",
+      "Turn 2: unchained concept-primitive donor probe + 4 parallel BRIDGE_DONOR_SCOUT & grey-lit reality-check scouts on dynamically discovered fields",
+      "Turn 3: 5 strictly isolated ml-basin-ideator subagents (1 per corpus-emergent basin + 1 verified bridge synthesizer + 1 mundane confounder designer)",
       "Turn 5: 4 scoop/baseline scouts + 3 parallel single-mission ml-devils-advocate prosecutors + 2 parallel unanimous ml-sac-reviewer chairs",
       "Turn 6: 2 EXECUTION_GROUNDING_VERIFIER scouts confirming pinned snapshots, HumanEval+/MATH-500 split schemas, and live API pricing"
     ]

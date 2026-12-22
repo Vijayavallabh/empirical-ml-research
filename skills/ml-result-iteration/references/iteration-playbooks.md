@@ -129,7 +129,7 @@ Execute in order:
 2. Parallel Concept-Space & Grey-Lit Frontier Swarm (3–5 ml-frontier-scout subagents IN ONE TURN): Strip the broken assumption and error-slice bottleneck into domain-neutral concept_primitive + target_assumption probes across Scout 1 (academic papers), Scout 2 (recent lab blogs, technical reports & system cards), Scout 3 (OpenReview critiques), Scout 4 (GitHub repos & benchmark issue trackers), and Scout 5 (FULL_TEXT_DIGEST_READER on top 2–3 hits). Save grey-lit into round_grey_lit.json and run `lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --sort relevance --snowball-top 2 --mode basin_jump --output lit_round_check.json --markdown-out lit_round_check.md` (or `--mode scoop_check --since-year <YYYY-1>` when checking a consensus-refutation null).
 3. Strictly Isolated Parallel Ideation (3–4 ml-basin-ideator subagents IN ONE TURN, zero sibling visibility):
    - Ideator 1: CONSENSUS_INVERSION_SYNTHESIS ONLY if TOST equivalence/non-superiority (`audit_results_log.py --expected-outcome equivalence|non_superiority --equivalence-margin <delta>`) cleanly refutes a major consensus (strictly once at consec == 2, consensus_refutation_pivot=true)
-   - Ideator 2: ORTHOGONAL_BASIN_SYNTHESIS on an UNTOUCHED orthogonal basin & new concept_primitive derived from [INTEREST_AREAS]
+   - Ideator 2: ORTHOGONAL_BASIN_SYNTHESIS on an UNTOUCHED corpus-emergent basin (or freshly discovered lever from unanchored scouting if all Turn-1 basins are exhausted!) & new concept_primitive
    - Ideator 3: CROSS_DOMAIN_BRIDGE_SYNTHESIS importing a clean invariant from a seemingly unrelated domain (or honest ABSTAIN)
    - Ideator 4: MUNDANE_CONFOUNDER_DESIGNER building the sharpest matched-cost mundane baseline & negative control
    All proposals MUST evaluate on a DISJOINT fresh evaluation_split_id with crisp <=12-word distilled_title and 2–5 atomic first_principles_assumptions.
@@ -171,7 +171,7 @@ Execute in order:
 3. Spawn 3–4 PARALLEL ml-frontier-scout subagents checking papers, blogs, lab reports, OpenReview critiques, and GitHub issue trackers for known subgroup/cost anomalies (`round_queries.json` + `round_grey_lit.json` via `lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --sort relevance --snowball-top 2 --mode basin_jump --output lit_round_check.json --markdown-out lit_round_check.md` if jumping).
 4. Spawn 3–4 STRICTLY ISOLATED ml-basin-ideator subagents IN PARALLEL (disjoint fresh evaluation_split_id, <=12w distilled_title, atomic first_principles_assumptions, target_assumption_ids):
    - Track 1 (ONLY if streak < 2): Clean general regime-boundary law or simpler cost-matched redesign restoring <=10% spend & guardrail parity
-   - Track 2 (Escape Hatch): Untouched orthogonal [INTEREST_AREAS] basin jump + cross-domain bridge turning the failing slice into an evaluation_expose or consensus_refutation
+   - Track 2 (Escape Hatch): Untouched corpus-emergent basin jump (or fresh unanchored lever) + cross-domain bridge turning the failing slice into an evaluation_expose or consensus_refutation
    - Mundane Designer: Sharpest matched-cost baseline & control
 5. Draft next_round_spec.json, run a parallel 2–3 PRE_RUN_RED_TEAM DA panel + parallel 2-chair unanimous ml-sac-reviewer panel + live grounding verifier if new splits/repos added, record all audits + subagent_coverage_audit, validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and update hypothesis_ledger.md.
 ```

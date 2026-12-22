@@ -65,50 +65,42 @@ In fast-moving empirical ML and AI-agent fields, arXiv alone misses critical pra
 | `source_type` | Examples | Uniquely Strong At | Bias / Failure Mode | Epistemic Rule in Assumption Tracker |
 | :--- | :--- | :--- | :--- | :--- |
 | `paper` | NeurIPS/ICLR/ICML proceedings, arXiv preprints, foundational cross-field papers | Controlled ablations, formal theory, peer-reviewed baselines | Slow publication lag; positive-result publication bias | Label `verified` only after reading full-text tables/limitations (`[FULL TEXT READ]`) |
-| `tech_report` | Frontier lab technical reports, model/system cards, Epoch AI / AllenAI / DeepSeek / Qwen reports | Real scaling bottlenecks, frontier failure modes, post-training & eval realities | Often lacks open data/code or cherry-picks eval splits | Tag `[REPORT]`; treat controlled numbers as `verified` only if methodology/splits are transparent, else `untested_linchpin` |
-| `blog` | Researcher blogs, engineering post-mortems (e.g., Interconnects, Karpathy, Weng, Raschka, Dettmers, vLLM/HF engineering blogs) | Tacit failure modes, honest negative results, 5-line practical baselines, un-arXived scoops | Non-peer-reviewed; small-N anecdotes or hype demos | Tag `[BLOG / NON-PEER-REVIEWED]`; **NEVER mark `verified` without independent empirical proof**—prime fuel for `untested_linchpin` or `consensus_refutation`! |
-| `openreview` | OpenReview reviews, author rebuttals, rejected papers, public area-chair meta-reviews | Documented flaws, missing baselines, failed replications, reviewer skepticism | Occasionally noisy individual reviews | Tag `[OPENREVIEW]`; invaluable for Turn-1 critique balance & Turn-5 reviewer-objection anticipation |
+| `tech_report` | Frontier lab technical reports, model/system cards, and institutional research reports active in the user's `interest_areas` | Real scaling bottlenecks, frontier failure modes, post-training & eval realities | Often lacks open data/code or cherry-picks eval splits | Tag `[REPORT]`; treat controlled numbers as `verified` only if methodology/splits are transparent, else `untested_linchpin` |
+| `blog` | Researcher essays, engineering post-mortems, and practitioner blogs active in the user's `interest_areas` | Tacit failure modes, honest negative results, 5-line practical baselines, un-arXived scoops | Non-peer-reviewed; small-N anecdotes or hype demos | Tag `[BLOG / NON-PEER-REVIEWED]`; **NEVER mark `verified` without independent empirical proof**—prime fuel for `untested_linchpin` or `consensus_refutation`! |
+| `openreview` | OpenReview reviews, author rebuttals, rejected papers, public area-chair meta-reviews (or domain-equivalent review forums) | Documented flaws, missing baselines, failed replications, reviewer skepticism | Occasionally noisy individual reviews | Tag `[OPENREVIEW]`; invaluable for Turn-1 critique balance & Turn-5 reviewer-objection anticipation |
 | `repo_or_benchmark` | GitHub repos, benchmark issue trackers, leaderboard contamination audits, competition post-mortems | Exact dataset/column realities, harness bugs, contamination leaks, strongest public code baselines | Uncurated PRs or stale defaults | Tag `[REPO]`; verify exact commit/snapshot & columns before locking `spec.json` |
 
-### Per-Turn Parallel Subagent Swarm Map (Real Coverage & Diversity — Zero Pretending!)
+### Per-Turn Dynamic Parallel Subagent Swarm Map (Real Coverage — Zero Pre-Baked Taxonomies!)
 
-Never simulate multi-basin exploration, deep reading, multi-angle ideation, or adversarial review inside a single main thread. Launch independent read-only subagents **in parallel in the same turn** across all 4 specialized roles (`agents/*.md`), logging actual counts and roles into `subagent_coverage_audit`:
+Never simulate broad exploration, deep reading, multi-angle ideation, or adversarial review inside a single main thread, and **never pre-slice the research space into static buckets before reading the corpus**. Fan out read-only subagents **dynamically in parallel in the same turn** across all 4 specialized roles (`agents/*.md`), logging actual counts and roles into `subagent_coverage_audit`:
 
-| Turn / Step | Parallel Subagents Spawned (Same Turn) | Specialized Role & Mode | Papers + Blogs/Reports/OpenReview/Repos Coverage |
+| Turn / Step | Dynamic Parallel Subagent Fan-Out (Same Turn) | Specialized Role & Mode | Papers + Blogs/Reports/OpenReview/Repos Coverage |
 | :--- | :--- | :--- | :--- |
-| **Skill 1 · Turn 0** | **4–8+ parallel** | `ml-frontier-scout` (`BASIN_GREY_LIT_SCOUT`) | 1 scout per orthogonal basin + 1 lab tech-report/system-card scout + 1 OpenReview/GitHub critique scout → 40–80 papers + 10–20 grey-lit (`grey_lit.json`) |
-| **Skill 1 · Turn 1** | **5–8+ parallel** | `ml-frontier-scout` (`FULL_TEXT_DIGEST_READER`) | Only 2–3 assigned full sources per scout (papers, reports, blogs, OpenReview) → `full_text_digests.md` + Grey-Lit Epistemic Guard |
-| **Skill 1 · Turn 2** | **4–6+ parallel** | `ml-frontier-scout` (`BRIDGE_DONOR_SCOUT` + grey-lit check) | 3–4 distinct distant-field donor scouts (papers + engineering write-ups/repos) + 1–2 practitioner reality-check scouts → `lit_bridges.json` |
-| **Skill 1 · Turn 3** | **4–6+ parallel (strictly isolated)** | `ml-basin-ideator` (`ORTHOGONAL_BASIN`, `CROSS_DOMAIN_BRIDGE`, `MUNDANE_CONFOUNDER`) | 1 isolated ideator per basin/bridge (zero sibling visibility!) + 1 mundane baseline designer; honest `ABSTAIN` allowed |
-| **Skill 1 · Turn 4** | **2–3 DAs + 2–3 Scouts + 3–5 Ideators** | `ml-devils-advocate` (`DRIFT_AUTOPSY`) + `ml-frontier-scout` + `ml-basin-ideator` | Multi-lens drift autopsy → parallel jump-basin/grey-lit scouting → isolated Jump A/B/C + mundane ideators |
+| **Skill 1 · Turn 0** | **6+ parallel** *(scales with user interest phrases)* | `ml-frontier-scout` (`EXPLORATORY_LENS_SCOUT` — **ZERO pre-baked basins!**) | Partitioned strictly by **evidence lens** (`probe:landscape`, `probe:bleeding_edge`, `probe:critique`, `probe:synonym`, `probe:reports_blogs`, `probe:openreview_repos`, plus `seed:<user_phrase>`) → 40–80 papers + 10–20 grey-lit (`grey_lit.json`) |
+| **Skill 1 · Turn 1** | **1 scout per 2–3 top sources** *(typically 5–8+ parallel)* | Bottom-up clustering (`--mode emergent_basins`) → `ml-frontier-scout` (`FULL_TEXT_DIGEST_READER`) | Discover emergent orthogonal basins + their count **strictly from the Turn-0 corpus**, then deep-read full papers, reports, blogs & OpenReview threads → `full_text_digests.md` |
+| **Skill 1 · Turn 2** | **1 per dynamically discovered donor field + 1–2 grey-lit checks** | Unchained concept probe → `ml-frontier-scout` (`BRIDGE_DONOR_SCOUT` + grey-lit check) | Strip `untested_linchpin` to domain-free `concept_primitive` → discover which unrelated fields actually publish on it → fan out donor scouts + practitioner reality checks → `lit_bridges.json` |
+| **Skill 1 · Turn 3** | **1 per emergent basin + 1 per verified bridge + 1 mundane** | `ml-basin-ideator` (`ORTHOGONAL_BASIN`, `CROSS_DOMAIN_BRIDGE`, `MUNDANE_CONFOUNDER`) | Dynamically scaled strictly isolated ideators (zero sibling visibility!) matching the corpus-emergent basins + verified bridges; honest `ABSTAIN` allowed |
+| **Skill 1 · Turn 4** | **2–3 DAs + dynamic jump scouts + dynamic escape ideators** | `ml-devils-advocate` (`DRIFT_AUTOPSY`) + `ml-frontier-scout` + `ml-basin-ideator` | Multi-lens drift autopsy → parallel jump scouting on untouched corpus-emergent basins (or fresh unanchored sweep) → isolated Jump A/B/C + mundane ideators |
 | **Skill 1 · Turn 5** | **3–5 Scouts → 3–4 DAs → 2 SAC Chairs** | `SCOOP_AND_BASELINE_SCOUT` → `PRE_RUN_RED_TEAM` panel → 2-chair `ml-sac-reviewer` | Parallel paper/blog/OpenReview/repo scoop-check → 3–4 single-mission DAs on drafted `spec.json` → 2 unanimous SAC chairs |
-| **Skill 1 · Turn 6** | **1–2 parallel** | `ml-frontier-scout` (`EXECUTION_GROUNDING_VERIFIER`) | Live verification of Hugging Face/benchmark split names, columns, GitHub baseline commits, pinned model snapshots & API pricing |
+| **Skill 1 · Turn 6** | **1–2 parallel** | `ml-frontier-scout` (`EXECUTION_GROUNDING_VERIFIER`) | Live verification of dataset cards, split names, columns, GitHub baseline commits, pinned model snapshots & API pricing |
 | **Skill 2 · Steps 3 & 3.5** | **2–3 DAs + 3–5 Scouts** | `ml-devils-advocate` (`POST_RESULT_SKEPTIC`) + `ml-frontier-scout` | Multi-lens post-result skepticism + parallel paper/blog/report/OpenReview/GitHub-issue scouting on jumps, anomalies & Stage-B baselines |
-| **Skill 2 · Steps 4–5** | **3–4 Ideators → 2–3 DAs → 2 SAC + 1–2 Grounding** | `ml-basin-ideator` → `PRE_RUN_RED_TEAM` → 2-chair `ml-sac-reviewer` + `EXECUTION_GROUNDING_VERIFIER` | Parallel isolated Stage-B/Jump/Bridge/Mundane ideators → fresh pre-run DA panel → 2 unanimous SAC chairs + live split/repo check |
+| **Skill 2 · Steps 4–5** | **Dynamic ideators → 2–3 DAs → 2 SAC + 1–2 Grounding** | `ml-basin-ideator` → `PRE_RUN_RED_TEAM` → 2-chair `ml-sac-reviewer` + `EXECUTION_GROUNDING_VERIFIER` | Parallel isolated Stage-B/Jump/Bridge/Mundane ideators → fresh pre-run DA panel → 2 unanimous SAC chairs + live split/repo check |
 
 *(Platform rule: in **Claude Code**, call `Agent` in parallel with `empirical-ml-research:<role>`. In **Google Antigravity**, launch parallel `invoke_subagent` calls in one turn using `TypeName="self"` strictly read-only+web for `ml-frontier-scout`—since `research` has no network access—and `TypeName="research"` for offline `ml-basin-ideator`, `ml-devils-advocate`, and `ml-sac-reviewer`.)*
 
-## 2. Interest-Area-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
+## 2. Dynamic Bottom-Up Emergent Basin Discovery (Zero Static Menus!) & Contribution Archetypes
 
-**Orthogonal basins are NOT a fixed global menu—they MUST differ based on the researcher's broad `interest_areas` and be refined by the Turn 0–1 harvested literature.** Using a single fixed ML taxonomy either collapses distinct subfield debates into one coarse bucket or forces irrelevant buckets onto specialized domains.
+**NEVER pre-split or name orthogonal basins from LLM priors before reading the literature, and NEVER pull basin labels from a preset domain lookup table.** Pre-naming basins in Turn 0 anchors retrieval and downstream ideation to stale pretraining taxonomies instead of what the field is actually discovering and fighting over today.
 
-Derive **>=3 (typically 3–6) orthogonal basins** directly for `interest_areas` using this **3-part domain-agnostic orthogonality test**:
-1. **Distinct Causal Lever:** Each basin manipulates a fundamentally different experimental lever (not two hyperparameter tweaks of the same mechanism).
-2. **Independent Falsification:** Disproving a hypothesis in Basin A does NOT settle the core scientific question in Basin B.
-3. **Empirical Corpus Separation:** Retrieved paper sets across basins show low overlap (`Jaccard < 0.7`, ideally `< 0.35`, audited by `lit_harvest.py`).
+**Two-Stage Dynamic Discovery Protocol (100% Corpus-Driven):**
+1. **Turn 0 (Unanchored, Zero-Taxonomy Harvest):** Partition parallel `ml-frontier-scout`s strictly by **evidence / retrieval lens** (`probe:landscape`, `probe:bleeding_edge`, `probe:critique`, `probe:synonym`, `probe:reports_blogs`, `probe:openreview_repos`, plus `seed:<user_phrase>` using the user's exact interest phrases) — **ZERO invented topic basins!**
+2. **Turn 1 (Bottom-Up Empirical Clustering):** Inspect the actual Turn-0 corpus (papers, lab reports, blogs, OpenReview threads, and repos). Group sources **bottom-up** by the empirical citation neighborhoods, competing causal levers, and Pro-vs-Critique fault lines that *actually emerge from the corpus*. Let **both the basin names AND the number of basins** come purely from the data (no fixed count, no canned menu!).
+3. **Domain-Agnostic 3-Part Orthogonality Verification:** Keep an emergent cluster as a distinct basin ONLY if it passes all three tests against sibling clusters, then verify deterministically via `lit_harvest.py audit-corpus --input lit_clustered.json --mode emergent_basins`:
+   - **Distinct Causal Lever:** Manipulates a fundamentally different mechanism/intervention than sibling clusters (not two hyperparameter tweaks of one lever).
+   - **Independent Falsification:** Disproving the core hypothesis in Cluster A does NOT settle the core question in Cluster B.
+   - **Empirical Corpus Separation:** Retrieved source sets show low overlap (`Jaccard < 0.7`, ideally `< 0.35`, audited programmatically by `--mode emergent_basins`). If two candidate clusters exceed `0.7` Jaccard overlap, merge them; if the corpus reveals `< 2` orthogonal clusters, check whether Turn-0 retrieval missed a synonym/critique/grey-lit channel before concluding the space has only one lever.
 
-### Illustrative Examples (How Orthogonal Basins Differ Across Interest Areas — NOT a Closed List)
-
-| Broad Interest Area | Example Orthogonal Basins Derived Specifically for That Area |
-| :--- | :--- |
-| **RL Post-Training & Reasoning** | `reward_and_verifier_design`, `exploration_vs_distillation_collapse`, `on_vs_off_policy_optimization`, `test_time_search_vs_rl`, `reasoning_eval_contamination` |
-| **AI Coding & Tool-Use Agents** | `tool_and_environment_interface`, `long_horizon_memory_and_context`, `verification_and_recovery_loops`, `multi_agent_vs_single_agent_scaling`, `agent_harness_and_eval_validity` |
-| **Vision & Embodied Robotics** | `sim_to_real_and_embodiment_transfer`, `world_models_and_planning`, `visual_tokenization_and_representation`, `demonstration_data_scaling`, `closed_loop_control_eval` |
-| **Scientific ML & Generative Biology** | `symmetry_and_physical_inductive_bias`, `oracle_and_surrogate_shift`, `generative_prior_vs_evolutionary_msa`, `in_silico_vs_wet_lab_eval_validity`, `multi_scale_simulation_efficiency` |
-| **Mechanistic Interpretability & Safety** | `feature_geometry_and_superposition`, `causal_circuit_faithfulness`, `steering_and_control_generalization`, `adversarial_robustness_and_unlearning`, `interpretability_eval_baselines` |
-| **Broad / Whole-Field Empirical ML** | `optimization_and_objectives`, `data_and_distribution`, `architecture_and_representation`, `inference_and_scaling`, `systems_and_efficiency`, `evaluation_and_benchmarks` |
-
-*(Always invent concise `snake_case` basin tags that cleanly partition the researcher's actual `interest_areas`, and merge/split/rename them in Turn 1 if the harvested corpus reveals cleaner orthogonal structure.)*
+### Scientific Contribution Archetypes (Claim Shapes — NOT Topic Buckets)
 
 | Archetype Key | What Wins SAC Champions (Top ~1–5%) | Fits Tight Resources? | Typical Failure Mode to Block |
 | :--- | :--- | :--- | :--- |
