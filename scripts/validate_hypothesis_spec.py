@@ -50,6 +50,13 @@ VALID_ARCHETYPES = {
     "agentic_systems_principle",
 }
 
+VALID_ASSUMPTION_KINDS = {
+    "invariant",
+    "verified",
+    "untested_linchpin",
+    "fragile_convention",
+}
+
 VALID_ITERATION_OUTCOMES = {
     "strong_support",
     "partial_or_regime_specific",
@@ -736,6 +743,85 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
 
                     if has_substantive_bridge or arch == "cross_paradigm_unification":
                         cross_domain_count += 1
+
+                    # First-principles title distillation check
+                    raw_dt = h.get("distilled_title")
+                    dt = _text(raw_dt)
+                    if not dt:
+                        if has_experiment:
+                            errors.append(
+                                f"{hid}: missing 'distilled_title' (distill the core mechanism from first principles into a simple, clear <=12-word Spotlight/Oral title)."
+                            )
+                        else:
+                            warnings.append(
+                                f"{hid}: missing 'distilled_title' (<=12 plain words stripped to the first-principles core)."
+                            )
+                    else:
+                        _check_placeholders(f"{hid}.distilled_title", dt, errors)
+                        _check_falsified_overlap(f"{hid}.distilled_title", dt, falsified_names, falsified_token_sets, errors)
+                        if len(dt.split()) > 15:
+                            warnings.append(
+                                f"{hid}: distilled_title has {len(dt.split())} words (>15); strip qualifiers from first principles into a simpler, clearer <=12-word Spotlight/Oral title."
+                            )
+                        dt_quals = _find_qualifier_compounds(dt)
+                        if len(dt_quals) >= 2:
+                            warnings.append(
+                                f"{hid}: distilled_title contains stacked qualifiers ({sorted(dt_quals)}); simplify into a cleaner first-principles title."
+                            )
+                        for pat in METAPHOR_SMELL_PATTERNS:
+                            if re.search(pat, dt, re.I):
+                                warnings.append(
+                                    f"{hid}: distilled_title '{dt}' matches metaphor-heavy pattern ({pat}); use crisp plain language."
+                                )
+
+                    # First-principles atomic assumption decomposition check
+                    raw_fpa = h.get("first_principles_assumptions")
+                    if raw_fpa is None:
+                        if has_experiment:
+                            errors.append(
+                                f"{hid}: missing 'first_principles_assumptions' (>=2 structured atomic assumptions with kind and if_false to expose the load-bearing Spotlight/Oral gap)."
+                            )
+                        else:
+                            warnings.append(
+                                f"{hid}: missing 'first_principles_assumptions' (>=2 atomic assumptions with kind in {sorted(VALID_ASSUMPTION_KINDS)})."
+                            )
+                    elif not isinstance(raw_fpa, list):
+                        errors.append(f"{hid}.first_principles_assumptions must be a list of atomic assumption objects.")
+                    else:
+                        if len(raw_fpa) < 2:
+                            msg = f"{hid}.first_principles_assumptions has only {len(raw_fpa)} item(s); break the hypothesis down into >=2 atomic assumptions."
+                            if has_experiment:
+                                errors.append(msg)
+                            else:
+                                warnings.append(msg)
+                        valid_kinds_seen: List[str] = []
+                        for a_idx, a_item in enumerate(raw_fpa, start=1):
+                            if not isinstance(a_item, dict):
+                                errors.append(
+                                    f"{hid}.first_principles_assumptions[{a_idx - 1}] must be an object {{assumption, kind, if_false}}."
+                                )
+                                continue
+                            a_text = _text(a_item.get("assumption"))
+                            a_kind = _text(a_item.get("kind")).lower()
+                            a_if = _text(a_item.get("if_false"))
+                            if not a_text:
+                                errors.append(f"{hid}.first_principles_assumptions[{a_idx - 1}].assumption is missing or empty.")
+                            else:
+                                _check_placeholders(f"{hid}.first_principles_assumptions[{a_idx - 1}].assumption", a_text, errors)
+                            if a_kind not in VALID_ASSUMPTION_KINDS:
+                                errors.append(
+                                    f"{hid}.first_principles_assumptions[{a_idx - 1}].kind='{a_kind}' invalid; expected one of {sorted(VALID_ASSUMPTION_KINDS)}."
+                                )
+                            else:
+                                valid_kinds_seen.append(a_kind)
+                            if not a_if:
+                                errors.append(f"{hid}.first_principles_assumptions[{a_idx - 1}].if_false is missing or empty.")
+                            else:
+                                _check_placeholders(f"{hid}.first_principles_assumptions[{a_idx - 1}].if_false", a_if, errors)
+                        if len(valid_kinds_seen) >= 2 and not any(k in ("untested_linchpin", "fragile_convention") for k in valid_kinds_seen):
+                            warnings.append(
+                                f"{hid}.first_principles_assumptions marks every assumption as invariant/verified; identify the explicit 'untested_linchpin' or 'fragile_convention' whose test exposes a Spotlight/Oral gap."
+                            )
 
                     pitch = _text(h.get("sac_significance_pitch"))
                     _check_placeholders(f"{hid}.sac_significance_pitch", pitch, errors)

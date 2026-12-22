@@ -23,8 +23,8 @@ Context:
 Anti-Drift & Brutal Honesty Rules: If any critical limit in [USER_RESOURCES] is missing, pause and ask first—never guess. Do NOT brainstorm "top 5 debates" from pretraining memory BEFORE harvesting real papers, do NOT shrink question importance to fit my resources (shrink only the apparatus), and be brutally honest if my preferred sub-problem is dead-on-arrival.
 
 Execute in order:
-1. Initialize hypothesis_ledger.md (Project & Ground-Truth Context, Budget Ledger at $0/0h spent, empty Abandoned Basins, Verified Lit Registry).
-2. Brutal Resource Reality Check: Name which sub-problems inside [INTEREST_AREAS] are dead-on-arrival on [USER_RESOURCES] vs. which Spotlight/Oral archetypes fit cleanly.
+1. Initialize hypothesis_ledger.md (Project & Ground-Truth Context, Budget Ledger at $0/0h spent, empty Abandoned Basins, Atomic Assumption Tracker, Verified Lit Registry).
+2. First-Principles Bottleneck & Brutal Resource Reality Check: Decompose [INTEREST_AREAS] from first principles into its fundamental causal constraints (information, optimization, data/environment, inference/compute, measurement) rather than surface buzzwords, and state bluntly which sub-problems are dead-on-arrival on [USER_RESOURCES] vs. which Spotlight/Oral archetypes fit cleanly.
 3. Build queries.json (9–12 unanchored queries targeting 40–80 unique papers) using the colon key convention ("<basin>", "<basin>:critique", "<basin>:synonym") across ALL 4 diversity axes:
    - >=3 orthogonal problem basins DERIVED SPECIFICALLY FROM [INTEREST_AREAS] (NOT a fixed global menu—distinct causal levers, independent falsification) + broad survey/landscape queries
    - 3–4 "<basin>:critique" negative-result / failure-analysis queries ("fails", "rethinking", "illusion", "bias", "matched compute")
@@ -41,9 +41,9 @@ Run via `lit_harvest.py search --queries-file queries.json --snowball-top 4 --mo
 ```text
 Using ONLY the real papers harvested from Turn 0 ([PASTE_HARVEST_SUMMARY_IF_OFFLINE]):
 1. Verify 4-axis diversity (>=30–40 scanned papers, >=3 effective non-overlapping orthogonal basins tailored to [INTEREST_AREAS], >=3–5 critiques, bleeding-edge + canonical + foundational horizons). Refine/split/rename basins if Jaccard overlap >0.7 or sharper orthogonal levers emerge.
-2. Extract ALL genuinely distinct macro debates that actually emerge from the harvested papers (typically 3–8—zero arbitrary count, zero padding). Every debate MUST cite >=2–3 real harvested papers (ideally conflicting pro vs. critique papers) and show a compact apparatus fitting [USER_RESOURCES].
+2. Extract ALL genuinely distinct macro debates that actually emerge from the harvested papers (typically 3–8—zero arbitrary count, zero padding). Every debate MUST cite >=2–3 real harvested papers (ideally conflicting pro vs. critique papers), decompose its underlying assumptions from first principles (hard invariants vs. unverified conventions where Pro and Critique clash), and show a compact apparatus fitting [USER_RESOURCES].
 3. Select the top 8–15 papers across those debates (including >=4 critiques). Inspect 5–8 top papers deeply (or extract compact structured digests via read-only subagents so raw PDFs don't poison context), save frontier_map.md, and log verified papers/URLs into hypothesis_ledger.md:
-Basin | Paper & Year | Stance (Pro/Critique) | Widely Assumed Claim | Strongest Public Baseline | Exact Public Dataset & Disk GB | Documented Contradiction or Crack | Provenance ([FULL TEXT READ] vs [ABSTRACT ONLY])
+Basin | Paper & Year | Stance (Pro/Critique) | Widely Assumed Claim | Underlying Assumptions (Invariant vs. Unverified Convention) | Strongest Public Baseline | Exact Public Dataset & Disk GB | Documented Contradiction or Crack | Provenance ([FULL TEXT READ] vs [ABSTRACT ONLY])
 
 Rules: Exclude baselines/datasets violating [USER_RESOURCES]; admit plainly whenever full text was not read; tag recalled facts [UNVERIFIED — CHECK MANUALLY].
 ```
@@ -53,10 +53,10 @@ Rules: Exclude baselines/datasets violating [USER_RESOURCES]; admit plainly when
 ## Turn 2: 2×2 Hindsight-Obvious & Anti-Niche Gap Filter + Targeted Distant-Field Bridge Harvest
 
 ```text
-From frontier_map.md, extract 3–5 macro gaps spanning >=2 distinct basins capable of supporting [TARGET_TRACK] within [USER_RESOURCES]. Do NOT propose methods yet.
+From frontier_map.md, reason from first principles to break each candidate gap into atomic assumptions (invariant | verified | untested_linchpin | fragile_convention), and extract 3–5 macro gaps spanning >=2 distinct basins where testing ONE untested_linchpin or deleting ONE fragile_convention yields a standout Spotlight/Oral paper within [USER_RESOURCES]. Do NOT propose methods yet.
 
 Before keeping ANY gap, apply the 4 Spotlight/Oral Filters (for BOTH main_spotlight_oral and workshop_oral) and DELETE failures immediately:
-1. <=20-Word Hallway Filter: Plain-English pitch understandable outside the sub-sub-field?
+1. <=12-Word Title / <=20-Word Hallway Filter: Can the core insight distill into a crisp <=12-word paper title and <=20-word hallway pitch without jargon stacks?
 2. Surprising Ex Ante, Inevitable in Hindsight (2x2 Test): Hard to see BEFORE someone proves it (kills boring ex-ante truisms & variations), YET feels natural and forehead-slappingly clean IN HINDSIGHT once stated (kills baroque Rube Goldberg gimmicks)?
 3. Anti-Variation / Anti-Patchwork Filter: Reject same-subfield variations, 4-adjective stacks, micro-percentile subsets, and lazy same-subfield "bolt X + Y" mashups—while welcoming structural cross-domain bridges that DELETE complexity.
 4. High-Stakes Filter: Does it change how practitioners train, prompt, evaluate, or spend compute/API dollars?
@@ -78,11 +78,12 @@ Diversity Mandate: At least 1–2 candidates MUST bring together SEEMINGLY UNREL
 Target track: [TARGET_TRACK]. Ground-truth resources: [USER_RESOURCES].
 
 For each hypothesis:
-1. Basin, Archetype matching [USER_RESOURCES], and optional structured cross_domain_bridge. (If consensus_refutation, cite >=2 consensus papers + faithful baseline parity.)
-2. Hallway Pitch (<=20 plain words) + 1-line Hindsight-Inevitability Check (why hard to see ex ante, yet natural once shown).
-3. 1-Sentence SAC Significance Pitch & plain 1–2 sentence Mechanism.
-4. Resource Footprint Estimate fitting [USER_RESOURCES] (verify arithmetic with 1.3x retry buffer).
-5. Same-Test Prediction Matrix ({up, down, flat}) across >=2 shared tests (including >=1 control/ablation).
+1. Distilled Title (<=12 plain words, zero stacked qualifiers—stripped to the first-principles core) & Basin / Archetype matching [USER_RESOURCES] + optional structured cross_domain_bridge. (If consensus_refutation, cite >=2 consensus papers + faithful baseline parity.)
+2. First-Principles Assumptions (>=2 atomic items: {id, assumption, kind: invariant | verified | untested_linchpin | fragile_convention, if_false}—explicitly flagging the single load-bearing untested_linchpin!).
+3. Hallway Pitch (<=20 plain words) + 1-line Hindsight-Inevitability Check (why hard to see ex ante, yet natural once shown).
+4. 1-Sentence SAC Significance Pitch & plain 1–2 sentence Mechanism.
+5. Resource Footprint Estimate fitting [USER_RESOURCES] (verify arithmetic with 1.3x retry buffer).
+6. Same-Test Prediction Matrix ({up, down, flat}) across >=2 shared tests mapped directly to the untested_linchpin.
 
 Save candidates.json, validate it with `validate_hypothesis_spec.py --input candidates.json`, and do NOT force a winner yet—let me kill any variations, gimmicks, or weak bets first.
 ```
@@ -99,7 +100,7 @@ You are a read-only Devil's Advocate (DRIFT_AUTOPSY mode). Rely ONLY on the raw 
 - Frontier Map: [PASTE_OR_LINK_FRONTIER_MAP]
 - Drifted batch (candidates.json): [PASTE_OR_LINK_CANDIDATES]
 
-Expose: (1) the hidden unstated assumption shared by ALL candidates, (2) why a sharp human rejects this batch in 3 seconds (variation lock-in, ex-ante truism, or hindsight-unnatural Rube Goldberg contrivance), and (3) 1–2 untouched orthogonal [INTEREST_AREAS] basins or distant-field structural bridges to escape to.
+Expose: (1) the unlisted hidden assumption (A_hidden) or inherited fragile_convention shared by ALL candidates' assumption trees, (2) why a sharp human rejects this batch in 3 seconds (variation lock-in, bloated title, ex-ante truism, or hindsight-unnatural Rube Goldberg contrivance), and (3) which convention to invert/delete from first principles plus 1–2 untouched orthogonal [INTEREST_AREAS] basins or distant-field structural bridges to escape to.
 ```
 
 **Step 4b — Main Orchestrator retires dead basin in `hypothesis_ledger.md` and executes 3 Hard Escape Jumps:**
@@ -120,7 +121,7 @@ Run `lit_harvest.py search --sort relevance --snowball-top 2 --mode basin_jump` 
 1. FIRST run an adversarial 15–30 paper scoop-check search via `lit_harvest.py search --queries-file scoop_queries.json --per-query 8 --mode scoop_check` across 4–6 queries keyed by >=2 terminology axes (direct mechanism + 2–3 adjacent-subfield synonym translations; omit ML --arxiv-cats for cross-domain checks). Inspect the FULL TEXT / ablation appendices of the top 2–3 closest scoop hits. (If offline, STOP and ask me for search results—never set scoop_check_done=true from memory!)
 
 2. SECOND spawn a BRAND-NEW isolated Devil's Advocate subagent (ml-devils-advocate in PRE_RUN_RED_TEAM mode—never in-thread and never reusing an earlier subagent!) passing ONLY candidates.json, hypothesis_ledger.md, frontier_map.md, and lit_scoop_check.json/md to prosecute:
-   - Variation lock-in, hindsight-naturalness, and 3-part Cross-Domain Transfer check (Metaphor-Strip, Complexity-Reduction, Non-Obvious Prediction)
+   - Missing hidden assumptions (A_hidden) omitted from first_principles_assumptions, whether distilled_title is crisp (<=12 words) without overclaiming, variation lock-in, hindsight-naturalness, and 3-part Cross-Domain Transfer check (Metaphor-Strip, Complexity-Reduction, Non-Obvious Prediction)
    - Strongest mundane confounder, dataset/column execution-gap risks, Popperian loopholes, and blind spots in queries_executed (run any missing synonym queries it catches before Step 3!).
 
 3. THIRD spawn a BRAND-NEW isolated Senior Area Chair subagent (ml-sac-reviewer) weighing the raw artifacts AND the DA prosecution report. Require explicit SUSTAINED / OVERRULED adjudication of DA's strongest kill-argument, 3-second sniff + 2x2 hindsight-obviousness diagnosis, blunt 3/10 rejection meta-review, and resource math check.
@@ -141,7 +142,7 @@ Inputs:
 - SAC-cleared hypothesis + competing/mundane baseline (from candidates.json): [PASTE_SURVIVING_CANDIDATES]
 - Hypothesis Ledger, Scoop-Check & Fresh DA findings: [PASTE_LEDGER_SCOOP_AND_DA]
 
-Output spec.json conforming 1:1 to spec-schema.json including target_track, interest_areas, model_access, grounding_mode ("full_text" or "abstract_only"), optional workshop_justification, user_resources (with timeline_days), lit_review_audit (scoop_check_done=true, >=2 distinct scoop_check_queries), devils_advocate_audit (fresh_subagent_used=true, strongest_kill_argument, how_addressed), and hypotheses (with mundane baseline, optional structured cross_domain_bridge, and >=2 shared {up, down, flat} tests):
+Output spec.json conforming 1:1 to spec-schema.json including target_track, interest_areas, model_access, grounding_mode ("full_text" or "abstract_only"), optional workshop_justification, user_resources (with timeline_days), lit_review_audit (scoop_check_done=true, >=2 distinct scoop_check_queries), devils_advocate_audit (fresh_subagent_used=true, strongest_kill_argument, how_addressed), and hypotheses (each non-mundane hypothesis with distilled_title <=12 words, >=2 structured first_principles_assumptions incl. >=1 untested_linchpin/fragile_convention, optional structured cross_domain_bridge, plus mundane baseline and >=2 shared {up, down, flat} tests):
 1. Stage A (first_experiment with experiment_stage="stage_a", <=10–15% of budget with 1.3x retry buffer):
    evaluation_split_id (disjoint from previously_used_splits), one_sentence_hypothesis, exact named datasets/columns & pinned snapshots, conditions & num_seeds/deterministic_eval, strongest matched baseline (compute/API/tuning/harness parity), primary + guardrail metrics, key control + Popperian implication check, numerical falsification bar using exact Welch 2 <= df <= 4 (t_crit 2.78–4.30 for n=3) + Holm-Bonferroni p_adj_holm < 0.05 across arms + paired item-level CI, asymmetric null-result plan + bug-vs-null diagnostic, Stage A resource_estimate, AND anti_niche_audit (who_cares_outside_subniche, why_not_obvious_to_human, why_natural_in_hindsight, why_not_narrow_patch).
 2. Stage B (stage_b_spotlight_plan — unlocked ONLY if Stage A passes; required for main_spotlight_oral):

@@ -11,9 +11,17 @@ Initialize this file at **Turn 0** of `ml-spotlight-hypothesis` and carry it acr
 
 ## Project & Ground-Truth Context
 - **Target Track:** `main_spotlight_oral` *(Workshop Justification: N/A)*
+- **Current Distilled Working Title (`<=12` words):** `Controlling Response Length Flips LLM-Judge Leaderboards`
 - **Broad Interest Areas:** `multi-agent LLM reasoning`, `LLM evaluation reliability`, `test-time compute allocation`
 - **Model Access:** `black-box` | **GPUs / VRAM:** `0 / 0 GB` | **Timeline:** `14 days`
 - **Used Discovery & Evaluation Splits (DO NOT REUSE):** `turn2_discovery_probe_50`, `stage_a_v1`, `stage_a_v2`
+
+## First-Principles Atomic Assumption Tracker
+| ID | Atomic Assumption | Kind | Status (`CONFIRMED | FALSIFIED | UNTESTED_GAP | DELETED_UNNECESSARY`) | Spotlight/Oral Gap Implication |
+| :---: | :--- | :--- | :---: | :--- |
+| A1 | RLHF judges inherit length-correlated preference gradients | `verified` | `CONFIRMED` | Grounded in prior work + R2 error slices |
+| A2 | Equalizing token length at fixed facts flips >=10% win rates & +0.08 tau | `untested_linchpin` | `UNTESTED_GAP` | Core Stage-A kill test (Round 3) |
+| A3 | Position swapping alone debiases pairwise LLM judges | `fragile_convention` | `UNTESTED_GAP` | Directly falsified if H1 beats position-swapped baseline |
 
 ## Budget Ledger (Ground-Truth Remaining Resources)
 | Resource | Initial Ground-Truth | Cumulative Spent (Incl. Crashes/Discards) | Remaining |
@@ -101,9 +109,9 @@ Audited Round [K] report (Welch df & p, p_adj_holm, completion %, spend) & raw e
 Bug-vs-null diagnostic confirmation: [PASTE_DIAGNOSTIC]
 
 Execute in order:
-1. Causal Post-Mortem & Tunneling Brake: State what is RULED OUT. If consecutive_non_confirmed_same_basin_rounds >= 2 without strong_support—or rescuing it requires >=2 special-case patches—RETIRE parent_basin into abandoned_basins.
-2. Consensus-Refutation Opportunity & Novelty Check: Run a 10–20 paper search via `lit_harvest.py search --mode scoop_check` (keyed across >=2 synonym axes) to check if this clean null is already published; if novel and backed by TOST equivalence (`--expected-outcome equivalence`), pitch a <=20-word claim with consensus_refutation_pivot=true (prosecuted by a brand-new POST_RESULT_SKEPTIC DA).
-3. Mandatory Orthogonal Basin Jump / Cross-Domain Bridge: Ignoring the old mechanism completely, inspect the raw error slices, run a 15–25 paper harvest via `lit_harvest.py search --sort relevance --snowball-top 2 --mode basin_jump` on an UNTOUCHED orthogonal basin derived from [INTEREST_AREAS], and propose 2–3 bold, hindsight-obvious hypotheses—including >=1 structured cross_domain_bridge importing a clean invariant from a seemingly unrelated field (plus 1 mundane confounder)—tested on a DISJOINT fresh evaluation_split_id.
+1. First-Principles Assumption Post-Mortem & Tunneling Brake: Map the outcome back to each atomic assumption (A1, A2...)—state WHICH exact assumption broke and what is RULED OUT. If consecutive_non_confirmed_same_basin_rounds >= 2 without strong_support—or rescuing it requires >=2 special-case patches—RETIRE parent_basin into abandoned_basins.
+2. Consensus-Refutation Opportunity & Novelty Check: Run a 10–20 paper search via `lit_harvest.py search --mode scoop_check` (keyed across >=2 synonym axes) to check if inverting the broken assumption is already published; if novel and backed by TOST equivalence (`--expected-outcome equivalence`), pitch a crisp <=12-word distilled_title with consensus_refutation_pivot=true (prosecuted by a brand-new POST_RESULT_SKEPTIC DA).
+3. Mandatory Orthogonal Basin Jump / Cross-Domain Bridge: Ignoring the old mechanism completely, inspect the raw error slices, run a 15–25 paper harvest via `lit_harvest.py search --sort relevance --snowball-top 2 --mode basin_jump` on an UNTOUCHED orthogonal basin derived from [INTEREST_AREAS], and propose 2–3 bold, hindsight-obvious hypotheses (each with distilled_title <=12 words and >=2 structured first_principles_assumptions)—including >=1 structured cross_domain_bridge replacing the broken assumption (plus 1 mundane confounder)—tested on a DISJOINT fresh evaluation_split_id.
 4. Spawn a BRAND-NEW Devil's Advocate subagent (ml-devils-advocate in PRE_RUN_RED_TEAM mode—never in-thread or reused!) to attack the new candidate's confounders & scoop blind spots.
 5. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + next_round_spec.json (with devils_advocate_audit and updated lit_review_audit), validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and run a BRAND-NEW `ml-sac-reviewer` subagent BEFORE handoff.
 ```
@@ -118,14 +126,14 @@ Persistent Hypothesis Ledger (with Remaining Budget & Used Splits): [PASTE_HYPOT
 Audited Round [K] report & raw error/edge-case slices: [PASTE_AUDIT_REPORT] | [PASTE_ERROR_SLICES]
 
 Execute in order:
-1. FIRST spawn a BRAND-NEW Devil's Advocate subagent (ml-devils-advocate in POST_RESULT_SKEPTIC mode—passing ONLY the raw audit report, error slices, and ledger, never your rationale!) to prosecute up to 3 concrete reasons this Stage-A win could still be a confound, survivorship/split-snooping artifact, or Poster-Ceiling mirage.
+1. FIRST spawn a BRAND-NEW Devil's Advocate subagent (ml-devils-advocate in POST_RESULT_SKEPTIC mode—passing ONLY the raw audit report, error slices, and ledger, never your rationale!) to expose which remaining untested assumptions (A_untested) still cap this Stage-A win as a Poster, check if distilled_title overclaims, and prosecute up to 3 concrete confound/mirage risks.
 2. Run a 10–15 paper bleeding-edge check via `lit_harvest.py search --sort recent --mode scoop_check` for newest baselines or concurrent preprints released since Turn 1.
-3. Propose BOTH (a) Spotlight/Oral Stage-B Elevations (experiment_stage="stage_b" on DISJOINT Stage B splits—OMIT stale stage_b_spotlight_plan when setting experiment_stage="stage_b"!) AND (b) a Cross-Domain Unification check within remaining resources:
-   - Hindsight-Obvious Simplification: What component or knob can we DELETE so the mechanism becomes clean and inevitable ("of course!") while preserving or increasing gain?
-   - Cross-Regime / Scaling Prediction: Exact quantitative prediction on a 2nd pinned model family, scale, or benchmark.
-   - Failure-Boundary Prediction (Oral Signature): One concrete regime where our causal explanation predicts the effect MUST disappear or reverse (verified via TOST equivalence).
-   - Cross-Domain Unification Check: Does this confirmed result connect to a seemingly unrelated field's principle or reveal a broader law?
-4. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row (resetting Non-Conf. Streak to 0) + next_round_spec.json (with devils_advocate_audit), validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and run a BRAND-NEW `ml-sac-reviewer` subagent BEFORE handoff.
+3. Propose BOTH (a) First-Principles Stage-B Elevations (experiment_stage="stage_b" on DISJOINT Stage B splits—OMIT stale stage_b_spotlight_plan when setting experiment_stage="stage_b"!) AND (b) a Cross-Domain Unification check within remaining resources:
+   - First-Principles Simplification & Title Distillation: Which fragile_convention or knob can we DELETE so the core mechanism becomes inevitable ("of course!"), compressing distilled_title to an even simpler, clearer <=12-word Spotlight/Oral title?
+   - Close Remaining Untested Linchpin Gaps: Exact quantitative prediction on a 2nd pinned model family, scale, or benchmark directly testing the remaining UNTESTED_GAP assumptions.
+   - Failure-Boundary Prediction (Oral Signature): One concrete regime where our first-principles assumption breaks and the effect MUST disappear or reverse (verified via TOST equivalence).
+   - Cross-Domain Unification Check: Does this confirmed first-principles mechanism connect to a seemingly unrelated field's invariant or reveal a broader law?
+4. Output a Same-Test Prediction Matrix + updated Hypothesis Ledger (updating Atomic Assumption statuses, distilled_title, and resetting Non-Conf. Streak to 0) + next_round_spec.json (with updated first_principles_assumptions, distilled_title, and devils_advocate_audit), validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and run a BRAND-NEW `ml-sac-reviewer` subagent BEFORE handoff.
 ```
 
 ### Prompt C — Resolving `PARTIAL_OR_REGIME_SPECIFIC` or `GUARDRAIL_OR_COST_REGRESSION` Without Patchwork Drift
@@ -138,8 +146,8 @@ Persistent Hypothesis Ledger (with Remaining Budget & Used Splits): [PASTE_HYPOT
 Per-condition & per-subgroup audit + winning-vs-failing slice comparison: [PASTE_AUDIT_REPORT] | [PASTE_ERROR_SLICES]
 
 Execute in order:
-1. Fresh Devil's Advocate Niche-vs-Law Check: Spawn a BRAND-NEW ml-devils-advocate subagent (POST_RESULT_SKEPTIC mode) on the raw audit & slices to test whether the winning subgroup is an unimportant micro-corner (retire basin!) or exposes a natural, general regime-boundary / Pareto trade-off law.
-2. Dual-Track Proposals (tested on a DISJOINT fresh evaluation_split_id):
+1. Fresh Devil's Advocate Assumption-Split Check: Spawn a BRAND-NEW ml-devils-advocate subagent (POST_RESULT_SKEPTIC mode) on the raw audit & slices to identify the exact hidden assumption holding on the winning subgroup and breaking on the losing subgroup—testing whether the winning slice is an unimportant micro-corner (retire basin!) or exposes a clean first-principles regime-boundary / Pareto trade-off law.
+2. Dual-Track Proposals (tested on a DISJOINT fresh evaluation_split_id, with crisp <=12-word distilled_title and updated first_principles_assumptions):
    - Track 1 (Clean Law / Simpler Cost-Matched Redesign): 2 competing hypotheses explaining the split or restoring <=10% spend & guardrail parity with a simpler principle (plus 1 mundane confounder).
    - Track 2 (Escape Hatch): 1 orthogonal macro hypothesis derived from [INTEREST_AREAS] (or cross-domain bridge; run `lit_harvest.py search --sort relevance --snowball-top 2 --mode basin_jump` if entering a new basin) turning the failing slice into a consensus_refutation or evaluation_expose.
 3. If introducing a new hypothesis/basin, spawn a BRAND-NEW `ml-devils-advocate` (PRE_RUN_RED_TEAM). Output a Same-Test Prediction Matrix + updated Hypothesis Ledger row + next_round_spec.json (with devils_advocate_audit), validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and run a BRAND-NEW `ml-sac-reviewer` gate on any basin jump or refutation pivot BEFORE handoff.

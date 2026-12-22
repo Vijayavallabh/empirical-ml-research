@@ -44,8 +44,29 @@
     {
       "id": "H1",
       "name": "Multi-agent debate beats matched-budget sampling only with external verification",
+      "distilled_title": "Multi-Agent Debate Fails Without External Verification",
       "basin": "agent_coordination",
       "archetype": "consensus_refutation",
+      "first_principles_assumptions": [
+        {
+          "id": "A1",
+          "assumption": "Independent copies of the same base model exhibit positively correlated error distributions on identical prompts.",
+          "kind": "invariant",
+          "if_false": "Peer discussion could cancel errors like independent estimators without needing external feedback."
+        },
+        {
+          "id": "A2",
+          "assumption": "At exact API dollar parity, ungrounded multi-agent debate adds zero pass@1 over single-agent best-of-N, whereas an external execution signal yields >= 8% gain.",
+          "kind": "untested_linchpin",
+          "if_false": "Unverified peer deliberation genuinely extracts latent reasoning gains beyond token scaling, refuting H1."
+        },
+        {
+          "id": "A3",
+          "assumption": "Multi-persona prompts and heuristic reflection rubrics are unnecessary once execution verification is present.",
+          "kind": "fragile_convention",
+          "if_false": "Simple verifier-guided sampling fails without specialized agent role prompts."
+        }
+      ],
       "cross_domain_bridge": {
         "donor_field": "Distributed Systems / Byzantine Fault Tolerance",
         "imported_invariant": "Identical-fault replicas cannot break correlated consensus errors without an independent external oracle",

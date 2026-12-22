@@ -65,8 +65,29 @@
     {
       "id": "H1",
       "name": "Length-bias calibration reverses flagship LLM-as-a-judge rankings",
+      "distilled_title": "Controlling Response Length Flips LLM-Judge Leaderboards",
       "basin": "evaluation_validity",
       "archetype": "evaluation_expose",
+      "first_principles_assumptions": [
+        {
+          "id": "A1",
+          "assumption": "RLHF-trained judges inherit preference gradients correlated with response length and formatting thoroughness.",
+          "kind": "verified",
+          "if_false": "Pairwise judges evaluate factual substance independently of token count."
+        },
+        {
+          "id": "A2",
+          "assumption": "Equalizing token length while holding factual content fixed reverses >= 10% of pairwise win rates and raises Kendall tau with human preferences by >= 0.08.",
+          "kind": "untested_linchpin",
+          "if_false": "Length correlates purely with genuine reasoning detail rather than judge bias, refuting H1."
+        },
+        {
+          "id": "A3",
+          "assumption": "Position swapping alone is sufficient to debias pairwise LLM-as-a-judge leaderboards.",
+          "kind": "fragile_convention",
+          "if_false": "Standard position-swapped Arena evaluation already matches length-calibrated rankings."
+        }
+      ],
       "cross_domain_bridge": {
         "donor_field": "Psychometrics / Differential Item Functioning",
         "imported_invariant": "Stratifying judge comparisons on a nuisance covariate (response length) isolates construct validity from measurement bias",

@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.8.0"
+EXPECTED_VERSION = "3.9.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -362,6 +362,46 @@ class TestHypothesisValidator(unittest.TestCase):
         self.assertIn("requires non-empty 'workshop_justification'", ws_errs)
         self.assertIn("devils_advocate_audit is required", ws_errs)
         self.assertIn("why_natural_in_hindsight is missing or empty", ws_errs)
+
+    def test_first_principles_assumptions_and_distilled_title_enforcement(self):
+        # 1. Missing distilled_title or <2 first_principles_assumptions on test spec MUST error
+        missing = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del missing["hypotheses"][0]["distilled_title"]
+        missing["hypotheses"][0]["first_principles_assumptions"] = [missing["hypotheses"][0]["first_principles_assumptions"][0]]
+        res_m = self._run(missing, ["--json"])
+        self.assertEqual(res_m.returncode, 1)
+        errs_m = " | ".join(json.loads(res_m.stdout)["errors"])
+        self.assertIn("missing 'distilled_title'", errs_m)
+        self.assertIn("only 1 item(s)", errs_m)
+
+        # 2. Invalid assumption kind, missing if_false, or placeholder MUST error
+        bad_a = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad_a["hypotheses"][0]["first_principles_assumptions"] = [
+            {"id": "A1", "assumption": "Core premise", "kind": "guess", "if_false": ""},
+            {"id": "A2", "assumption": "TBD", "kind": "untested_linchpin", "if_false": "Fails."},
+        ]
+        res_ba = self._run(bad_a, ["--json"])
+        self.assertEqual(res_ba.returncode, 1)
+        errs_ba = " | ".join(json.loads(res_ba.stdout)["errors"])
+        self.assertIn("kind='guess' invalid", errs_ba)
+        self.assertIn("if_false is missing or empty", errs_ba)
+        self.assertIn("placeholder token", errs_ba)
+
+        # 3. Bloated/qualifier-stacked distilled_title and all-verified assumptions (0 linchpins) MUST warn
+        bloated = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bloated["hypotheses"][0]["distilled_title"] = (
+            "Adaptive Entropy-Gated Cost-Aware Multi-Persona Deliberation With Verified Reranking For Complex Multi-Step Code And Mathematical Reasoning Benchmarks"
+        )
+        bloated["hypotheses"][0]["first_principles_assumptions"] = [
+            {"id": "A1", "assumption": "Models share errors.", "kind": "invariant", "if_false": "Independent errors cancel."},
+            {"id": "A2", "assumption": "Prior work measured costs.", "kind": "verified", "if_false": "Costs unmeasured."},
+        ]
+        res_bl = self._run(bloated, ["--json"])
+        self.assertEqual(res_bl.returncode, 0, res_bl.stdout)
+        warns_bl = " | ".join(json.loads(res_bl.stdout)["warnings"])
+        self.assertIn("distilled_title has", warns_bl)
+        self.assertIn("distilled_title contains stacked qualifiers", warns_bl)
+        self.assertIn("marks every assumption as invariant/verified", warns_bl)
 
 
 class TestResultsAuditor(unittest.TestCase):

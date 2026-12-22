@@ -32,7 +32,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/3.8.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/3.9.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 BRIDGE_AXIS_PREFIXES = {
     "bridge",

@@ -31,6 +31,23 @@ The hallmark of memorable Main-Track Spotlights/Orals **and** Workshop Orals is 
 | Adding an extra auxiliary loss to a vision/robotics policy | **Classical Control Lyapunov Stability → Diffusion/Flow Policies:** Constrains generative action rollouts via a simple energy-dissipation invariant | Replaces brittle multi-step trajectory smoothing with one principled stability guarantee |
 | Tweaking molecular GNN layers on one narrow split | **Statistical Thermodynamics / Free-Energy Perturbation → Generative Sampling:** Reweights proposals via Boltzmann energy bounds rather than greedy oracle maximization | Explains oracle hacking naturally and generalizes across physics, chemistry, and biology |
 
+## 1c. First-Principles Assumption Decomposition & Title Distillation
+
+At **every turn**, break each debate, gap, hypothesis, or experimental result down into **3–5 atomic assumptions**, classifying each strictly:
+
+- **`invariant`:** Hard math, physics, information-theoretic, or resource constraint (defines what cannot be violated).
+- **`verified`:** Supported directly by inspected full-text tables or audited Stage-A/B runs.
+- **`untested_linchpin`:** Load-bearing assumption silently relied on by the field or hypothesis—**testing this single gap is what elevates a paper to Spotlight/Oral.**
+- **`fragile_convention`:** Inherited default or heuristic knob that can be **deleted or inverted** to simplify the idea.
+
+**Title Distillation Rule (`<=12` plain words):** Strip every `fragile_convention` and qualifier until only the surviving first-principles mechanism remains. If you still need 3 modifiers to state the title, the core idea is not distilled yet:
+
+| Bloated Draft / Niche Title (Poster or Reject) | Exposed First-Principles Linchpin / Deleted Convention | Distilled Spotlight/Oral Title (`<=12` Plain Words) |
+| :--- | :--- | :--- |
+| *"Adaptive Multi-Persona Deliberation with Cost-Aware Reranking for Verifiable Code & Math QA"* | **Linchpin:** Do peer agents break correlated errors at matched USD without an external oracle? **Deleted:** persona prompts & reranker | *"Multi-Agent Debate Fails Without External Verification"* |
+| *"Length-Regularized Position-Debiased Pairwise Prompt Calibration for LLM Evaluation Benchmarks"* | **Linchpin:** Does controlling response length alone invert flagship judge rankings? **Deleted:** rubric heuristics | *"Controlling Response Length Flips LLM-Judge Leaderboards"* |
+| *"Spatial-Geometry-Conditioned Feature Distillation for Frozen Vision Encoders in Manipulation"* | **Linchpin:** Does 2D-to-3D correspondence loss alone explain frozen-encoder failure? **Deleted:** auxiliary distillation heads | *"Why Frozen Vision Backbones Fail at 3D Manipulation"* |
+
 ## 2. Interest-Area-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
 
 **Orthogonal basins are NOT a fixed global menu—they MUST differ based on the researcher's broad `interest_areas` and be refined by the Turn 0–1 harvested literature.** Using a single fixed ML taxonomy either collapses distinct subfield debates into one coarse bucket or forces irrelevant buckets onto specialized domains.
