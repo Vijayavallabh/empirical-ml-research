@@ -33,7 +33,7 @@ The hallmark of memorable Main-Track Spotlights/Orals **and** Workshop Orals is 
 
 ## 1c. First-Principles Assumption Decomposition & Title Distillation
 
-At **every turn**, break each debate, gap, hypothesis, or experimental result down into **3–5 atomic assumptions**, classifying each strictly:
+At **every turn**, break each debate, gap, hypothesis, or experimental result down into **2–5 atomic assumptions**, classifying each strictly (anti-theater rule: `untested_linchpin` MUST state an atomic causal premise, never a compound `%` restatement of the full hypothesis; `fragile_convention` ALWAYS states the field's inherited default being deleted or inverted):
 
 - **`invariant`:** Hard math, physics, information-theoretic, or resource constraint (defines what cannot be violated).
 - **`verified`:** Supported directly by inspected full-text tables or audited Stage-A/B runs.
@@ -55,7 +55,7 @@ Surface keyword queries (`"GRPO math reasoning"`, `"multi-agent LLM debate"`) tr
 | Surface-Keyword Search (Traps You in Local Variations) | First-Principles Concept-Space Decomposition (`concept_primitive` + `target_assumption`) | Why It Unlocks Better Papers & Catches Hidden Scoops |
 | :--- | :--- | :--- |
 | `"GRPO math reasoning improvement"` | **`concept_primitive`:** policy reweighting over finite support vs. novelty generation · **`target_assumption`:** RL expands reachable support beyond base `pass@k` | Surfaces both RLVR critiques AND evolutionary selection-without-mutation / importance-sampling bounds |
-| `"multi-agent LLM debate prompts"` | **`concept_primitive`:** correlated replica error amplification without external oracle · **`target_assumption`:** identical-model peer consensus beats independent sampling | Catches self-correction negative results AND Byzantine fault-tolerance / Condorcet correlated-voter theorems |
+| `"multi-agent LLM debate prompts"` | **`concept_primitive`:** correlated replica error amplification without external oracle · **`target_assumption`:** identical-model peer consensus beats independent sampling | Catches self-correction negative results AND Condorcet correlated-voter / N-version common-mode failure theorems |
 | `"LLM judge prompt calibration"` | **`concept_primitive`:** nuisance-covariate confounding in pairwise ordinal evaluation · **`target_assumption`:** position swapping alone ensures measurement validity | Pulls length/style bias exposes AND psychometrics Differential Item Functioning (DIF) / IRT frameworks |
 
 ## 2. Interest-Area-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes

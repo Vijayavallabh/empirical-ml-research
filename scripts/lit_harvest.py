@@ -12,13 +12,14 @@ Supports two subcommands:
    horizons and high-precision critical/negative stance signals, and emits a diversity
    report + compact markdown triage table.
 2. `audit-corpus` — Offline diversity & coverage check on a harvested JSON corpus
-   against `wide_scan`, `scoop_check`, or `basin_jump` quotas.
+   against `wide_scan`, `scoop_check`, `basin_jump`, or `bridge` quotas.
 """
 
 import argparse
 import datetime
 import html
 import json
+import math
 import random
 import re
 import sys
@@ -32,7 +33,12 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/3.10.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/3.11.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+
+ARXIV_STOPWORDS = {
+    "a", "an", "the", "of", "in", "on", "at", "to", "for", "by",
+    "from", "with", "as", "is", "are", "be", "do", "does", "that", "this",
+}
 
 BRIDGE_AXIS_PREFIXES = {
     "bridge",
@@ -56,9 +62,9 @@ META_AXES = {
 TITLE_CRITICAL_RE = re.compile(
     r"\b("
     r"fail(s|ed|ure|ing)?|flaw(s|ed)?|pitfall(s)?|myth(s)?|illusion(s)?|"
-    r"mirage|fallacy|rethink(ing)?|revisit(ing|ed)?|re-?evaluat(e|ing|ion)|"
+    r"mirage|fallacy|rethink(ing)?|re-?evaluat(e|ing|ion)|"
     r"debunk(ing|ed)?|critiqu(e|ing)|negative result(s)?|not enough|"
-    r"brittle(ness)?|fragil(e|ity)|mislead(ing)?|spurious|shortcut(s)?|"
+    r"brittle(ness)?|fragil(e|ity)|mislead(ing)?|spurious|"
     r"leakage|contaminat(ion|ed)|underperform(s|ed|ing)?|falls?\s+short|"
     r"(?:judge|eval(?:uation)?|length|position|verbosity|selection)\s+bias|"
     r"(?:are|is|do|does)\s+[^.?!;\n]{1,70}?\breally\b"
@@ -144,8 +150,32 @@ def _extract_arxiv_id(raw_id: Any) -> Optional[str]:
     m = re.search(r"(?<!\d)(\d{4}\.\d{4,5})(?:v\d+)?(?!\d)", s)
     if m:
         return m.group(1)
-    m_old = re.search(r"\b([a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?\b", s)
-    return m_old.group(1) if m_old else None
+    s_clean = re.sub(
+        r"^(?:https?://(?:dx\.)?doi\.org/)?(?:10\.48550/arxiv\.|https?://arxiv\.org/(?:abs|pdf)/|arxiv:)",
+        "",
+        s,
+        flags=re.I,
+    )
+    m_old = re.search(r"(?<![a-z0-9.-])([a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?(?![a-z0-9])", s_clean, re.I)
+    return m_old.group(1).lower() if m_old else None
+
+
+def _is_arxiv_doi(doi: Optional[str]) -> bool:
+    return bool(doi and doi.lower().startswith("10.48550/arxiv."))
+
+
+def _dedup_ci(items: List[str]) -> List[str]:
+    out: List[str] = []
+    seen: Set[str] = set()
+    for raw in items:
+        s = re.sub(r"\s+", " ", str(raw).strip())
+        if not s:
+            continue
+        lk = s.lower()
+        if lk not in seen:
+            seen.add(lk)
+            out.append(s)
+    return out
 
 
 def _norm_doi(raw_doi: Any) -> Optional[str]:
@@ -196,11 +226,81 @@ def _axis_base(axis: str) -> str:
 
 
 def _is_bridge_axis(axis: str) -> bool:
-    base = _axis_base(axis)
-    if base in BRIDGE_AXIS_PREFIXES:
+    segs = [seg.strip().lower() for seg in (axis or "").split(":") if seg.strip()]
+    return any(seg in BRIDGE_AXIS_PREFIXES for seg in segs)
+
+
+def _should_bypass_global_arxiv_cats(axis: str) -> bool:
+    if _is_bridge_axis(axis):
         return True
-    sub = axis.split(":", 1)[1].strip().lower() if ":" in axis else ""
-    return sub in BRIDGE_AXIS_PREFIXES
+    segs = [seg.strip().lower() for seg in (axis or "").split(":") if seg.strip()]
+    return any(seg in {"synonym", "synonyms"} for seg in segs)
+
+
+def _build_arxiv_clauses(tokens: List[str], drop_stopwords: bool) -> Tuple[List[str], int]:
+    expr_parts: List[str] = []
+    pending_op: Optional[str] = None
+    term_count = 0
+    open_parens = 0
+    last_was_value = False
+
+    for tok in tokens:
+        raw = tok.strip()
+        if not raw:
+            continue
+        # Match boolean operators STRICTLY case-sensitively so lowercase English 'not'/'or'/'and' stay search terms
+        if raw in {"AND", "OR", "NOT", "ANDNOT"}:
+            if term_count == 0 and raw in {"NOT", "ANDNOT"}:
+                raise ValueError(f"Leading '{raw}' without a preceding positive search term is invalid in arXiv queries.")
+            if last_was_value:
+                pending_op = "ANDNOT" if raw in {"NOT", "ANDNOT"} else raw
+            continue
+        if raw == "(":
+            if last_was_value:
+                expr_parts.append(pending_op or "AND")
+                pending_op = None
+            expr_parts.append("(")
+            open_parens += 1
+            last_was_value = False
+            continue
+        if raw == ")":
+            if open_parens > 0 and last_was_value:
+                expr_parts.append(")")
+                open_parens -= 1
+                last_was_value = True
+            continue
+
+        clause = ""
+        if raw.startswith('"') and raw.endswith('"') and len(raw) > 2:
+            inner = re.sub(r'[:()+^~/\\"]+', " ", raw[1:-1]).strip()
+            if inner:
+                clause = f'all:"{inner}"'
+        else:
+            clean = re.sub(r'^[\s:+()\[\]{}"\'^~/\\]+|[\s:+()\[\]{}"\'^~/\\]+$', "", raw)
+            clean = re.sub(r'[:()\[\]{}"^~/\\]+', "", clean)
+            if clean:
+                if drop_stopwords and clean.lower() in ARXIV_STOPWORDS:
+                    continue
+                clause = f'all:"{clean}"' if "-" in clean else f"all:{clean}"
+
+        if not clause:
+            continue
+        if last_was_value:
+            expr_parts.append(pending_op or "AND")
+        expr_parts.append(clause)
+        pending_op = None
+        term_count += 1
+        last_was_value = True
+
+    while open_parens > 0:
+        if expr_parts and expr_parts[-1] == "(":
+            expr_parts.pop()
+            if expr_parts and expr_parts[-1] in {"AND", "OR", "ANDNOT"}:
+                expr_parts.pop()
+        else:
+            expr_parts.append(")")
+        open_parens -= 1
+    return expr_parts, term_count
 
 
 def build_arxiv_search_query(
@@ -214,40 +314,16 @@ def build_arxiv_search_query(
     if ARXIV_PREFIX_RE.search(q):
         base = f"({q})"
     else:
-        tokens = re.findall(r'"[^"]+"|[^\s]+', q)
-        expr_parts: List[str] = []
-        pending_op: Optional[str] = None
-        term_count = 0
-
-        for tok in tokens:
-            up = tok.strip().upper()
-            if up in {"AND", "OR", "NOT", "ANDNOT"}:
-                if term_count > 0:
-                    pending_op = "ANDNOT" if up in {"NOT", "ANDNOT"} else up
-                continue
-
-            clause = ""
-            if tok.startswith('"') and tok.endswith('"') and len(tok) > 2:
-                inner = re.sub(r'[:()+^~/\\"]+', " ", tok[1:-1]).strip()
-                if inner:
-                    clause = f'all:"{inner}"'
-            else:
-                clean = re.sub(r'^[\s:+()\[\]{}"\'^~/\\]+|[\s:+()\[\]{}"\'^~/\\]+$', "", tok)
-                clean = re.sub(r'[:()\[\]{}"^~/\\]+', "", clean)
-                if clean:
-                    clause = f'all:"{clean}"' if "-" in clean else f"all:{clean}"
-
-            if not clause:
-                continue
-            if term_count > 0:
-                expr_parts.append(pending_op or "AND")
-            expr_parts.append(clause)
-            pending_op = None
-            term_count += 1
+        tokens = re.findall(r'"[^"]+"|[()]|[^\s()]+', q)
+        expr_parts, term_count = _build_arxiv_clauses(tokens, drop_stopwords=True)
+        if not expr_parts:
+            expr_parts, term_count = _build_arxiv_clauses(tokens, drop_stopwords=False)
 
         if expr_parts:
             base = " ".join(expr_parts)
-            if term_count > 1:
+            base = re.sub(r"\(\s+", "(", base)
+            base = re.sub(r"\s+\)", ")", base)
+            if term_count > 1 and not (base.startswith("(") and base.endswith(")")):
                 base = f"({base})"
         else:
             fallback = re.sub(r'[:()\[\]{}"^~/\\]+', " ", q).strip()
@@ -475,15 +551,19 @@ def snowball_openalex(
     clamped_per = min(max(int(per_seed), 1), 50)
 
     deduped_by_oa: Dict[str, Dict[str, Any]] = {}
+    oa_axes: Dict[str, List[str]] = {}
     for p in papers:
         oa = p.get("openalex_id")
-        if oa and oa not in deduped_by_oa:
-            deduped_by_oa[oa] = p
+        if oa:
+            oa_axes.setdefault(oa, []).extend(_as_str_list(p.get("matched_axes")))
+            if oa not in deduped_by_oa:
+                deduped_by_oa[oa] = p
 
     by_basin: Dict[str, List[Dict[str, Any]]] = {}
-    for p in deduped_by_oa.values():
-        axes = _as_str_list(p.get("matched_axes"))
-        basin = _axis_base(axes[0]) if axes else "general"
+    for oa, p in deduped_by_oa.items():
+        axes = list(dict.fromkeys(oa_axes.get(oa, [])))
+        real_candidates = [_axis_base(ax) for ax in axes if _axis_base(ax) not in META_AXES]
+        basin = real_candidates[0] if real_candidates else (_axis_base(axes[0]) if axes else "general")
         by_basin.setdefault(basin, []).append(p)
     for blist in by_basin.values():
         blist.sort(key=lambda r: (_safe_int(r.get("cited_by_count")) or 0), reverse=True)
@@ -536,10 +616,12 @@ def snowball_openalex(
 
 
 def _ids_conflict(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
-    if a.get("doi") and b.get("doi") and a["doi"] != b["doi"]:
-        return True
     if a.get("arxiv_id") and b.get("arxiv_id") and a["arxiv_id"] != b["arxiv_id"]:
         return True
+    da, db = a.get("doi"), b.get("doi")
+    if da and db and da != db:
+        if not (_is_arxiv_doi(da) or _is_arxiv_doi(db)):
+            return True
     return False
 
 
@@ -547,11 +629,13 @@ def _merge_two(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
     dst["sources"] = list(dict.fromkeys(dst["sources"] + src["sources"]))
     dst["matched_axes"] = list(dict.fromkeys(dst["matched_axes"] + src["matched_axes"]))
     dst["matched_queries"] = list(dict.fromkeys(dst["matched_queries"] + src["matched_queries"]))
-    dst["matched_concepts"] = list(dict.fromkeys(dst.get("matched_concepts", []) + src.get("matched_concepts", [])))
-    dst["matched_assumptions"] = list(dict.fromkeys(dst.get("matched_assumptions", []) + src.get("matched_assumptions", [])))
+    dst["matched_concepts"] = _dedup_ci(dst.get("matched_concepts", []) + src.get("matched_concepts", []))
+    dst["matched_assumptions"] = _dedup_ci(dst.get("matched_assumptions", []) + src.get("matched_assumptions", []))
     if not dst.get("arxiv_id") and src.get("arxiv_id"):
         dst["arxiv_id"] = src["arxiv_id"]
     if not dst.get("doi") and src.get("doi"):
+        dst["doi"] = src["doi"]
+    elif _is_arxiv_doi(dst.get("doi")) and src.get("doi") and not _is_arxiv_doi(src.get("doi")):
         dst["doi"] = src["doi"]
     if not dst.get("openalex_id") and src.get("openalex_id"):
         dst["openalex_id"] = src["openalex_id"]
@@ -566,8 +650,10 @@ def _merge_two(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
         cur_y = _safe_int(dst.get("year"))
         if pd_yr is not None and (cur_y is None or pd_yr > cur_y):
             dst["year"] = pd_yr
-    if dst.get("year") is None and src.get("year") is not None:
-        dst["year"] = src["year"]
+    if src.get("year") is not None:
+        cur_y = _safe_int(dst.get("year"))
+        if cur_y is None or (not dst.get("published_date") and src["year"] > cur_y):
+            dst["year"] = src["year"]
     c_dst = _safe_int(dst.get("cited_by_count"))
     c_src = _safe_int(src.get("cited_by_count"))
     if c_dst is None and c_src is not None:
@@ -619,10 +705,14 @@ def merge_and_deduplicate(
         if not id_keys and not title_key:
             continue
 
+        pub_date = str(p.get("published_date")).strip() if p.get("published_date") else None
+        yr_val = _safe_int(p.get("year"))
+        if yr_val is None and pub_date and len(pub_date) >= 4:
+            yr_val = _safe_int(pub_date[:4])
         norm_rec: Dict[str, Any] = {
             "title": title,
-            "year": _safe_int(p.get("year")),
-            "published_date": str(p.get("published_date")).strip() if p.get("published_date") else None,
+            "year": yr_val,
+            "published_date": pub_date,
             "authors": _as_str_list(p.get("authors")),
             "venue": str(p.get("venue") or "").strip(),
             "arxiv_id": arxiv_id,
@@ -634,8 +724,8 @@ def merge_and_deduplicate(
             "sources": list(dict.fromkeys(_as_str_list(p.get("sources")))),
             "matched_axes": list(dict.fromkeys(_as_str_list(p.get("matched_axes")))),
             "matched_queries": list(dict.fromkeys(_as_str_list(p.get("matched_queries")))),
-            "matched_concepts": list(dict.fromkeys(_as_str_list(p.get("matched_concepts")))),
-            "matched_assumptions": list(dict.fromkeys(_as_str_list(p.get("matched_assumptions")))),
+            "matched_concepts": _dedup_ci(_as_str_list(p.get("matched_concepts"))),
+            "matched_assumptions": _dedup_ci(_as_str_list(p.get("matched_assumptions"))),
             "full_text_read": bool(p.get("full_text_read", False)),
             "_manual_critical": bool(p.get("is_critical_or_negative", False)),
         }
@@ -742,6 +832,7 @@ def audit_corpus_diversity(
     axis_counts: Counter = Counter()
     base_basin_counts: Counter = Counter()
     concept_counts: Counter = Counter()
+    assumption_counts: Counter = Counter()
     basin_paper_sets: Dict[str, Set[int]] = {}
     scoop_axis_sets: Dict[str, Set[int]] = {}
     time_counts: Counter = Counter()
@@ -760,14 +851,17 @@ def audit_corpus_diversity(
             seen_bases.add(b)
             if _is_bridge_axis(ax):
                 bridge_paper_indices.add(idx)
-            if b not in ("unspecified", "general"):
-                scoop_axis_sets.setdefault(b, set()).add(idx)
+            full_ax = ax.strip().lower()
+            if full_ax not in ("unspecified", "general"):
+                scoop_axis_sets.setdefault(full_ax, set()).add(idx)
         for b in seen_bases:
             base_basin_counts[b] += 1
             if b not in META_AXES:
                 basin_paper_sets.setdefault(b, set()).add(idx)
-        for cp in _as_str_list(p.get("matched_concepts")):
+        for cp in _dedup_ci(_as_str_list(p.get("matched_concepts"))):
             concept_counts[cp.lower()] += 1
+        for asm in _dedup_ci(_as_str_list(p.get("matched_assumptions"))):
+            assumption_counts[asm.lower()] += 1
 
         time_counts[p.get("time_bucket") or "unknown"] += 1
         for src in (_as_str_list(p.get("sources")) or ["manual"]):
@@ -783,16 +877,16 @@ def audit_corpus_diversity(
     total = len(papers)
     active_sets = scoop_axis_sets if mode == "scoop_check" else basin_paper_sets
 
-    # Check high Jaccard overlap across supposedly distinct basins
+    # Check high Jaccard overlap across supposedly distinct basins/axes (incl. identical small sets)
     bnames = sorted(active_sets.keys())
     overlap_edges: List[Tuple[str, str]] = []
     for i in range(len(bnames)):
         for j in range(i + 1, len(bnames)):
             s1, s2 = active_sets[bnames[i]], active_sets[bnames[j]]
             union = len(s1 | s2)
-            if union >= 3:
+            if union >= 1:
                 jacc = len(s1 & s2) / union
-                if jacc > 0.7:
+                if (union >= 2 and jacc > 0.7) or (s1 == s2):
                     overlap_edges.append((bnames[i], bnames[j]))
                     warnings.append(
                         f"High basin overlap (Jaccard={jacc:.2f}) between '{bnames[i]}' and '{bnames[j]}'; queries are returning near-identical papers."
@@ -803,11 +897,15 @@ def audit_corpus_diversity(
     if mode == "wide_scan":
         if total < 30:
             warnings.append(
-                f"Shallow wide scan: only {total} unique papers harvested (target 40-80 across >=3 basins before deep-reading 10-15 full texts)."
+                f"Shallow wide scan: only {total} unique papers harvested (target 40-80 across >=3 basins before deep-reading 8-15 full texts)."
             )
         if distinct_basins < 3:
             warnings.append(
                 f"Low basin diversity: only {distinct_basins} effective non-overlapping problem basin(s) covered (target >=3 orthogonal interest-area basins; meta-axes like 'critique'/'bridge' do not count as problem basins)."
+            )
+        if len(concept_counts) < 2:
+            warnings.append(
+                f"Weak concept-space decomposition: only {len(concept_counts)} concept_primitive(s) tagged in wide_scan (pass structured {{axis, concept_primitive, target_assumption, query}} entries via --queries-file to search in first-principles concept space)."
             )
         if critical_count < 3:
             warnings.append(
@@ -820,19 +918,34 @@ def audit_corpus_diversity(
     elif mode == "scoop_check":
         if total < 10:
             warnings.append(
-                f"Thin Turn-5 scoop check: only {total} targeted papers retrieved (target 15-30 across direct + adjacent-field synonym queries)."
+                f"Thin Turn-5 scoop check: only {total} targeted papers retrieved (target 15-30 across direct + concept-space + inverse-claim queries)."
             )
         if distinct_basins < 2:
             warnings.append(
-                f"Single-terminology scoop check: only {distinct_basins} distinct non-overlapping query axis covered; add >=2 adjacent-subfield synonym queries."
+                f"Single-terminology scoop check: only {distinct_basins} distinct non-overlapping query axis covered; add >=2 adjacent-subfield concept-space/synonym queries."
+            )
+        if len(concept_counts) < 2:
+            warnings.append(
+                f"Weak concept-space scoop check: only {len(concept_counts)} concept_primitive(s) tagged; include brand-free domain-neutral and assumption-falsification queries."
             )
         if time_counts.get("bleeding_edge", 0) < 2:
             warnings.append(f"Weak recency scoop defense: only {time_counts.get('bleeding_edge', 0)} bleeding-edge paper(s) from the last 0-1 years.")
     elif mode == "basin_jump":
         if total < 10:
             warnings.append(f"Thin post-result basin-jump scan: only {total} papers retrieved in the new basin/anomaly space (target 10-25).")
+        if distinct_basins < 1:
+            warnings.append("No real problem basin tagged in basin_jump scan (only general/meta axes found).")
+        if len(concept_counts) < 1:
+            warnings.append("No concept_primitive tagged in basin_jump scan; decompose jump queries into first-principles concept primitives.")
         if critical_count < 1:
             warnings.append("No negative/critique papers found in the new basin; verify whether this anomaly is already documented.")
+    elif mode == "bridge":
+        if total < 5:
+            warnings.append(f"Thin Turn-2 distant-field bridge harvest: only {total} paper(s) retrieved (target >=5-15 donor-field papers).")
+        if len(bridge_paper_indices) < 3:
+            warnings.append(f"Few bridge-tagged papers ({len(bridge_paper_indices)}); tag distant-field queries with 'bridge:<donor_concept>'.")
+        if len(concept_counts) < 1:
+            warnings.append("No concept_primitive tagged in bridge harvest; strip ML jargon to an abstract concept primitive before searching donor fields.")
 
     return {
         "mode": mode,
@@ -842,6 +955,8 @@ def audit_corpus_diversity(
         "bridge_papers": len(bridge_paper_indices),
         "concept_primitives_covered": len(concept_counts),
         "concept_counts": dict(concept_counts),
+        "target_assumptions_covered": len(assumption_counts),
+        "assumption_counts": dict(assumption_counts),
         "basin_counts": dict(base_basin_counts),
         "axis_counts": dict(axis_counts),
         "time_buckets": dict(time_counts),
@@ -854,7 +969,7 @@ def audit_corpus_diversity(
 
 
 def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], limit: int = 100) -> str:
-    has_concepts = any(p.get("matched_concepts") for p in papers[:limit])
+    has_concepts = any(p.get("matched_concepts") for p in papers)
     lines = [
         f"# Literature Harvest Summary ({report['mode']})",
         "",
@@ -881,14 +996,15 @@ def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], 
     for idx, p in enumerate(papers[:limit], start=1):
         yr = p.get("year") or "?"
         cites = p["cited_by_count"] if p.get("cited_by_count") is not None else "-"
-        axes = ", ".join(p.get("matched_axes") or [])
+        axes = re.sub(r"\s+", " ", ", ".join(p.get("matched_axes") or [])).replace("|", "/").replace("`", "'")
         stance = "CRIT/NEG" if p.get("is_critical_or_negative") else "std"
-        venue = str(p.get("venue") or "").replace("|", "/")[:28]
-        title = str(p.get("title") or "").replace("|", "/").replace("[", r"\[").replace("]", r"\]")
-        url = p.get("url") or ""
+        venue = re.sub(r"\s+", " ", str(p.get("venue") or "")).replace("|", "/")[:28]
+        title = re.sub(r"\s+", " ", str(p.get("title") or "")).replace("|", "/").replace("[", r"\[").replace("]", r"\]")
+        url = str(p.get("url") or "").replace(")", "%29").replace(" ", "%20")
         tlink = f"[{title}]({url})" if url else title
         if has_concepts:
-            concepts = "; ".join(str(c).replace("|", "/") for c in (p.get("matched_concepts") or []))[:48] or "-"
+            raw_c = "; ".join(re.sub(r"\s+", " ", str(c)).replace("|", "/") for c in (p.get("matched_concepts") or []))
+            concepts = (raw_c[:60] + "...") if len(raw_c) > 63 else (raw_c or "-")
             lines.append(f"| {idx} | {yr} | {cites} | `{axes}` | {concepts} | {stance} | {venue} | {tlink} |")
         else:
             lines.append(f"| {idx} | {yr} | {cites} | `{axes}` | {stance} | {venue} | {tlink} |")
@@ -902,10 +1018,23 @@ def _parse_cats_override(raw: Any) -> Optional[List[str]]:
     if raw is None:
         return None
     if isinstance(raw, list):
-        return [str(c).strip() for c in raw if isinstance(c, str) and c.strip()]
+        out: List[str] = []
+        for item in raw:
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(f"Invalid per-query arxiv_cats element: {item!r}; expected non-empty strings.")
+            out.append(item.strip())
+        return out
     if isinstance(raw, str):
         return [c.strip() for c in raw.split(",") if c.strip()]
     raise ValueError(f"Invalid per-query arxiv_cats value: {raw!r}; expected list of strings or comma-separated string.")
+
+
+def _parse_axis_str(raw: Any, default: str = "general") -> str:
+    if raw is None:
+        return default
+    if not isinstance(raw, str):
+        raise ValueError(f"Query axis/basin must be a string, got {type(raw).__name__}.")
+    return raw.strip() or default
 
 
 def _parse_optional_meta(item: Dict[str, Any], field: str) -> Optional[str]:
@@ -914,7 +1043,7 @@ def _parse_optional_meta(item: Dict[str, Any], field: str) -> Optional[str]:
         return None
     if not isinstance(val, str):
         raise ValueError(f"Query field '{field}' must be a string, got {type(val).__name__}.")
-    s = val.strip()
+    s = re.sub(r"\s+", " ", val.strip())
     return s or None
 
 
@@ -930,7 +1059,7 @@ def _parse_query_entries(
         if not qf_path.exists():
             raise ValueError(f"queries file not found: {qf_path}")
         data = json.loads(qf_path.read_text(encoding="utf-8-sig"))
-        if isinstance(data, dict) and set(data.keys()) == {"queries"} and isinstance(data["queries"], list):
+        if isinstance(data, dict) and isinstance(data.get("queries"), list):
             data = data["queries"]
 
         if isinstance(data, list):
@@ -939,7 +1068,8 @@ def _parse_query_entries(
                     q_val = item.get("query")
                     if not isinstance(q_val, str) or not q_val.strip():
                         raise ValueError(f"queries[{idx - 1}].query must be a non-empty string.")
-                    ax = str(item.get("axis") or item.get("basin") or "general").strip() or "general"
+                    raw_ax = item.get("axis") if "axis" in item else item.get("basin")
+                    ax = _parse_axis_str(raw_ax, default="general")
                     cats = _parse_cats_override(item.get("arxiv_cats")) if "arxiv_cats" in item else None
                     entries.append({
                         "axis": ax,
@@ -961,9 +1091,10 @@ def _parse_query_entries(
                             q_val = q.get("query")
                             if not isinstance(q_val, str) or not q_val.strip():
                                 raise ValueError(f"queries['{ax_key}'] contains object with invalid 'query': {q!r}")
+                            sub_ax = _parse_axis_str(q.get("axis"), default=ax_key) if "axis" in q else ax_key
                             cats = _parse_cats_override(q.get("arxiv_cats")) if "arxiv_cats" in q else None
                             entries.append({
-                                "axis": ax_key,
+                                "axis": sub_ax,
                                 "query": q_val.strip(),
                                 "arxiv_cats": cats,
                                 "concept_primitive": _parse_optional_meta(q, "concept_primitive"),
@@ -995,22 +1126,36 @@ def _parse_query_entries(
     for rq in qlist:
         if "::" in rq:
             ax, q = rq.split("::", 1)
+            q_clean = q.strip()
+            if not q_clean:
+                raise ValueError(f"Empty search query after '::' in '{rq}'.")
             entries.append({
                 "axis": ax.strip() or "general",
-                "query": q.strip(),
+                "query": q_clean,
                 "arxiv_cats": None,
                 "concept_primitive": None,
                 "target_assumption": None,
             })
         else:
+            q_clean = rq.strip()
+            if not q_clean:
+                raise ValueError("Empty --query string provided.")
             entries.append({
                 "axis": "general",
-                "query": rq.strip(),
+                "query": q_clean,
                 "arxiv_cats": None,
                 "concept_primitive": None,
                 "target_assumption": None,
             })
-    return [e for e in entries if e["query"]]
+
+    deduped: List[Dict[str, Any]] = []
+    seen_pairs: Set[Tuple[str, str]] = set()
+    for ent in entries:
+        key = (ent["axis"].lower(), re.sub(r"\s+", " ", ent["query"].lower()))
+        if key not in seen_pairs:
+            seen_pairs.add(key)
+            deduped.append(ent)
+    return deduped
 
 
 def _parse_query_specs(
@@ -1024,7 +1169,7 @@ def _parse_query_specs(
 def resolve_query_arxiv_cats(axis: str, global_cats: List[str], override_cats: Optional[List[str]]) -> List[str]:
     if override_cats is not None:
         return override_cats
-    if _is_bridge_axis(axis):
+    if _should_bypass_global_arxiv_cats(axis):
         return []
     return list(global_cats)
 
@@ -1037,12 +1182,12 @@ def main() -> int:
     p_search.add_argument("--query", action="append", default=[], help="Query as 'basin_or_axis::search terms' (repeatable).")
     p_search.add_argument("--queries-file", default=None, help="JSON file of queries ({basin: [q1, q2]} or [{axis, query, concept_primitive?, target_assumption?, arxiv_cats?}]).")
     p_search.add_argument("--sources", default="arxiv,openalex", help="Comma-separated sources: arxiv,openalex (default: both).")
-    p_search.add_argument("--arxiv-cats", default="", help="Optional comma-separated arXiv categories (automatically bypassed for bridge:* axes unless overridden per query).")
+    p_search.add_argument("--arxiv-cats", default="", help="Optional comma-separated arXiv categories (automatically bypassed for bridge:* and *:synonym axes unless overridden per query).")
     p_search.add_argument("--per-query", type=int, default=8, help="Max results per source per query (default: 8).")
     p_search.add_argument("--since-year", type=int, default=None, help="Optional lower publication year bound.")
-    p_search.add_argument("--sort", choices=["relevance", "cited", "recent"], default="relevance", help="Sort priority.")
+    p_search.add_argument("--sort", choices=["relevance", "cited", "recent"], default=None, help="Sort priority (default: relevance; scoop_check defaults to recent output ordering unless overridden).")
     p_search.add_argument("--snowball-top", type=int, default=0, help="Snowball backward/forward citations on top-K OpenAlex hits round-robin across basins.")
-    p_search.add_argument("--mode", choices=["wide_scan", "scoop_check", "basin_jump"], default="wide_scan", help="Diversity quota mode.")
+    p_search.add_argument("--mode", choices=["wide_scan", "scoop_check", "basin_jump", "bridge"], default="wide_scan", help="Diversity quota mode.")
     p_search.add_argument("--sleep", type=float, default=0.5, help="Polite delay seconds for OpenAlex (arXiv automatically enforces >=3.0s).")
     p_search.add_argument("--md-limit", type=int, default=100, help="Max papers to include in Markdown table (default: 100).")
     p_search.add_argument("--output", default=None, help="Path to write full harvested JSON.")
@@ -1051,7 +1196,7 @@ def main() -> int:
 
     p_audit = sub.add_parser("audit-corpus", help="Audit an existing harvested JSON corpus offline against diversity quotas.")
     p_audit.add_argument("--input", required=True, help="Path to harvested JSON file.")
-    p_audit.add_argument("--mode", choices=["wide_scan", "scoop_check", "basin_jump"], default="wide_scan")
+    p_audit.add_argument("--mode", choices=["wide_scan", "scoop_check", "basin_jump", "bridge"], default="wide_scan")
     p_audit.add_argument("--json", action="store_true", help="Emit audit JSON to stdout.")
 
     args = parser.parse_args()
@@ -1097,6 +1242,14 @@ def main() -> int:
         print(f"ERROR: invalid --sources '{args.sources}'; allowed values: arxiv, openalex.", file=sys.stderr)
         return 2
 
+    if not math.isfinite(args.sleep) or args.sleep < 0:
+        print(f"ERROR: invalid --sleep '{args.sleep}'; expected finite non-negative number.", file=sys.stderr)
+        return 2
+    if args.since_year is not None and not (1900 <= args.since_year <= 2100):
+        print(f"ERROR: invalid --since-year '{args.since_year}'; expected year between 1900 and 2100.", file=sys.stderr)
+        return 2
+
+    api_sort = args.sort or "relevance"
     global_arxiv_cats = [c.strip() for c in args.arxiv_cats.split(",") if c.strip()]
     raw_papers: List[Dict[str, Any]] = []
     fetch_errors: List[str] = []
@@ -1117,12 +1270,12 @@ def main() -> int:
 
         fetched_for_q: List[Dict[str, Any]] = []
         if "arxiv" in sources:
-            ps, err = query_arxiv(q, axis=axis, max_results=args.per_query, since_year=args.since_year, sort=args.sort, categories=eff_cats)
+            ps, err = query_arxiv(q, axis=axis, max_results=args.per_query, since_year=args.since_year, sort=api_sort, categories=eff_cats)
             fetched_for_q.extend(ps)
             if err:
                 fetch_errors.append(err)
         if "openalex" in sources:
-            ps, err = query_openalex(q, axis=axis, max_results=args.per_query, since_year=args.since_year, sort=args.sort, sleep_sec=args.sleep)
+            ps, err = query_openalex(q, axis=axis, max_results=args.per_query, since_year=args.since_year, sort=api_sort, sleep_sec=args.sleep)
             fetched_for_q.extend(ps)
             if err:
                 fetch_errors.append(err)
@@ -1142,7 +1295,7 @@ def main() -> int:
         else:
             fetch_errors.append("Warning: --snowball-top requires 'openalex' in --sources; snowballing skipped.")
 
-    effective_sort = "recent" if (args.sort == "recent" or args.mode == "scoop_check") else args.sort
+    effective_sort = args.sort if args.sort is not None else ("recent" if args.mode == "scoop_check" else "relevance")
     merged = merge_and_deduplicate(raw_papers, sort_mode=effective_sort)
     report = audit_corpus_diversity(merged, mode=args.mode)
     bundle = {

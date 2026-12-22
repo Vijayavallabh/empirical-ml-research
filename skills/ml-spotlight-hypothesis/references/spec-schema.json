@@ -22,16 +22,23 @@
       "verifier-free self-correction convergence failure"
     ],
     "scoop_check_queries": [
+      "correlated voter error amplification without external oracle",
+      "when multi-agent peer consensus outperforms independent sampling",
       "multi-agent LLM debate vs best-of-N matched compute",
-      "LLM self-correction without external feedback fails",
-      "ensemble majority voting vs multi-agent deliberation cost parity",
-      "correlated error amplification peer consensus LLM reasoning"
+      "LLM self-correction without external feedback fails"
     ]
   },
   "devils_advocate_audit": {
+    "round": 1,
     "fresh_subagent_used": true,
     "strongest_kill_argument": "Debate could underperform best-of-N purely because multi-turn prompts waste tokens on formatting or hit output-length caps, whereas execution verification might gain solely from extra reflection turns rather than verifier signal.",
     "how_addressed": "Added a dollar- and turn-matched dummy reflection control arm without execution feedback, standardized identical parser/sandbox harnesses across all arms, and enforced <=10% actual API spend variance."
+  },
+  "sac_review_audit": {
+    "round": 1,
+    "fresh_subagent_used": true,
+    "verdict": "SPOTLIGHT/ORAL CONTENDER — READY TO TEST",
+    "da_adjudication": "OVERRULED — dollar- and turn-matched dummy reflection control and identical sandbox harness directly close the formatting and reflection-turn confounds."
   },
   "user_resources": {
     "gpu_count": 0,
@@ -51,31 +58,33 @@
       "name": "Multi-agent debate beats matched-budget sampling only with external verification",
       "distilled_title": "Multi-Agent Debate Fails Without External Verification",
       "basin": "agent_coordination",
+      "concept_primitive": "correlated replica error amplification without external oracle",
       "archetype": "consensus_refutation",
       "first_principles_assumptions": [
         {
           "id": "A1",
-          "assumption": "Independent copies of the same base model exhibit positively correlated error distributions on identical prompts.",
-          "kind": "invariant",
+          "assumption": "Independent samples from the same base model exhibit positively correlated error distributions on identical reasoning prompts.",
+          "kind": "verified",
           "if_false": "Peer discussion could cancel errors like independent estimators without needing external feedback."
         },
         {
           "id": "A2",
-          "assumption": "At exact API dollar parity, ungrounded multi-agent debate adds zero pass@1 over single-agent best-of-N, whereas an external execution signal yields >= 8% gain.",
+          "assumption": "Peer natural-language deliberation without an external verification signal cannot break correlated base-model errors at matched inference spend.",
           "kind": "untested_linchpin",
           "if_false": "Unverified peer deliberation genuinely extracts latent reasoning gains beyond token scaling, refuting H1."
         },
         {
           "id": "A3",
-          "assumption": "Multi-persona prompts and heuristic reflection rubrics are unnecessary once execution verification is present.",
+          "assumption": "Multi-persona role prompts and heuristic self-reflection rubrics are required to elicit reasoning gains from iterative agent loops.",
           "kind": "fragile_convention",
-          "if_false": "Simple verifier-guided sampling fails without specialized agent role prompts."
+          "if_false": "Deleting persona prompts and rubrics in favor of minimal execution-verified sampling matches or outperforms complex debate loops."
         }
       ],
       "cross_domain_bridge": {
-        "donor_field": "Distributed Systems / Byzantine Fault Tolerance",
-        "imported_invariant": "Identical-fault replicas cannot break correlated consensus errors without an independent external oracle",
-        "deleted_complexity": "Eliminates multi-persona debate prompting and heuristic voting rounds in favor of simple execution-verified sampling"
+        "donor_field": "Condorcet Correlated-Voter & N-Version Common-Mode Failure Theory",
+        "imported_invariant": "Identical-implementation voters with correlated failure modes cannot achieve independent error cancellation without an external ground-truth oracle",
+        "deleted_complexity": "Eliminates multi-persona debate prompting and heuristic voting rounds in favor of minimal execution-verified sampling",
+        "donor_implied_prediction": "Predicts peer-debate gain over best-of-N shrinks toward flat as pairwise error correlation approaches identical-checkpoint levels, recovering only with an external execution signal"
       },
       "hallway_pitch": "At equal API dollars, multi-agent LLM debate fails to beat single-agent sampling unless grounded in external tool verification.",
       "sac_significance_pitch": "Tests whether widely adopted multi-agent debate frameworks provide genuine reasoning gains or merely disguise extra test-time API spend, establishing when external verification is strictly necessary.",
@@ -111,6 +120,10 @@
   ],
   "first_experiment": {
     "experiment_stage": "stage_a",
+    "target_assumption_ids": [
+      "A2",
+      "A3"
+    ],
     "evaluation_split_id": "stage_a_humaneval_math_40",
     "previously_used_splits": [
       "turn2_discovery_probe_50"

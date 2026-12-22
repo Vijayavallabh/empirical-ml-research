@@ -23,16 +23,23 @@
       "length-controlled counterfactual preference calibration"
     ],
     "scoop_check_queries": [
+      "nuisance covariate confounding pairwise ordinal rank reversal",
+      "when response verbosity correlates with true factual quality",
       "LLM-as-a-judge verbosity bias pairwise calibration leaderboard flips",
-      "automated preference evaluation length confounding rank reversal",
-      "style vs substance reward model length bias Chatbot Arena",
-      "psychometric differential item functioning LLM judge evaluation"
+      "psychometric differential item functioning automated evaluation"
     ]
   },
   "devils_advocate_audit": {
+    "round": 3,
     "fresh_subagent_used": true,
     "strongest_kill_argument": "Rewriting responses to matched length could accidentally drop subtle factual details or alter style, making apparent rank flips a rewrite artifact rather than genuine length confounding.",
     "how_addressed": "Added a 4th same-length semantic-preserving paraphrase control arm to isolate rewrite artifacts from length equalization, plus a >=98% semantic-equivalence spot-audit guardrail on a disjoint Arena slice."
+  },
+  "sac_review_audit": {
+    "round": 3,
+    "fresh_subagent_used": true,
+    "verdict": "SPOTLIGHT/ORAL CONTENDER — READY TO TEST",
+    "da_adjudication": "OVERRULED — same-length paraphrase control arm and >=98% factual-preservation guardrail cleanly isolate length equalization from rewrite artifacts."
   },
   "user_resources": {
     "gpu_count": 0,
@@ -40,7 +47,7 @@
     "gpu_hours_budget": 0,
     "disk_budget_gb": 35,
     "api_budget_usd": 150,
-    "timeline_days": 14,
+    "timeline_days": 10,
     "available_apis": [
       "OPENAI_API_KEY",
       "ANTHROPIC_API_KEY"
@@ -54,6 +61,7 @@
     "observed_outcome": "null_or_negative",
     "consensus_refutation_pivot": false,
     "used_splits": [
+      "turn2_discovery_probe_50",
       "stage_a_v1",
       "stage_a_v2"
     ],
@@ -64,6 +72,12 @@
     ],
     "abandoned_basins": [
       "agent_coordination"
+    ],
+    "abandoned_concept_primitives": [
+      "unverified peer deliberation across identical replicas"
+    ],
+    "falsified_assumptions": [
+      "Unverified peer deliberation extracts independent error cancellation beyond matched-dollar sampling"
     ]
   },
   "hypotheses": [
@@ -72,31 +86,33 @@
       "name": "Length-bias calibration reverses flagship LLM-as-a-judge rankings",
       "distilled_title": "Controlling Response Length Flips LLM-Judge Leaderboards",
       "basin": "evaluation_validity",
+      "concept_primitive": "nuisance-covariate confounding in pairwise ordinal evaluation",
       "archetype": "evaluation_expose",
       "first_principles_assumptions": [
         {
           "id": "A1",
-          "assumption": "RLHF-trained judges inherit preference gradients correlated with response length and formatting thoroughness.",
+          "assumption": "Preference-trained judges assign systematically higher win probabilities to longer, more formatted answers when correctness is held equal.",
           "kind": "verified",
           "if_false": "Pairwise judges evaluate factual substance independently of token count."
         },
         {
           "id": "A2",
-          "assumption": "Equalizing token length while holding factual content fixed reverses >= 10% of pairwise win rates and raises Kendall tau with human preferences by >= 0.08.",
+          "assumption": "Equalizing candidate response length while holding factual content fixed removes spurious rank inversions and restores alignment with human preferences.",
           "kind": "untested_linchpin",
-          "if_false": "Length correlates purely with genuine reasoning detail rather than judge bias, refuting H1."
+          "if_false": "Response length correlates primarily with genuine reasoning detail rather than judge verbosity bias, refuting H1."
         },
         {
           "id": "A3",
           "assumption": "Position swapping alone is sufficient to debias pairwise LLM-as-a-judge leaderboards.",
           "kind": "fragile_convention",
-          "if_false": "Standard position-swapped Arena evaluation already matches length-calibrated rankings."
+          "if_false": "Deleting reliance on position swapping alone exposes systematic verbosity-driven leaderboard inversions until response length is controlled."
         }
       ],
       "cross_domain_bridge": {
         "donor_field": "Psychometrics / Differential Item Functioning",
         "imported_invariant": "Stratifying judge comparisons on a nuisance covariate (response length) isolates construct validity from measurement bias",
-        "deleted_complexity": "Replaces multi-rubric prompt engineering with a single length-matched causal counterfactual protocol"
+        "deleted_complexity": "Replaces multi-rubric prompt engineering with a single length-matched causal counterfactual protocol",
+        "donor_implied_prediction": "Predicts rank inversions concentrate in high-length-asymmetry battles and vanish once length variance is stratified out"
       },
       "hallway_pitch": "Controlling strictly for output length flips top LLM-as-a-judge benchmark rankings across two judge families.",
       "sac_significance_pitch": "Proves that widely cited pairwise LLM-judge leaderboards conflate response verbosity with quality and validates a simple length-stratified calibration protocol that restores agreement with human gold labels.",
@@ -130,8 +146,13 @@
   ],
   "first_experiment": {
     "experiment_stage": "stage_a",
+    "target_assumption_ids": [
+      "A2",
+      "A3"
+    ],
     "evaluation_split_id": "stage_a_arena_60_disjoint",
     "previously_used_splits": [
+      "turn2_discovery_probe_50",
       "stage_a_v1",
       "stage_a_v2"
     ],
