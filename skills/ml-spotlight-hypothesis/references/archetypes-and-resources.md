@@ -70,6 +70,24 @@ In fast-moving empirical ML and AI-agent fields, arXiv alone misses critical pra
 | `openreview` | OpenReview reviews, author rebuttals, rejected papers, public area-chair meta-reviews | Documented flaws, missing baselines, failed replications, reviewer skepticism | Occasionally noisy individual reviews | Tag `[OPENREVIEW]`; invaluable for Turn-1 critique balance & Turn-5 reviewer-objection anticipation |
 | `repo_or_benchmark` | GitHub repos, benchmark issue trackers, leaderboard contamination audits, competition post-mortems | Exact dataset/column realities, harness bugs, contamination leaks, strongest public code baselines | Uncurated PRs or stale defaults | Tag `[REPO]`; verify exact commit/snapshot & columns before locking `spec.json` |
 
+### Per-Turn Parallel Subagent Swarm Map (Real Coverage & Diversity — Zero Pretending!)
+
+Never simulate multi-basin exploration, deep reading, multi-angle ideation, or adversarial review inside a single main thread. Launch independent read-only subagents **in parallel in the same turn** across all 4 specialized roles (`agents/*.md`), logging actual counts and roles into `subagent_coverage_audit`:
+
+| Turn / Step | Parallel Subagents Spawned (Same Turn) | Specialized Role & Mode | Papers + Blogs/Reports/OpenReview/Repos Coverage |
+| :--- | :--- | :--- | :--- |
+| **Skill 1 · Turn 0** | **4–8+ parallel** | `ml-frontier-scout` (`BASIN_GREY_LIT_SCOUT`) | 1 scout per orthogonal basin + 1 lab tech-report/system-card scout + 1 OpenReview/GitHub critique scout → 40–80 papers + 10–20 grey-lit (`grey_lit.json`) |
+| **Skill 1 · Turn 1** | **5–8+ parallel** | `ml-frontier-scout` (`FULL_TEXT_DIGEST_READER`) | Only 2–3 assigned full sources per scout (papers, reports, blogs, OpenReview) → `full_text_digests.md` + Grey-Lit Epistemic Guard |
+| **Skill 1 · Turn 2** | **4–6+ parallel** | `ml-frontier-scout` (`BRIDGE_DONOR_SCOUT` + grey-lit check) | 3–4 distinct distant-field donor scouts (papers + engineering write-ups/repos) + 1–2 practitioner reality-check scouts → `lit_bridges.json` |
+| **Skill 1 · Turn 3** | **4–6+ parallel (strictly isolated)** | `ml-basin-ideator` (`ORTHOGONAL_BASIN`, `CROSS_DOMAIN_BRIDGE`, `MUNDANE_CONFOUNDER`) | 1 isolated ideator per basin/bridge (zero sibling visibility!) + 1 mundane baseline designer; honest `ABSTAIN` allowed |
+| **Skill 1 · Turn 4** | **2–3 DAs + 2–3 Scouts + 3–5 Ideators** | `ml-devils-advocate` (`DRIFT_AUTOPSY`) + `ml-frontier-scout` + `ml-basin-ideator` | Multi-lens drift autopsy → parallel jump-basin/grey-lit scouting → isolated Jump A/B/C + mundane ideators |
+| **Skill 1 · Turn 5** | **3–5 Scouts → 3–4 DAs → 2 SAC Chairs** | `SCOOP_AND_BASELINE_SCOUT` → `PRE_RUN_RED_TEAM` panel → 2-chair `ml-sac-reviewer` | Parallel paper/blog/OpenReview/repo scoop-check → 3–4 single-mission DAs on drafted `spec.json` → 2 unanimous SAC chairs |
+| **Skill 1 · Turn 6** | **1–2 parallel** | `ml-frontier-scout` (`EXECUTION_GROUNDING_VERIFIER`) | Live verification of Hugging Face/benchmark split names, columns, GitHub baseline commits, pinned model snapshots & API pricing |
+| **Skill 2 · Steps 3 & 3.5** | **2–3 DAs + 3–5 Scouts** | `ml-devils-advocate` (`POST_RESULT_SKEPTIC`) + `ml-frontier-scout` | Multi-lens post-result skepticism + parallel paper/blog/report/OpenReview/GitHub-issue scouting on jumps, anomalies & Stage-B baselines |
+| **Skill 2 · Steps 4–5** | **3–4 Ideators → 2–3 DAs → 2 SAC + 1–2 Grounding** | `ml-basin-ideator` → `PRE_RUN_RED_TEAM` → 2-chair `ml-sac-reviewer` + `EXECUTION_GROUNDING_VERIFIER` | Parallel isolated Stage-B/Jump/Bridge/Mundane ideators → fresh pre-run DA panel → 2 unanimous SAC chairs + live split/repo check |
+
+*(Platform rule: in **Claude Code**, call `Agent` in parallel with `empirical-ml-research:<role>`. In **Google Antigravity**, launch parallel `invoke_subagent` calls in one turn using `TypeName="self"` strictly read-only+web for `ml-frontier-scout`—since `research` has no network access—and `TypeName="research"` for offline `ml-basin-ideator`, `ml-devils-advocate`, and `ml-sac-reviewer`.)*
+
 ## 2. Interest-Area-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
 
 **Orthogonal basins are NOT a fixed global menu—they MUST differ based on the researcher's broad `interest_areas` and be refined by the Turn 0–1 harvested literature.** Using a single fixed ML taxonomy either collapses distinct subfield debates into one coarse bucket or forces irrelevant buckets onto specialized domains.

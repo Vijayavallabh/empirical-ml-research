@@ -1,9 +1,9 @@
 # Empirical ML Spotlight Hypothesis Engine — Plugin for Claude Code & Antigravity
 
-A focused, brutally honest, anti-drift **v3.12.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
+A focused, brutally honest, anti-drift **v3.13.0** plugin for **Claude Code** and **Google Antigravity** built around a tight two-skill scientific discovery loop powered by **drastic per-turn parallel subagent swarms (4 specialized read-only roles)** for **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** submissions (with **`workshop_oral`** strictly as an explicit workshop-only track):
 
-1. **`ml-spotlight-hypothesis`** — Starts from **only broad interest areas** (no initial hypothesis, no initial code) and **your stated ground-truth resources**, reasoning from **first principles all the way down to paper and grey-lit search**: decomposes every query into domain-neutral **`concept_primitive` + `target_assumption`** primitives before writing surface keywords across **papers + technical blogs, lab reports/system cards, OpenReview critiques, and public repos**, breaks every debate, gap, and hypothesis down into atomic assumptions (`invariant | verified | untested_linchpin | fragile_convention`), and **distills simpler, clearer `<=12`-word titles**—paired with **3-point 4-axis frontier harvesting**, **interest-area-adaptive orthogonal basins**, **cross-domain synthesis**, the **ex-ante surprising / hindsight-obvious** bar, and **brand-new isolated Devil's Advocate & SAC subagents**.
-2. **`ml-result-iteration`** — Audits raw experimental results with **exact Welch-Satterthwaite `df` & `p`**, **Holm-Bonferroni multiplicity**, **negative-control & survivorship guards**, **TOST equivalence**, and **10% spend parity**; maps outcomes back to **atomic assumption statuses** to expose remaining Spotlight/Oral gaps and tighten the **distilled working title**; spawns **brand-new Devil's Advocate & SAC subagents**; enforces a **hard 2-round non-confirmed brake**; and proposes Stage-B elevations or orthogonal basin / cross-domain bridge jumps on disjoint splits.
+1. **`ml-spotlight-hypothesis`** — Starts from **only broad interest areas** (no initial hypothesis, no initial code) and **your stated ground-truth resources**, deploying **parallel subagent swarms at EVERY turn** (4–8+ `ml-frontier-scout`s, 4–6+ strictly isolated `ml-basin-ideator`s with zero sibling visibility, 2–4 single-mission `ml-devils-advocate` panels, and 2-chair unanimous `ml-sac-reviewer` panels) to weave **papers + technical blogs, lab reports/system cards, OpenReview critiques, and public repos** into every turn, decompose queries into domain-neutral **`concept_primitive` + `target_assumption`** primitives, break debates/gaps/hypotheses into atomic assumptions (`invariant | verified | untested_linchpin | fragile_convention`), and **distill simpler, clearer `<=12`-word titles** toward **surprising ex ante / hindsight-obvious** Spotlight/Oral specs.
+2. **`ml-result-iteration`** — Audits raw experimental results with **exact Welch-Satterthwaite `df` & `p`**, **Holm-Bonferroni multiplicity**, **negative-control & survivorship guards**, **TOST equivalence**, and **10% spend parity**; maps outcomes back to **atomic assumption statuses** to expose remaining Spotlight/Oral gaps and tighten the **distilled working title**; deploys **parallel `POST_RESULT_SKEPTIC` DAs, 3–5 post-result paper/blog/report/repo scouts, 3–4 isolated `ml-basin-ideator`s, 2–3 `PRE_RUN_RED_TEAM` DAs, and 2 unanimous SAC chairs**; enforces a **hard 2-round non-confirmed brake**; and proposes Stage-B elevations or orthogonal basin / cross-domain bridge jumps on disjoint splits.
 
 You run the experiments and write the paper yourself—this plugin stays laser-focused on **anti-drift hypothesis discovery, falsifiable test design, and closed-loop post-result learning**.
 
@@ -11,10 +11,10 @@ You run the experiments and write the paper yourself—this plugin stays laser-f
 
 | Typical LLM Research Failure | Structural Defense |
 | :--- | :--- |
-| Anchors on one narrow paper, surface buzzwords/acronyms, or misses un-arXived practitioner insights | **Concept-Space 3-Point, 4-Axis Frontier Engine (`scripts/lit_harvest.py`):** Decomposes queries into domain-neutral `concept_primitive` + `target_assumption` objects BEFORE writing surface keywords across **papers + technical blogs, lab reports/system cards, OpenReview critiques, and public repos** (`--extra-sources` with explicit `source_type` provenance and anti-hype guard—never treating unverified blog claims as `verified`): Point 1 scans 40–80 papers + 5–15 grey-lit sources across `>=3` **interest-area-derived orthogonal basins**, pro + contra stances, 3 time horizons, and cross-community synonyms (`bridge:*` + `*:synonym` auto-bypass ML `--arxiv-cats`) → `8–15` compact full-text reads (`full_text_digests.md`); Turn 2 runs `--mode bridge` distant-field harvest; Point 2 runs a mandatory 15–30 source Turn-5 brand-free + inverse-claim scoop-check (incl. recent lab blogs/reports/repos); Point 3 runs triggered 10–25 source checks on jumps, anomalies, and Stage-B escalations. |
+| Anchors on one narrow paper, pretends broad coverage in one thread, or misses un-arXived practitioner insights | **Per-Turn Parallel `ml-frontier-scout` Swarms + Concept-Space Harvester (`scripts/lit_harvest.py`):** Decomposes queries into domain-neutral `concept_primitive` + `target_assumption` objects BEFORE writing surface keywords and weaves **papers + technical blogs, lab reports/system cards, OpenReview critiques, and public repos** into **EVERY turn** via parallel scouts (`--extra-sources` with explicit `source_type` provenance and Grey-Lit Epistemic Guard—never marking unverified blog claims `verified`): Turn 0 deploys 4–8+ scouts (40–80 papers + 10–20 grey-lit across `>=3` orthogonal basins); Turn 1 spawns 5–8+ parallel `FULL_TEXT_DIGEST_READER` scouts (2–3 sources each → `full_text_digests.md`); Turn 2 spawns 4–6+ `BRIDGE_DONOR_SCOUT` + grey-lit reality scouts; Turn 5 deploys 3–5 scoop/baseline scouts; Turn 6 verifies live dataset splits, repos & API pricing via `EXECUTION_GROUNDING_VERIFIER` scouts; Skill 2 Step 3.5 deploys 3–5 scouts on post-result anomalies/jumps. |
 | Shrinks *question importance* to fit small GPU/API budget | **Macro Question First, Compact Apparatus Second:** Keep the question field-wide and memorable; shrink only the controlled test apparatus. Validator enforces cumulative `Stage A + Stage B <= user_resources` and `timeline_days` wall-clock feasibility. |
-| Stacks jargon qualifiers, hides fragile assumptions, or writes bloated Poster-level titles | **First-Principles Assumption Decomposition + Title Distillation + Earned Cross-Domain 2×2 Bar:** Every turn breaks hypotheses into `2–5` atomic `first_principles_assumptions` (`invariant | verified | untested_linchpin | fragile_convention` + `if_false`), binds `first_experiment.target_assumption_ids` directly to `untested_linchpin` IDs, enforces crisp `<=12`-word `distilled_title` clarity, harvests distant-field `bridge:*` invariants at Turn 2 (`donor_implied_prediction`), and enforces `anti_niche_audit.why_natural_in_hindsight` (surprising ex ante, natural once shown). |
-| Sugar-coats weak ideas, skips spec audits, or self-critiques in a biased chat | **Brand-New Isolated Devil's Advocate (`ml-devils-advocate`) + SAC (`ml-sac-reviewer`) on Drafted Specs + Exact Stats:** Turn 5 drafts the full `spec.json` BEFORE spawning fresh DA + SAC (passing raw `lit_wide_scan.md` + `full_text_digests.md` too), hard-enforced by both `devils_advocate_audit` and `sac_review_audit`; `audit_results_log.py` uses unrounded Welch-Satterthwaite `df` (`t_0.05 = 2.78–4.30` at `n=3`), Holm-Bonferroni across all attempted arms & `m * k_sg` subgroups, per-subgroup survivorship guards, paired item-level bootstrap CIs (`--item-col`), negative-control checks, TOST equivalence / non-superiority, and active + amortized `10%` spend parity. |
+| Collapses into 1-thread variations, stacks jargon qualifiers, or writes bloated Poster-level titles | **Strictly Isolated Parallel `ml-basin-ideator`s + Atomic Assumptions + Title Distillation + Earned 2×2 Bar:** Turn 3 & Step 4 spawn **4–6+ strictly isolated `ml-basin-ideator` subagents** (1 per orthogonal basin/bridge + 1 `MUNDANE_CONFOUNDER_DESIGNER`, zero sibling visibility) so diversity is genuine, not simulated; every turn breaks hypotheses into `2–5` atomic `first_principles_assumptions`, binds `target_assumption_ids`, enforces `<=12`-word `distilled_title`, and enforces `why_natural_in_hindsight`. |
+| Sugar-coats weak ideas, skips spec audits, or simulates red-teaming in a biased chat | **Parallel 2–4 Single-Mission DA Panels + 2-Chair Unanimous SAC Panels + `subagent_coverage_audit` + Exact Stats:** Turn 5 drafts full `spec.json` BEFORE spawning a **3–4 parallel single-mission `ml-devils-advocate` panel** (`CONFOUNDER_AND_BASELINE`, `SCOOP_AND_GREY_LIT`, `ASSUMPTION_AND_HINDSIGHT`, `RESOURCE_AND_STATS`) and **2 parallel unanimous `ml-sac-reviewer` chairs** (Chair A Novelty/Distillation + Chair B Rigor/Baselines), enforced deterministically by `devils_advocate_audit`, `sac_review_audit` (`unanimous_contender`), and `subagent_coverage_audit`; `audit_results_log.py` enforces exact Welch `df`, Holm-Bonferroni (`m * k_sg`), per-subgroup survivorship, paired bootstrap CIs, controls, TOST equivalence, and `10%` spend parity. |
 | Tunnels into micro-patches, launders basin slugs, or reuses error-slice splits | **Hard 2-Round Non-Confirmed Brake, Concept-Primitive Guard & Disjoint Split Guard:** `validate_hypothesis_spec.py` errors on `>=2` consecutive non-confirmed rounds staying in `parent_basin`, slug/token-overlap re-entry into `abandoned_basins` or `abandoned_concept_primitives`, re-assuming `falsified_assumptions`, exact/fuzzy repeats of `falsified_hypotheses` (exempting polarity-inverted refutation pivots), or omitting/reusing `evaluation_split_id` vs. `used_splits`—while resetting the streak on `strong_support` / `strong_support_equivalence`. |
 
 ## What's Inside
@@ -22,30 +22,32 @@ You run the experiments and write the paper yourself—this plugin stays laser-f
 ```text
 empirical-ml-research/
 ├── .claude-plugin/
-│   ├── plugin.json                                     # Claude Code plugin manifest (v3.12.0)
+│   ├── plugin.json                                     # Claude Code plugin manifest (v3.13.0)
 │   └── marketplace.json                                # Claude Code marketplace catalog
-├── plugin.json                                         # Antigravity plugin manifest (v3.12.0)
+├── plugin.json                                         # Antigravity plugin manifest (v3.13.0)
 ├── assets/logo.svg                                     # Vector plugin icon
 ├── rules/AGENTS.md                                     # Lean always-on rules in Antigravity (<5 KB; mirrored inline in both SKILL.md files for Claude Code)
 ├── agents/
-│   ├── ml-devils-advocate.md                           # Fresh-context read-only Devil's Advocate red-teamer (native in Claude Code; invoke_subagent rubric in Antigravity)
-│   └── ml-sac-reviewer.md                              # Fresh-context read-only Senior Area Chair reviewer (native in Claude Code; invoke_subagent rubric in Antigravity)
+│   ├── ml-frontier-scout.md                            # Parallel read-only + web concept-space scout (papers, blogs, lab reports, OpenReview, repos, full-text digests, bridges, live grounding)
+│   ├── ml-basin-ideator.md                             # Strictly isolated read-only single-basin / cross-domain bridge / mundane confounder ideator (zero sibling visibility)
+│   ├── ml-devils-advocate.md                           # Parallel 2–4 single-mission read-only Devil's Advocate prosecutors (4 orthogonal attack lenses)
+│   └── ml-sac-reviewer.md                              # Parallel 2-chair unanimous read-only Senior Area Chair panel (Chair A Novelty/Distillation + Chair B Rigor/Baselines)
 ├── scripts/
 │   ├── lit_harvest.py                                  # Zero-key arXiv + OpenAlex + grey-lit (--extra-sources) concept-space 4-axis harvester, snowballer, bridge/synonym bypass & diversity auditor
-│   ├── validate_hypothesis_spec.py                     # Validates Spotlight/Oral bar, atomic assumptions, target_assumption_ids, distilled_title, lit_review_audit, DA + SAC audits, disjoint splits, budgets & anti-tunneling
+│   ├── validate_hypothesis_spec.py                     # Validates Spotlight/Oral bar, atomic assumptions, distilled_title, lit_review_audit, DA + SAC panels, subagent_coverage_audit, disjoint splits, budgets & anti-tunneling
 │   └── audit_results_log.py                            # Unrounded Welch df/p, Holm-Bonferroni (arms + m*k subgroups), per-subgroup survivorship, paired bootstrap CIs, controls, TOST equivalence/non-superiority & active+amortized spend parity
 ├── skills/
-│   ├── ml-spotlight-hypothesis/                        # Skill 1: Interest areas + ground-truth resources -> 4-axis concept-space harvest -> drafted spec + fresh DA/SAC -> validated spec.json
+│   ├── ml-spotlight-hypothesis/                        # Skill 1: Interest areas + ground-truth resources -> per-turn parallel scout/ideator/DA/SAC swarms -> validated spec.json
 │   │   ├── SKILL.md
 │   │   └── references/
-│   │       ├── spec-schema.json                        # Standalone Round-1 Spotlight/Oral JSON schema (assumptions, distilled_title, target_assumption_ids, cross_domain_bridge, DA + SAC audits)
-│   │       ├── archetypes-and-resources.md             # 2×2 Hindsight-Obviousness matrix, §1c atomic assumptions & concept-space search table, bisociation & interest-area basins
-│   │       ├── prompt-templates.md                     # Standalone copy-paste Turns 0–6 anti-drift templates
+│   │       ├── spec-schema.json                        # Standalone Round-1 Spotlight/Oral JSON schema (assumptions, distilled_title, target_assumption_ids, DA/SAC panels & subagent_coverage_audit)
+│   │       ├── archetypes-and-resources.md             # 2×2 Hindsight-Obviousness matrix, atomic assumptions, concept-space & grey-lit provenance, Per-Turn Parallel Subagent Swarm Map
+│   │       ├── prompt-templates.md                     # Standalone copy-paste Turns 0–6 anti-drift templates with per-turn parallel subagents & grey-lit coverage
 │   │       └── source-evidence.md                      # Primary empirical ML evidence + NeurIPS/ICLR/ICML Oral/Spotlight criteria
-│   └── ml-result-iteration/                            # Skill 2: Audit results -> 2-round brake & fresh DA -> persistent ledger -> fresh SAC -> Round k+1 next_round_spec.json
+│   └── ml-result-iteration/                            # Skill 2: Audit results -> parallel post-result DAs & scouts -> isolated ideators -> unanimous SAC panel -> next_round_spec.json
 │       ├── SKILL.md
 │       └── references/
-│           ├── next-round-spec-schema.json             # Standalone Round >= 2 JSON schema with iteration_context, abandoned_concept_primitives, falsified_assumptions & DA/SAC audits
+│           ├── next-round-spec-schema.json             # Standalone Round >= 2 JSON schema with iteration_context, abandoned_concept_primitives, DA/SAC panels & subagent_coverage_audit
 │           └── iteration-playbooks.md                  # Outcome-branching playbooks, full Budget/Basin Hypothesis Ledger & copy-paste Prompts A–D
 └── tests/
     └── test_plugin.py                                  # Comprehensive offline deterministic unit test suite
@@ -65,7 +67,7 @@ To update an existing install:
 claude plugin marketplace update empirical-ml-research-marketplace
 claude plugin update empirical-ml-research@empirical-ml-research-marketplace
 ```
-Slash commands: `/empirical-ml-research:ml-spotlight-hypothesis`, `/empirical-ml-research:ml-result-iteration` | Read-only subagents (always spawned fresh): `empirical-ml-research:ml-devils-advocate`, `empirical-ml-research:ml-sac-reviewer`.
+Slash commands: `/empirical-ml-research:ml-spotlight-hypothesis`, `/empirical-ml-research:ml-result-iteration` | Read-only parallel subagents (always spawned fresh): `empirical-ml-research:ml-frontier-scout`, `empirical-ml-research:ml-basin-ideator`, `empirical-ml-research:ml-devils-advocate`, `empirical-ml-research:ml-sac-reviewer`.
 
 ### Google Antigravity
 ```bash
@@ -75,7 +77,7 @@ git clone https://github.com/Vijayavallabh/empirical-ml-research.git ~/.gemini/c
 # Windows PowerShell
 git clone https://github.com/Vijayavallabh/empirical-ml-research.git "$env:USERPROFILE\.gemini\config\plugins\empirical-ml-research"
 ```
-*(In Antigravity, `rules/AGENTS.md` is auto-loaded always-on, and both skills spawn brand-new read-only subagents via `invoke_subagent` using `agents/ml-devils-advocate.md` and `agents/ml-sac-reviewer.md`.)*
+*(In Antigravity, `rules/AGENTS.md` is auto-loaded always-on, and both skills launch parallel subagents in the same turn via `invoke_subagent`: `TypeName="self"` strictly read-only+web for `agents/ml-frontier-scout.md`, and `TypeName="research"` for strictly offline read-only `agents/ml-basin-ideator.md`, `agents/ml-devils-advocate.md`, and `agents/ml-sac-reviewer.md`.)*
 
 ---
 

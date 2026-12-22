@@ -16,7 +16,7 @@
       "evaluation_validity"
     ],
     "critical_negative_papers": 7,
-    "grey_lit_sources_checked": 8,
+    "grey_lit_sources_checked": 16,
     "scoop_check_done": true,
     "concept_primitives_searched": [
       "nuisance-covariate confounding in pairwise ordinal evaluation",
@@ -33,14 +33,29 @@
   "devils_advocate_audit": {
     "round": 3,
     "fresh_subagent_used": true,
+    "panel_size": 3,
     "strongest_kill_argument": "Rewriting responses to matched length could accidentally drop subtle factual details or alter style, making apparent rank flips a rewrite artifact rather than genuine length confounding.",
     "how_addressed": "Added a 4th same-length semantic-preserving paraphrase control arm to isolate rewrite artifacts from length equalization, plus a >=98% semantic-equivalence spot-audit guardrail on a disjoint Arena slice."
   },
   "sac_review_audit": {
     "round": 3,
     "fresh_subagent_used": true,
+    "panel_size": 2,
+    "unanimous_contender": true,
     "verdict": "SPOTLIGHT/ORAL CONTENDER — READY TO TEST",
-    "da_adjudication": "OVERRULED — same-length paraphrase control arm and >=98% factual-preservation guardrail cleanly isolate length equalization from rewrite artifacts."
+    "da_adjudication": "OVERRULED — both SAC chairs independently confirmed the same-length paraphrase control arm and >=98% factual-preservation guardrail isolate length equalization from rewrite artifacts."
+  },
+  "subagent_coverage_audit": {
+    "parallel_scouts_spawned": 6,
+    "parallel_ideators_spawned": 4,
+    "parallel_da_panel_size": 3,
+    "parallel_sac_panel_size": 2,
+    "subagent_roles_summary": [
+      "Step 3: 2 parallel POST_RESULT_SKEPTIC ml-devils-advocate subagents auditing Round-2 null trajectories and judge-verbosity confounds",
+      "Step 3.5: 4 parallel ml-frontier-scout subagents scanning evaluation_validity papers, Chatbot Arena/LMSYS blogs, OpenReview judge-bias threads, and benchmark issue trackers",
+      "Step 4: 4 strictly isolated ml-basin-ideator subagents (basin jump, psychometrics DIF bridge, consensus inversion, mundane verbosity baseline)",
+      "Step 4.5 & Step 5: 3 parallel PRE_RUN_RED_TEAM DAs + 2 parallel unanimous ml-sac-reviewer chairs + 2 EXECUTION_GROUNDING_VERIFIER scouts confirming disjoint Arena splits"
+    ]
   },
   "user_resources": {
     "gpu_count": 0,

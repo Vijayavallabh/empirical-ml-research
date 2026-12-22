@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.12.0"
+EXPECTED_VERSION = "3.13.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -91,7 +91,10 @@ class TestPluginStructure(unittest.TestCase):
         self.assertEqual(actual_scripts, ["audit_results_log.py", "lit_harvest.py", "validate_hypothesis_spec.py"])
 
         actual_agents = sorted(p.name for p in (ROOT / "agents").glob("*.md"))
-        self.assertEqual(actual_agents, ["ml-devils-advocate.md", "ml-sac-reviewer.md"])
+        self.assertEqual(
+            actual_agents,
+            ["ml-basin-ideator.md", "ml-devils-advocate.md", "ml-frontier-scout.md", "ml-sac-reviewer.md"],
+        )
 
         for md in ROOT.rglob("*.md"):
             text = md.read_text(encoding="utf-8")
@@ -116,14 +119,20 @@ class TestPluginStructure(unittest.TestCase):
             self.assertIn(f"name: {skill_name}", text)
             self.assertIn("description:", text)
 
-        for agent_name in ("ml-devils-advocate", "ml-sac-reviewer"):
+        expected_agent_tools = {
+            "ml-frontier-scout": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
+            "ml-basin-ideator": ["Read", "Grep", "Glob"],
+            "ml-devils-advocate": ["Read", "Grep", "Glob"],
+            "ml-sac-reviewer": ["Read", "Grep", "Glob"],
+        }
+        for agent_name, exp_tools in expected_agent_tools.items():
             agent_text = (ROOT / "agents" / f"{agent_name}.md").read_text(encoding="utf-8")
             self.assertTrue(agent_text.startswith("---\n"), f"{agent_name}.md missing YAML frontmatter")
             self.assertIn(f"name: {agent_name}", agent_text)
             self.assertIn(".env", agent_text, f"{agent_name}.md must explicitly forbid reading .env")
             tools_match = re.search(r"^tools:\s*(.+)$", agent_text, re.M)
             self.assertIsNotNone(tools_match, f"{agent_name}.md missing tools list")
-            self.assertEqual([t.strip() for t in tools_match.group(1).split(",")], ["Read", "Grep", "Glob"])
+            self.assertEqual([t.strip() for t in tools_match.group(1).split(",")], exp_tools)
 
         pt_text = (ROOT / "skills" / "ml-spotlight-hypothesis" / "references" / "prompt-templates.md").read_text(encoding="utf-8")
         self.assertNotIn("evaluation_validity, agent_coordination", pt_text)
@@ -552,6 +561,74 @@ class TestHypothesisValidator(unittest.TestCase):
         res_bgl = self._run(bad_gl, ["--json"])
         self.assertEqual(res_bgl.returncode, 1)
         self.assertIn("grey_lit_sources_checked=-2", " | ".join(json.loads(res_bgl.stdout)["errors"]))
+
+    def test_v313_subagent_coverage_panel_size_and_unanimous_sac(self):
+        # 1. Missing subagent_coverage_audit on main_spotlight_oral -> ERROR; on workshop_oral -> WARN
+        no_sub = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del no_sub["subagent_coverage_audit"]
+        res_ns = self._run(no_sub, ["--json"])
+        self.assertEqual(res_ns.returncode, 1)
+        self.assertIn("subagent_coverage_audit is required", " | ".join(json.loads(res_ns.stdout)["errors"]))
+
+        ws_ns = json.loads(json.dumps(no_sub))
+        ws_ns["target_track"] = "workshop_oral"
+        ws_ns["workshop_justification"] = "Targeting an explicit workshop oral on controlled agent verification."
+        ws_ns["sac_review_audit"]["verdict"] = "WORKSHOP ORAL CONTENDER — READY TO TEST"
+        res_ws = self._run(ws_ns, ["--json"])
+        self.assertEqual(res_ws.returncode, 0, res_ws.stdout)
+        self.assertTrue(any("subagent_coverage_audit is missing" in w for w in json.loads(res_ws.stdout)["warnings"]))
+
+        # 2. Thin single-thread fan-out counts on main_spotlight_oral -> WARN
+        thin = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        thin["devils_advocate_audit"]["panel_size"] = 1
+        thin["sac_review_audit"]["panel_size"] = 1
+        thin["subagent_coverage_audit"] = {
+            "parallel_scouts_spawned": 2,
+            "parallel_ideators_spawned": 1,
+            "parallel_da_panel_size": 1,
+            "parallel_sac_panel_size": 1,
+            "subagent_roles_summary": ["Turn 0: 2 scouts", "Turn 5: 1 DA + 1 SAC"],
+        }
+        res_thin = self._run(thin, ["--json"])
+        self.assertEqual(res_thin.returncode, 0, res_thin.stdout)
+        warns_t = " | ".join(json.loads(res_thin.stdout)["warnings"])
+        self.assertIn("Thin parallel frontier scouting", warns_t)
+        self.assertIn("Thin parallel isolated ideation", warns_t)
+        self.assertIn("Single-lens DA review", warns_t)
+        self.assertIn("Single-chair SAC review", warns_t)
+        self.assertIn("lists fewer than 3 entries", warns_t)
+
+        # 3. Non-unanimous SAC, zero DA/SAC panels, panel mismatch, and placeholder roles -> hard ERROR
+        bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad["devils_advocate_audit"]["panel_size"] = 3
+        bad["sac_review_audit"]["unanimous_contender"] = False
+        bad["subagent_coverage_audit"] = {
+            "parallel_scouts_spawned": 8,
+            "parallel_ideators_spawned": 4,
+            "parallel_da_panel_size": 2,
+            "parallel_sac_panel_size": 0,
+            "subagent_roles_summary": ["TBD"],
+        }
+        res_bad = self._run(bad, ["--json"])
+        self.assertEqual(res_bad.returncode, 1)
+        errs_b = " | ".join(json.loads(res_bad.stdout)["errors"])
+        self.assertIn("unanimous_contender=false", errs_b)
+        self.assertIn("is less than devils_advocate_audit.panel_size", errs_b)
+        self.assertIn("parallel_sac_panel_size must be >= 1", errs_b)
+        self.assertIn("placeholder token", errs_b)
+
+        # 4. Round >= 2 allows >= 2 isolated ideators with 0 warnings, while 1 warns
+        r3_ok = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        r3_ok["subagent_coverage_audit"]["parallel_ideators_spawned"] = 2
+        res_r3_ok = self._run(r3_ok, ["--json"])
+        self.assertEqual(res_r3_ok.returncode, 0, res_r3_ok.stdout)
+        self.assertEqual(json.loads(res_r3_ok.stdout)["warnings"], [])
+
+        r3_thin = json.loads(json.dumps(r3_ok))
+        r3_thin["subagent_coverage_audit"]["parallel_ideators_spawned"] = 1
+        res_r3_t = self._run(r3_thin, ["--json"])
+        self.assertEqual(res_r3_t.returncode, 0, res_r3_t.stdout)
+        self.assertTrue(any("Thin parallel isolated ideation" in w for w in json.loads(res_r3_t.stdout)["warnings"]))
 
 
 class TestResultsAuditor(unittest.TestCase):

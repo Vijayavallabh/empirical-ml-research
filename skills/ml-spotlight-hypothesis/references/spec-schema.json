@@ -15,7 +15,7 @@
       "evaluation_validity"
     ],
     "critical_negative_papers": 5,
-    "grey_lit_sources_checked": 6,
+    "grey_lit_sources_checked": 14,
     "scoop_check_done": true,
     "concept_primitives_searched": [
       "correlated replica error amplification without external oracle",
@@ -32,14 +32,31 @@
   "devils_advocate_audit": {
     "round": 1,
     "fresh_subagent_used": true,
+    "panel_size": 3,
     "strongest_kill_argument": "Debate could underperform best-of-N purely because multi-turn prompts waste tokens on formatting or hit output-length caps, whereas execution verification might gain solely from extra reflection turns rather than verifier signal.",
     "how_addressed": "Added a dollar- and turn-matched dummy reflection control arm without execution feedback, standardized identical parser/sandbox harnesses across all arms, and enforced <=10% actual API spend variance."
   },
   "sac_review_audit": {
     "round": 1,
     "fresh_subagent_used": true,
+    "panel_size": 2,
+    "unanimous_contender": true,
     "verdict": "SPOTLIGHT/ORAL CONTENDER — READY TO TEST",
-    "da_adjudication": "OVERRULED — dollar- and turn-matched dummy reflection control and identical sandbox harness directly close the formatting and reflection-turn confounds."
+    "da_adjudication": "OVERRULED — both SAC chairs (Novelty/Distillation and Rigor/Baselines) independently verified that the dollar- and turn-matched dummy reflection control and identical sandbox harness close formatting and reflection-turn confounds."
+  },
+  "subagent_coverage_audit": {
+    "parallel_scouts_spawned": 16,
+    "parallel_ideators_spawned": 5,
+    "parallel_da_panel_size": 3,
+    "parallel_sac_panel_size": 2,
+    "subagent_roles_summary": [
+      "Turn 0: 5 parallel ml-frontier-scout subagents (3 orthogonal basins + lab blogs/tech reports + OpenReview/GitHub critique scout)",
+      "Turn 1: 5 parallel FULL_TEXT_DIGEST_READER scouts reading 12 papers + 14 grey-lit blogs/reports/OpenReview threads",
+      "Turn 2: 4 parallel BRIDGE_DONOR_SCOUT + grey-lit reality-check scouts across distributed systems, statistics, and econometrics",
+      "Turn 3: 5 strictly isolated ml-basin-ideator subagents (3 basin specialists + 1 cross-domain bridge synthesizer + 1 mundane confounder designer)",
+      "Turn 5: 4 scoop/baseline scouts + 3 parallel single-mission ml-devils-advocate prosecutors + 2 parallel unanimous ml-sac-reviewer chairs",
+      "Turn 6: 2 EXECUTION_GROUNDING_VERIFIER scouts confirming pinned snapshots, HumanEval+/MATH-500 split schemas, and live API pricing"
+    ]
   },
   "user_resources": {
     "gpu_count": 0,

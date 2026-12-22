@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources, reasoning from first principles to decompose paper and grey-lit searches (blogs, lab reports, OpenReview, repos) into concept/assumption space, break hypotheses into atomic assumptions, and distill crisp titles at every turn—paired with 3-point 4-axis frontier harvesting, interest-area-adaptive basins, cross-domain synthesis, fresh Devil's Advocate & SAC subagents, and anti-tunneling post-result iteration.",
-  "version": "3.12.0",
+  "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources, deploying parallel read-only subagent swarms at every turn (frontier scouts, strictly isolated basin/bridge ideators, 2–4 single-mission Devil's Advocate panels, and 2-chair unanimous SAC panels) to weave papers with technical blogs, lab reports, OpenReview critiques, and repos into first-principles concept-space discovery, atomic assumption decomposition, crisp title distillation, and anti-tunneling post-result iteration.",
+  "version": "3.13.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",

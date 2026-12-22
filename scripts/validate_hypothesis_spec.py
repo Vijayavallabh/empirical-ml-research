@@ -16,8 +16,9 @@ Checks:
    VRAM, GPU-hours, timeline_days wall-clock feasibility, disk space, API dollar cap, Stage A budget
    share (respecting experiment_stage), declared APIs, and cumulative Stage A + Stage B spend (without
    double-counting when experiment_stage == 'stage_b').
-5. Mandatory Literature Review, Turn-5 Scoop-Check, Fresh-Subagent Devil's Advocate & Disjoint Split
-   audits ('lit_review_audit', 'devils_advocate_audit', 'evaluation_split_id').
+5. Mandatory Literature Review, Turn-5 Scoop-Check, Fresh Parallel DA/SAC Panels, Subagent Coverage Audit
+   & Disjoint Split audits ('lit_review_audit', 'devils_advocate_audit', 'sac_review_audit',
+   'subagent_coverage_audit', 'evaluation_split_id').
 6. Hard Anti-Tunneling checks in 'iteration_context' (Rounds >= 2):
    - Slug-normalized + fuzzy overlap checks against abandoned_basins, parent_basin, and
      falsified_hypotheses (across hypothesis names, hallway_pitch, and one_sentence_hypothesis).
@@ -1578,19 +1579,30 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 )
 
     # 5. Fresh-subagent Devil's Advocate audit (mandatory on ALL test specs: main AND workshop)
+    da_panel_size: Optional[int] = None
     da_audit = spec.get("devils_advocate_audit")
     if da_audit is None:
         if has_experiment:
             errors.append(
-                f"devils_advocate_audit is required on {track} test specs: spawn a brand-new ml-devils-advocate subagent (never in-thread or reused) and record fresh_subagent_used=true, strongest_kill_argument, and how_addressed."
+                f"devils_advocate_audit is required on {track} test specs: spawn a fresh parallel ml-devils-advocate panel (never in-thread or reused) and record fresh_subagent_used=true, strongest_kill_argument, and how_addressed."
             )
     elif not isinstance(da_audit, dict):
         errors.append("'devils_advocate_audit' must be a JSON object.")
     else:
         if da_audit.get("fresh_subagent_used") is not True:
             errors.append(
-                "devils_advocate_audit.fresh_subagent_used must be true: run Devil's Advocate in a brand-new isolated subagent, never in the main thread or a reused subagent."
+                "devils_advocate_audit.fresh_subagent_used must be true: run Devil's Advocate in a brand-new isolated subagent panel, never in the main thread or a reused subagent."
             )
+        if "panel_size" in da_audit and da_audit["panel_size"] is not None:
+            raw_da_ps = da_audit["panel_size"]
+            if type(raw_da_ps) is not int or raw_da_ps < 1:
+                errors.append(f"devils_advocate_audit.panel_size={raw_da_ps!r}; expected positive integer >= 1.")
+            else:
+                da_panel_size = raw_da_ps
+                if has_experiment and track == "main_spotlight_oral" and raw_da_ps < 2:
+                    warnings.append(
+                        f"devils_advocate_audit.panel_size={raw_da_ps}; recommend a parallel >=2-4 single-mission DA panel for main_spotlight_oral."
+                    )
         da_vals: Dict[str, str] = {}
         for dfld in ("strongest_kill_argument", "how_addressed"):
             dval = _text(da_audit.get(dfld))
@@ -1608,22 +1620,41 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
             if da_rnd is None:
                 warnings.append(f"devils_advocate_audit.round missing on Round {iter_round} spec; set round={iter_round} to confirm this is a fresh Round-{iter_round} DA run, not stale Round-1 copy-paste.")
             elif type(da_rnd) is not int or da_rnd != iter_round:
-                errors.append(f"devils_advocate_audit.round={da_rnd!r} does not match iteration_context.round={iter_round}; spawn a brand-new DA subagent for Round {iter_round}.")
+                errors.append(f"devils_advocate_audit.round={da_rnd!r} does not match iteration_context.round={iter_round}; spawn a brand-new DA subagent panel for Round {iter_round}.")
 
     # 6. Fresh-subagent Senior Area Chair (SAC) review audit (mandatory on ALL test specs)
+    sac_panel_size: Optional[int] = None
     sac_audit = spec.get("sac_review_audit")
     if sac_audit is None:
         if has_experiment:
             errors.append(
-                f"sac_review_audit is required on {track} test specs: spawn a brand-new ml-sac-reviewer subagent on the drafted spec and record fresh_subagent_used=true and verdict."
+                f"sac_review_audit is required on {track} test specs: spawn a fresh parallel 2-chair ml-sac-reviewer panel on the drafted spec and record fresh_subagent_used=true and verdict."
             )
     elif not isinstance(sac_audit, dict):
         errors.append("'sac_review_audit' must be a JSON object.")
     else:
         if sac_audit.get("fresh_subagent_used") is not True:
             errors.append(
-                "sac_review_audit.fresh_subagent_used must be true: run Senior Area Chair adjudication in a brand-new isolated subagent."
+                "sac_review_audit.fresh_subagent_used must be true: run Senior Area Chair adjudication in a brand-new isolated subagent panel."
             )
+        if "panel_size" in sac_audit and sac_audit["panel_size"] is not None:
+            raw_sac_ps = sac_audit["panel_size"]
+            if type(raw_sac_ps) is not int or raw_sac_ps < 1:
+                errors.append(f"sac_review_audit.panel_size={raw_sac_ps!r}; expected positive integer >= 1.")
+            else:
+                sac_panel_size = raw_sac_ps
+                if has_experiment and track == "main_spotlight_oral" and raw_sac_ps < 2:
+                    warnings.append(
+                        f"sac_review_audit.panel_size={raw_sac_ps}; recommend a parallel 2-chair unanimous SAC panel (Chair A Novelty/Distillation + Chair B Rigor/Baselines) for main_spotlight_oral."
+                    )
+        if "unanimous_contender" in sac_audit and sac_audit["unanimous_contender"] is not None:
+            raw_unan = sac_audit["unanimous_contender"]
+            if not isinstance(raw_unan, bool):
+                errors.append(f"sac_review_audit.unanimous_contender must be a boolean, got {raw_unan!r}.")
+            elif raw_unan is False and has_experiment:
+                errors.append(
+                    "sac_review_audit.unanimous_contender=false: unanimous clearance across parallel SAC chairs is required before locking a test spec; resolve dissenting chair objections or kill/jump."
+                )
         verdict = _scalar_str(sac_audit.get("verdict"), "sac_review_audit.verdict", errors)
         if not verdict:
             if sac_audit.get("verdict") is None:
@@ -1644,7 +1675,92 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         if iter_round is not None and "round" in sac_audit and sac_audit["round"] is not None:
             sac_rnd = sac_audit.get("round")
             if type(sac_rnd) is not int or sac_rnd != iter_round:
-                errors.append(f"sac_review_audit.round={sac_rnd!r} does not match iteration_context.round={iter_round}; spawn a fresh SAC subagent for Round {iter_round}.")
+                errors.append(f"sac_review_audit.round={sac_rnd!r} does not match iteration_context.round={iter_round}; spawn a fresh SAC subagent panel for Round {iter_round}.")
+
+    # 7. Parallel Subagent Coverage Audit ('subagent_coverage_audit' — anti-pretending enforcement)
+    sub_audit = spec.get("subagent_coverage_audit")
+    if sub_audit is None:
+        if has_experiment:
+            if track == "main_spotlight_oral":
+                errors.append(
+                    "subagent_coverage_audit is required on main_spotlight_oral test specs: log actual parallel subagents spawned (parallel_scouts_spawned, parallel_ideators_spawned, parallel_da_panel_size, parallel_sac_panel_size, subagent_roles_summary) rather than simulating coverage in one thread."
+                )
+            else:
+                warnings.append(
+                    "subagent_coverage_audit is missing: record parallel subagent counts and roles spawned across turns."
+                )
+    elif not isinstance(sub_audit, dict):
+        errors.append("'subagent_coverage_audit' must be a JSON object.")
+    else:
+        int_fields = (
+            "parallel_scouts_spawned",
+            "parallel_ideators_spawned",
+            "parallel_da_panel_size",
+            "parallel_sac_panel_size",
+        )
+        parsed_sub: Dict[str, Optional[int]] = {}
+        for sfld in int_fields:
+            sval = sub_audit.get(sfld)
+            if sval is None:
+                parsed_sub[sfld] = None
+                if has_experiment:
+                    errors.append(f"subagent_coverage_audit.{sfld} is missing; record the integer count of parallel subagents spawned.")
+            elif type(sval) is not int or sval < 0:
+                parsed_sub[sfld] = None
+                errors.append(f"subagent_coverage_audit.{sfld}={sval!r}; expected non-negative integer.")
+            else:
+                parsed_sub[sfld] = sval
+
+        scouts_n = parsed_sub["parallel_scouts_spawned"]
+        ideators_n = parsed_sub["parallel_ideators_spawned"]
+        da_n = parsed_sub["parallel_da_panel_size"]
+        sac_n = parsed_sub["parallel_sac_panel_size"]
+
+        if has_experiment:
+            if da_n is not None and da_n < 1:
+                errors.append("subagent_coverage_audit.parallel_da_panel_size must be >= 1 on test specs.")
+            if sac_n is not None and sac_n < 1:
+                errors.append("subagent_coverage_audit.parallel_sac_panel_size must be >= 1 on test specs.")
+            if da_panel_size is not None and da_n is not None and da_n < da_panel_size:
+                errors.append(
+                    f"subagent_coverage_audit.parallel_da_panel_size ({da_n}) is less than devils_advocate_audit.panel_size ({da_panel_size})."
+                )
+            if sac_panel_size is not None and sac_n is not None and sac_n < sac_panel_size:
+                errors.append(
+                    f"subagent_coverage_audit.parallel_sac_panel_size ({sac_n}) is less than sac_review_audit.panel_size ({sac_panel_size})."
+                )
+            if track == "main_spotlight_oral":
+                if scouts_n is not None and scouts_n < 4:
+                    warnings.append(
+                        f"Thin parallel frontier scouting (parallel_scouts_spawned={scouts_n}); spawn >=4 parallel ml-frontier-scout subagents across basins, blogs/reports/OpenReview/repos, full-text digests, bridges, and scoop-checks."
+                    )
+                min_ideators = 2 if iter_round is not None else 3
+                if ideators_n is not None and ideators_n < min_ideators:
+                    warnings.append(
+                        f"Thin parallel isolated ideation (parallel_ideators_spawned={ideators_n}); spawn >={min_ideators} strictly isolated ml-basin-ideator subagents across orthogonal basins/bridges."
+                    )
+                if da_n is not None and da_n < 2:
+                    warnings.append(
+                        f"Single-lens DA review (parallel_da_panel_size={da_n}); spawn a parallel >=2-4 single-mission ml-devils-advocate panel for main_spotlight_oral."
+                    )
+                if sac_n is not None and sac_n < 2:
+                    warnings.append(
+                        f"Single-chair SAC review (parallel_sac_panel_size={sac_n}); spawn a parallel 2-chair unanimous ml-sac-reviewer panel for main_spotlight_oral."
+                    )
+
+        roles_raw = sub_audit.get("subagent_roles_summary")
+        if roles_raw is None:
+            if has_experiment:
+                errors.append("subagent_coverage_audit.subagent_roles_summary is missing; list concrete subagent roles spawned across turns.")
+        elif not isinstance(roles_raw, list) or not roles_raw or any(not isinstance(r, str) or not r.strip() for r in roles_raw):
+            errors.append("subagent_coverage_audit.subagent_roles_summary must be a non-empty list of non-empty role summary strings.")
+        else:
+            for r in roles_raw:
+                _check_placeholders("subagent_coverage_audit.subagent_roles_summary", r, errors)
+            if has_experiment and track == "main_spotlight_oral" and len(roles_raw) < 3:
+                warnings.append(
+                    "subagent_coverage_audit.subagent_roles_summary lists fewer than 3 entries; summarize scouts, isolated ideators, DA panel, and SAC chairs."
+                )
 
     return errors, warnings
 

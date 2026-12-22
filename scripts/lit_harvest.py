@@ -34,7 +34,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/3.12.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/3.13.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 VALID_SOURCE_TYPES = {
     "paper",
@@ -998,7 +998,7 @@ def audit_corpus_diversity(
     if mode == "wide_scan":
         if total < 30:
             warnings.append(
-                f"Shallow wide scan: only {total} unique sources harvested (target 40-80 papers + 5-15 blogs/reports/OpenReview/repos across >=3 basins before deep-reading 8-15 full texts)."
+                f"Shallow wide scan: only {total} unique sources harvested (target 40-80 papers + 10-20 blogs/reports/OpenReview/repos across >=3 basins via parallel ml-frontier-scout subagents before deep-reading 8-15 full texts)."
             )
         if total >= 30 and paper_sources < 20:
             warnings.append(
@@ -1006,7 +1006,7 @@ def audit_corpus_diversity(
             )
         if non_paper_sources == 0:
             warnings.append(
-                "No non-paper frontier sources (blogs, lab technical reports, OpenReview critiques, or public repos) merged; pair papers with 5-15 high-signal grey-lit sources via --extra-sources."
+                "No non-paper frontier sources (blogs, lab technical reports, OpenReview critiques, or public repos) merged; pair papers with 10-20 high-signal grey-lit sources via parallel scouts + --extra-sources."
             )
         if distinct_basins < 3:
             warnings.append(
