@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Zero-dependency multi-axis literature harvester & diversity auditor (arXiv + OpenAlex).
+"""Zero-dependency multi-axis literature & grey-lit harvester & diversity auditor (arXiv + OpenAlex + blogs/reports/OpenReview/repos).
 
 Supports two subcommands:
 1. `search` — Runs multiple axis/basin-tagged queries against public arXiv Atom API and
-   OpenAlex Works API (no API keys required), honors arXiv rate limits with retries,
-   supports per-query `arxiv_cats` overrides and automatically bypasses global ML
-   `--arxiv-cats` on distant-field cross-domain bridge axes (`bridge:*`, `cross_domain:*`),
-   snowballs backward/forward citations across problem basins (ordered by citations, not
-   alphabetically), deduplicates transitively by arXiv ID / DOI / title (without merging
-   conflicting DOIs/arXiv IDs), preserves recency ordering for scoop checks, tags time
-   horizons and high-precision critical/negative stance signals, and emits a diversity
-   report + compact markdown triage table.
+   OpenAlex Works API (no API keys required), optionally merges structured non-paper
+   frontier sources (technical blogs, lab technical reports/system cards, OpenReview
+   critiques, public repos/benchmarks via `--extra-sources`), honors arXiv rate limits
+   with retries, supports per-query `arxiv_cats` overrides and automatically bypasses
+   global ML `--arxiv-cats` on `bridge:*` and `*:synonym` axes, snowballs backward/forward
+   citations across problem basins, deduplicates transitively by arXiv ID / DOI / URL /
+   title, tags source types, time horizons, and critical/negative stance signals, and
+   emits a diversity report + compact markdown triage table.
 2. `audit-corpus` — Offline diversity & coverage check on a harvested JSON corpus
-   against `wide_scan`, `scoop_check`, `basin_jump`, or `bridge` quotas.
+   (with optional `--extra-sources` merge) against `wide_scan`, `scoop_check`,
+   `basin_jump`, or `bridge` quotas.
 """
 
 import argparse
@@ -33,7 +34,50 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/3.11.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/3.12.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+
+VALID_SOURCE_TYPES = {
+    "paper",
+    "tech_report",
+    "blog",
+    "openreview",
+    "repo_or_benchmark",
+    "other",
+}
+
+SOURCE_TYPE_ALIASES = {
+    "paper": "paper",
+    "preprint": "paper",
+    "arxiv": "paper",
+    "tech_report": "tech_report",
+    "technical_report": "tech_report",
+    "report": "tech_report",
+    "system_card": "tech_report",
+    "model_card": "tech_report",
+    "whitepaper": "tech_report",
+    "blog": "blog",
+    "blog_post": "blog",
+    "post": "blog",
+    "essay": "blog",
+    "writeup": "blog",
+    "openreview": "openreview",
+    "forum": "openreview",
+    "discussion": "openreview",
+    "repo_or_benchmark": "repo_or_benchmark",
+    "repo": "repo_or_benchmark",
+    "github": "repo_or_benchmark",
+    "benchmark": "repo_or_benchmark",
+    "leaderboard": "repo_or_benchmark",
+    "other": "other",
+}
+
+SOURCE_TYPE_BADGES = {
+    "tech_report": "[REPORT]",
+    "blog": "[BLOG]",
+    "openreview": "[OPENREVIEW]",
+    "repo_or_benchmark": "[REPO]",
+    "other": "[OTHER]",
+}
 
 ARXIV_STOPWORDS = {
     "a", "an", "the", "of", "in", "on", "at", "to", "for", "by",
@@ -162,6 +206,47 @@ def _extract_arxiv_id(raw_id: Any) -> Optional[str]:
 
 def _is_arxiv_doi(doi: Optional[str]) -> bool:
     return bool(doi and doi.lower().startswith("10.48550/arxiv."))
+
+
+def _norm_url(raw_url: Any) -> Optional[str]:
+    if not raw_url or not isinstance(raw_url, str):
+        return None
+    s = raw_url.strip()
+    if not s:
+        return None
+    try:
+        parsed = urllib.parse.urlparse(s)
+        if not parsed.scheme or not parsed.netloc:
+            return s.rstrip("/").lower()
+        host = parsed.netloc.lower()
+        if host.startswith("www."):
+            host = host[4:]
+        path = parsed.path.rstrip("/")
+        q_pairs = [
+            (k, v)
+            for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=False)
+            if not k.lower().startswith("utm_") and k.lower() not in {"ref", "source"}
+        ]
+        query = urllib.parse.urlencode(sorted(q_pairs))
+        return urllib.parse.urlunparse((parsed.scheme.lower(), host, path, "", query, ""))
+    except Exception:
+        return s.rstrip("/").lower()
+
+
+def _norm_source_type(raw: Any, default: str = "paper", strict: bool = False) -> str:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return default
+    if not isinstance(raw, str):
+        if strict:
+            raise ValueError(f"source_type must be a string, got {type(raw).__name__}.")
+        return default
+    key = re.sub(r"[\s-]+", "_", raw.strip().lower())
+    mapped = SOURCE_TYPE_ALIASES.get(key)
+    if mapped is None:
+        if strict:
+            raise ValueError(f"Invalid source_type='{raw}'; expected one of {sorted(VALID_SOURCE_TYPES)}.")
+        return "other"
+    return mapped
 
 
 def _dedup_ci(items: List[str]) -> List[str]:
@@ -622,6 +707,11 @@ def _ids_conflict(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     if da and db and da != db:
         if not (_is_arxiv_doi(da) or _is_arxiv_doi(db)):
             return True
+    # Protect distinct non-paper web URLs (blogs/reports/repos) from false title-only collisions
+    if not (a.get("arxiv_id") or b.get("arxiv_id") or da or db):
+        ua, ub = _norm_url(a.get("url")), _norm_url(b.get("url"))
+        if ua and ub and ua != ub:
+            return True
     return False
 
 
@@ -631,6 +721,8 @@ def _merge_two(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
     dst["matched_queries"] = list(dict.fromkeys(dst["matched_queries"] + src["matched_queries"]))
     dst["matched_concepts"] = _dedup_ci(dst.get("matched_concepts", []) + src.get("matched_concepts", []))
     dst["matched_assumptions"] = _dedup_ci(dst.get("matched_assumptions", []) + src.get("matched_assumptions", []))
+    if dst.get("source_type", "paper") == "other" and src.get("source_type") not in (None, "", "other"):
+        dst["source_type"] = src["source_type"]
     if not dst.get("arxiv_id") and src.get("arxiv_id"):
         dst["arxiv_id"] = src["arxiv_id"]
     if not dst.get("doi") and src.get("doi"):
@@ -700,6 +792,9 @@ def merge_and_deduplicate(
             id_keys.append(f"arxiv:{arxiv_id}")
         if doi:
             id_keys.append(f"doi:{doi}")
+        norm_u = _norm_url(p.get("url"))
+        if not id_keys and norm_u:
+            id_keys.append(f"url:{norm_u}")
         nt = _norm_title(title)
         title_key = f"title:{nt}" if len(nt) >= 15 else (f"title:{nt}" if nt and not id_keys else None)
         if not id_keys and not title_key:
@@ -711,6 +806,7 @@ def merge_and_deduplicate(
             yr_val = _safe_int(pub_date[:4])
         norm_rec: Dict[str, Any] = {
             "title": title,
+            "source_type": _norm_source_type(p.get("source_type"), default="paper"),
             "year": yr_val,
             "published_date": pub_date,
             "authors": _as_str_list(p.get("authors")),
@@ -837,6 +933,7 @@ def audit_corpus_diversity(
     scoop_axis_sets: Dict[str, Set[int]] = {}
     time_counts: Counter = Counter()
     source_counts: Counter = Counter()
+    source_type_counts: Counter = Counter()
     critical_count = 0
     full_text_count = 0
     code_hint_count = 0
@@ -866,6 +963,8 @@ def audit_corpus_diversity(
         time_counts[p.get("time_bucket") or "unknown"] += 1
         for src in (_as_str_list(p.get("sources")) or ["manual"]):
             source_counts[src] += 1
+        st = _norm_source_type(p.get("source_type"), default="paper")
+        source_type_counts[st] += 1
         if p.get("is_critical_or_negative"):
             critical_count += 1
         if p.get("full_text_read"):
@@ -875,6 +974,8 @@ def audit_corpus_diversity(
 
     warnings: List[str] = []
     total = len(papers)
+    non_paper_sources = sum(v for k, v in source_type_counts.items() if k != "paper")
+    paper_sources = source_type_counts.get("paper", 0)
     active_sets = scoop_axis_sets if mode == "scoop_check" else basin_paper_sets
 
     # Check high Jaccard overlap across supposedly distinct basins/axes (incl. identical small sets)
@@ -897,7 +998,15 @@ def audit_corpus_diversity(
     if mode == "wide_scan":
         if total < 30:
             warnings.append(
-                f"Shallow wide scan: only {total} unique papers harvested (target 40-80 across >=3 basins before deep-reading 8-15 full texts)."
+                f"Shallow wide scan: only {total} unique sources harvested (target 40-80 papers + 5-15 blogs/reports/OpenReview/repos across >=3 basins before deep-reading 8-15 full texts)."
+            )
+        if total >= 30 and paper_sources < 20:
+            warnings.append(
+                f"Low peer-reviewed/preprint paper share in wide_scan: only {paper_sources}/{total} sources are papers; keep academic paper grounding >=20 alongside grey-lit blogs/reports."
+            )
+        if non_paper_sources == 0:
+            warnings.append(
+                "No non-paper frontier sources (blogs, lab technical reports, OpenReview critiques, or public repos) merged; pair papers with 5-15 high-signal grey-lit sources via --extra-sources."
             )
         if distinct_basins < 3:
             warnings.append(
@@ -909,16 +1018,20 @@ def audit_corpus_diversity(
             )
         if critical_count < 3:
             warnings.append(
-                f"Echo-chamber risk: only {critical_count} critical/negative/critique paper(s) detected (target >=3-5 pro+contra balance; add negative/failure/critique queries)."
+                f"Echo-chamber risk: only {critical_count} critical/negative/critique source(s) detected (target >=3-5 pro+contra balance; add negative/failure/critique queries)."
             )
         if time_counts.get("bleeding_edge", 0) < 3:
-            warnings.append(f"Scoop risk: only {time_counts.get('bleeding_edge', 0)} bleeding-edge paper(s) from the last 0-1 years.")
+            warnings.append(f"Scoop risk: only {time_counts.get('bleeding_edge', 0)} bleeding-edge source(s) from the last 0-1 years.")
         if time_counts.get("foundational", 0) < 1:
-            warnings.append("Missing foundational grounding: 0 papers >=4 years old found (use --snowball-top or classic queries to avoid reinventing prior work).")
+            warnings.append("Missing foundational grounding: 0 sources >=4 years old found (use --snowball-top or classic queries to avoid reinventing prior work).")
     elif mode == "scoop_check":
         if total < 10:
             warnings.append(
-                f"Thin Turn-5 scoop check: only {total} targeted papers retrieved (target 15-30 across direct + concept-space + inverse-claim queries)."
+                f"Thin Turn-5 scoop check: only {total} targeted sources retrieved (target 15-30 across direct + concept-space + inverse-claim queries)."
+            )
+        if non_paper_sources == 0:
+            warnings.append(
+                "No non-paper sources (lab blogs, technical reports, OpenReview threads, or GitHub repos) checked in scoop_check; recent un-arXived scoops often appear first outside arXiv."
             )
         if distinct_basins < 2:
             warnings.append(
@@ -929,27 +1042,30 @@ def audit_corpus_diversity(
                 f"Weak concept-space scoop check: only {len(concept_counts)} concept_primitive(s) tagged; include brand-free domain-neutral and assumption-falsification queries."
             )
         if time_counts.get("bleeding_edge", 0) < 2:
-            warnings.append(f"Weak recency scoop defense: only {time_counts.get('bleeding_edge', 0)} bleeding-edge paper(s) from the last 0-1 years.")
+            warnings.append(f"Weak recency scoop defense: only {time_counts.get('bleeding_edge', 0)} bleeding-edge source(s) from the last 0-1 years.")
     elif mode == "basin_jump":
         if total < 10:
-            warnings.append(f"Thin post-result basin-jump scan: only {total} papers retrieved in the new basin/anomaly space (target 10-25).")
+            warnings.append(f"Thin post-result basin-jump scan: only {total} sources retrieved in the new basin/anomaly space (target 10-25).")
         if distinct_basins < 1:
             warnings.append("No real problem basin tagged in basin_jump scan (only general/meta axes found).")
         if len(concept_counts) < 1:
             warnings.append("No concept_primitive tagged in basin_jump scan; decompose jump queries into first-principles concept primitives.")
         if critical_count < 1:
-            warnings.append("No negative/critique papers found in the new basin; verify whether this anomaly is already documented.")
+            warnings.append("No negative/critique sources found in the new basin; verify whether this anomaly is already documented.")
     elif mode == "bridge":
         if total < 5:
-            warnings.append(f"Thin Turn-2 distant-field bridge harvest: only {total} paper(s) retrieved (target >=5-15 donor-field papers).")
+            warnings.append(f"Thin Turn-2 distant-field bridge harvest: only {total} source(s) retrieved (target >=5-15 donor-field papers/reports).")
         if len(bridge_paper_indices) < 3:
-            warnings.append(f"Few bridge-tagged papers ({len(bridge_paper_indices)}); tag distant-field queries with 'bridge:<donor_concept>'.")
+            warnings.append(f"Few bridge-tagged sources ({len(bridge_paper_indices)}); tag distant-field queries with 'bridge:<donor_concept>'.")
         if len(concept_counts) < 1:
             warnings.append("No concept_primitive tagged in bridge harvest; strip ML jargon to an abstract concept primitive before searching donor fields.")
 
     return {
         "mode": mode,
         "total_unique_papers": total,
+        "paper_sources": paper_sources,
+        "non_paper_sources": non_paper_sources,
+        "source_type_counts": dict(source_type_counts),
         "distinct_basins": distinct_basins,
         "raw_named_basins": len(active_sets),
         "bridge_papers": len(bridge_paper_indices),
@@ -971,11 +1087,11 @@ def audit_corpus_diversity(
 def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], limit: int = 100) -> str:
     has_concepts = any(p.get("matched_concepts") for p in papers)
     lines = [
-        f"# Literature Harvest Summary ({report['mode']})",
+        f"# Literature & Frontier Harvest Summary ({report['mode']})",
         "",
-        f"- **Total unique papers:** {report['total_unique_papers']} | **Effective basins/axes:** {report['distinct_basins']} | **Concept primitives:** {report.get('concept_primitives_covered', 0)} | **Bridge papers:** {report.get('bridge_papers', 0)}",
-        f"- **Time buckets:** {report['time_buckets']}",
-        f"- **Critical/negative stance papers:** {report['critical_or_negative_papers']} | **Code/benchmark hints:** {report['code_or_benchmark_hint_papers']}",
+        f"- **Total unique sources:** {report['total_unique_papers']} (papers={report.get('paper_sources', report['total_unique_papers'])}, blogs/reports/other={report.get('non_paper_sources', 0)}) | **Effective basins/axes:** {report['distinct_basins']} | **Concept primitives:** {report.get('concept_primitives_covered', 0)} | **Bridge:** {report.get('bridge_papers', 0)}",
+        f"- **Source types:** {report.get('source_type_counts', {})} | **Time buckets:** {report['time_buckets']}",
+        f"- **Critical/negative stance:** {report['critical_or_negative_papers']} | **Code/benchmark hints:** {report['code_or_benchmark_hint_papers']}",
     ]
     if report["warnings"]:
         lines.append("- **Diversity warnings:**")
@@ -984,13 +1100,13 @@ def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], 
     if has_concepts:
         lines.extend([
             "",
-            "| # | Year | Cites | Basins/Axes | Concept Primitives | Stance | Venue | Title & Link |",
+            "| # | Year | Cites | Basins/Axes | Concept Primitives | Stance | Type / Venue | Title & Link |",
             "| :---: | :---: | :---: | :--- | :--- | :---: | :--- | :--- |",
         ])
     else:
         lines.extend([
             "",
-            "| # | Year | Cites | Basins/Axes | Stance | Venue | Title & Link |",
+            "| # | Year | Cites | Basins/Axes | Stance | Type / Venue | Title & Link |",
             "| :---: | :---: | :---: | :--- | :---: | :--- | :--- |",
         ])
     for idx, p in enumerate(papers[:limit], start=1):
@@ -998,7 +1114,10 @@ def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], 
         cites = p["cited_by_count"] if p.get("cited_by_count") is not None else "-"
         axes = re.sub(r"\s+", " ", ", ".join(p.get("matched_axes") or [])).replace("|", "/").replace("`", "'")
         stance = "CRIT/NEG" if p.get("is_critical_or_negative") else "std"
-        venue = re.sub(r"\s+", " ", str(p.get("venue") or "")).replace("|", "/")[:28]
+        st = _norm_source_type(p.get("source_type"), default="paper")
+        badge = SOURCE_TYPE_BADGES.get(st, "")
+        raw_venue = re.sub(r"\s+", " ", str(p.get("venue") or "")).replace("|", "/")
+        venue = f"{badge} {raw_venue}".strip()[:32] if badge else raw_venue[:28]
         title = re.sub(r"\s+", " ", str(p.get("title") or "")).replace("|", "/").replace("[", r"\[").replace("]", r"\]")
         url = str(p.get("url") or "").replace(")", "%29").replace(" ", "%20")
         tlink = f"[{title}]({url})" if url else title
@@ -1010,8 +1129,67 @@ def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], 
             lines.append(f"| {idx} | {yr} | {cites} | `{axes}` | {stance} | {venue} | {tlink} |")
     if len(papers) > limit:
         lines.append("")
-        lines.append(f"*(Showing top {limit} of {len(papers)} papers; inspect full JSON or pass `--md-limit {len(papers)}` to view all.)*")
+        lines.append(f"*(Showing top {limit} of {len(papers)} sources; inspect full JSON or pass `--md-limit {len(papers)}` to view all.)*")
     return "\n".join(lines) + "\n"
+
+
+def _load_extra_sources(extra_paths: List[str]) -> List[Dict[str, Any]]:
+    """Load structured non-paper frontier sources (blogs, lab reports, OpenReview, repos) from JSON files."""
+    loaded: List[Dict[str, Any]] = []
+    for path_str in extra_paths:
+        p = Path(path_str)
+        if not p.exists():
+            raise ValueError(f"--extra-sources file not found: {p}")
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
+        if isinstance(data, dict):
+            raw_items = data.get("sources") if isinstance(data.get("sources"), list) else (
+                data.get("items") if isinstance(data.get("items"), list) else (
+                    data.get("papers") if isinstance(data.get("papers"), list) else None
+                )
+            )
+            if raw_items is None:
+                raise ValueError(f"--extra-sources file '{p}' must be a JSON list or {{'sources'|'items'|'papers': [...]}}.")
+        elif isinstance(data, list):
+            raw_items = data
+        else:
+            raise ValueError(f"--extra-sources file '{p}' must contain a JSON list or object.")
+
+        for idx, item in enumerate(raw_items):
+            if not isinstance(item, dict):
+                raise ValueError(f"--extra-sources '{p}'[{idx}] must be a JSON object.")
+            title = str(item.get("title") or "").strip()
+            if not title:
+                raise ValueError(f"--extra-sources '{p}'[{idx}] is missing a non-empty 'title'.")
+            st = _norm_source_type(item.get("source_type"), default="other", strict=True)
+            axes = _as_str_list(item.get("matched_axes")) or _as_str_list(item.get("axis") or item.get("basin")) or ["general"]
+            concepts = _as_str_list(item.get("matched_concepts")) or _as_str_list(item.get("concept_primitive"))
+            assumptions = _as_str_list(item.get("matched_assumptions")) or _as_str_list(item.get("target_assumption"))
+            authors = _as_str_list(item.get("authors")) or _as_str_list(item.get("author"))
+            venue = str(item.get("venue") or item.get("site") or item.get("org") or "").strip()
+            abstract = str(item.get("abstract") or item.get("summary") or item.get("notes") or "").strip()
+            srcs = _as_str_list(item.get("sources")) or ["web_grey_lit"]
+            loaded.append({
+                "title": title,
+                "source_type": st,
+                "year": item.get("year"),
+                "published_date": item.get("published_date") or item.get("date"),
+                "authors": authors,
+                "venue": venue,
+                "arxiv_id": item.get("arxiv_id"),
+                "doi": item.get("doi"),
+                "openalex_id": item.get("openalex_id"),
+                "url": item.get("url"),
+                "cited_by_count": item.get("cited_by_count"),
+                "abstract": abstract,
+                "sources": srcs,
+                "matched_axes": axes,
+                "matched_queries": _as_str_list(item.get("matched_queries")) or _as_str_list(item.get("query")),
+                "matched_concepts": concepts,
+                "matched_assumptions": assumptions,
+                "full_text_read": bool(item.get("full_text_read", False)),
+                "is_critical_or_negative": bool(item.get("is_critical_or_negative", False)),
+            })
+    return loaded
 
 
 def _parse_cats_override(raw: Any) -> Optional[List[str]]:
@@ -1189,14 +1367,19 @@ def main() -> int:
     p_search.add_argument("--snowball-top", type=int, default=0, help="Snowball backward/forward citations on top-K OpenAlex hits round-robin across basins.")
     p_search.add_argument("--mode", choices=["wide_scan", "scoop_check", "basin_jump", "bridge"], default="wide_scan", help="Diversity quota mode.")
     p_search.add_argument("--sleep", type=float, default=0.5, help="Polite delay seconds for OpenAlex (arXiv automatically enforces >=3.0s).")
-    p_search.add_argument("--md-limit", type=int, default=100, help="Max papers to include in Markdown table (default: 100).")
+    p_search.add_argument("--extra-sources", action="append", default=[], help="Optional JSON file(s) of web grey-lit sources (blogs, lab tech reports, OpenReview critiques, public repos) to merge & audit alongside papers.")
+    p_search.add_argument("--md-limit", type=int, default=100, help="Max sources to include in Markdown table (default: 100).")
     p_search.add_argument("--output", default=None, help="Path to write full harvested JSON.")
     p_search.add_argument("--markdown-out", default=None, help="Optional path to write compact Markdown triage table.")
     p_search.add_argument("--json", action="store_true", help="Print full JSON report to stdout.")
 
-    p_audit = sub.add_parser("audit-corpus", help="Audit an existing harvested JSON corpus offline against diversity quotas.")
+    p_audit = sub.add_parser("audit-corpus", help="Audit an existing harvested JSON corpus offline against diversity quotas (optionally merging --extra-sources).")
     p_audit.add_argument("--input", required=True, help="Path to harvested JSON file.")
+    p_audit.add_argument("--extra-sources", action="append", default=[], help="Optional JSON file(s) of grey-lit blogs/reports/OpenReview/repos to merge before auditing.")
     p_audit.add_argument("--mode", choices=["wide_scan", "scoop_check", "basin_jump", "bridge"], default="wide_scan")
+    p_audit.add_argument("--output", default=None, help="Optional path to write merged JSON.")
+    p_audit.add_argument("--markdown-out", default=None, help="Optional path to write merged Markdown summary.")
+    p_audit.add_argument("--md-limit", type=int, default=100, help="Max sources in Markdown output (default: 100).")
     p_audit.add_argument("--json", action="store_true", help="Emit audit JSON to stdout.")
 
     args = parser.parse_args()
@@ -1215,13 +1398,34 @@ def main() -> int:
         if raw_list is None:
             print("ERROR: expected JSON list of papers or {'papers': [...]}", file=sys.stderr)
             return 2
-        merged = merge_and_deduplicate(raw_list, sort_mode="recent" if args.mode == "scoop_check" else "relevance")
+        combined = list(raw_list)
+        if args.extra_sources:
+            try:
+                combined.extend(_load_extra_sources(args.extra_sources))
+            except (ValueError, json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+        merged = merge_and_deduplicate(combined, sort_mode="recent" if args.mode == "scoop_check" else "relevance")
         rep = audit_corpus_diversity(merged, mode=args.mode)
+        if args.output:
+            out_bundle = {
+                "diversity_report": rep,
+                "fetch_errors": data.get("fetch_errors", []) if isinstance(data, dict) else [],
+                "queries_executed": data.get("queries_executed", []) if isinstance(data, dict) else [],
+                "papers": merged,
+            }
+            out_p = Path(args.output)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(json.dumps(out_bundle, indent=2) + "\n", encoding="utf-8")
+        if args.markdown_out:
+            md_p = Path(args.markdown_out)
+            md_p.parent.mkdir(parents=True, exist_ok=True)
+            md_p.write_text(render_markdown_table(merged, rep, limit=max(1, args.md_limit)), encoding="utf-8")
         if args.json:
             print(json.dumps(rep, indent=2))
         else:
-            print(f"Corpus Audit ({args.mode}): {rep['total_unique_papers']} unique papers across {rep['distinct_basins']} effective basin(s) | Concept primitives: {rep['concept_primitives_covered']}")
-            print(f"Time buckets: {rep['time_buckets']} | Critical/negative: {rep['critical_or_negative_papers']} | Bridge: {rep['bridge_papers']} | Full-text read: {rep['full_text_read_papers']}")
+            print(f"Corpus Audit ({args.mode}): {rep['total_unique_papers']} unique sources (papers={rep['paper_sources']}, grey_lit={rep['non_paper_sources']}) across {rep['distinct_basins']} effective basin(s) | Concept primitives: {rep['concept_primitives_covered']}")
+            print(f"Source types: {rep['source_type_counts']} | Time buckets: {rep['time_buckets']} | Critical/negative: {rep['critical_or_negative_papers']} | Bridge: {rep['bridge_papers']} | Full-text read: {rep['full_text_read_papers']}")
             print(f"Warnings: {len(rep['warnings'])}")
             for w in rep["warnings"]:
                 print(f"  [WARN] {w}")
@@ -1295,6 +1499,13 @@ def main() -> int:
         else:
             fetch_errors.append("Warning: --snowball-top requires 'openalex' in --sources; snowballing skipped.")
 
+    if args.extra_sources:
+        try:
+            raw_papers.extend(_load_extra_sources(args.extra_sources))
+        except (ValueError, json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+
     effective_sort = args.sort if args.sort is not None else ("recent" if args.mode == "scoop_check" else "relevance")
     merged = merge_and_deduplicate(raw_papers, sort_mode=effective_sort)
     report = audit_corpus_diversity(merged, mode=args.mode)
@@ -1318,7 +1529,7 @@ def main() -> int:
     if args.json:
         print(json.dumps(bundle, indent=2))
     else:
-        print(f"Harvested {report['total_unique_papers']} unique papers ({args.mode}) across {report['distinct_basins']} effective basin(s)/axes (concepts={report['concept_primitives_covered']}, bridge={report['bridge_papers']}).")
+        print(f"Harvested {report['total_unique_papers']} unique sources (papers={report['paper_sources']}, grey_lit={report['non_paper_sources']}, {args.mode}) across {report['distinct_basins']} effective basin(s)/axes (concepts={report['concept_primitives_covered']}, bridge={report['bridge_papers']}).")
         print(f"Sources: {report['source_counts']} | Time buckets: {report['time_buckets']} | Critical/negative: {report['critical_or_negative_papers']}")
         if fetch_errors:
             print(f"Fetch errors: {len(fetch_errors)}")

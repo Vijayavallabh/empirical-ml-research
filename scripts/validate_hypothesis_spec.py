@@ -1459,12 +1459,14 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         wide_n = lit_audit.get("wide_scan_papers")
         ft_n = lit_audit.get("full_text_papers_read")
         crit_n = lit_audit.get("critical_negative_papers")
+        grey_n = lit_audit.get("grey_lit_sources_checked")
         basins_cov = lit_audit.get("basins_covered")
 
         for fname, fval in [
             ("wide_scan_papers", wide_n),
             ("full_text_papers_read", ft_n),
             ("critical_negative_papers", crit_n),
+            ("grey_lit_sources_checked", grey_n),
         ]:
             if fval is not None and (type(fval) is not int or fval < 0):
                 errors.append(f"lit_review_audit.{fname}={fval!r}; expected non-negative integer.")
@@ -1508,6 +1510,10 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         if crit_n is None or (type(crit_n) is int and crit_n < min_crit):
             warnings.append(
                 f"Echo-chamber risk (critical_negative_papers={crit_n!r}); include >= {min_crit} critical/negative/critique papers."
+            )
+        if has_experiment and track == "main_spotlight_oral" and (grey_n is None or (type(grey_n) is int and grey_n == 0)):
+            warnings.append(
+                "lit_review_audit.grey_lit_sources_checked is missing or 0; also scan technical blogs, lab technical reports/system cards, OpenReview critiques, and public repos so recent un-arXived insights and scoops are not missed."
             )
 
         if has_experiment and clean_basins_slugs:

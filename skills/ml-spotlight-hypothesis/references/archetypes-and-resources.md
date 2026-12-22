@@ -58,6 +58,18 @@ Surface keyword queries (`"GRPO math reasoning"`, `"multi-agent LLM debate"`) tr
 | `"multi-agent LLM debate prompts"` | **`concept_primitive`:** correlated replica error amplification without external oracle · **`target_assumption`:** identical-model peer consensus beats independent sampling | Catches self-correction negative results AND Condorcet correlated-voter / N-version common-mode failure theorems |
 | `"LLM judge prompt calibration"` | **`concept_primitive`:** nuisance-covariate confounding in pairwise ordinal evaluation · **`target_assumption`:** position swapping alone ensures measurement validity | Pulls length/style bias exposes AND psychometrics Differential Item Functioning (DIF) / IRT frameworks |
 
+### Combining Academic Papers With Blogs, Lab Reports, OpenReview & Public Repos
+
+In fast-moving empirical ML and AI-agent fields, arXiv alone misses critical practitioner insights and recent un-arXived scoops. Pair papers with structured grey literature (`--extra-sources` in `lit_harvest.py`), applying strict source-type provenance:
+
+| `source_type` | Examples | Uniquely Strong At | Bias / Failure Mode | Epistemic Rule in Assumption Tracker |
+| :--- | :--- | :--- | :--- | :--- |
+| `paper` | NeurIPS/ICLR/ICML proceedings, arXiv preprints, foundational cross-field papers | Controlled ablations, formal theory, peer-reviewed baselines | Slow publication lag; positive-result publication bias | Label `verified` only after reading full-text tables/limitations (`[FULL TEXT READ]`) |
+| `tech_report` | Frontier lab technical reports, model/system cards, Epoch AI / AllenAI / DeepSeek / Qwen reports | Real scaling bottlenecks, frontier failure modes, post-training & eval realities | Often lacks open data/code or cherry-picks eval splits | Tag `[REPORT]`; treat controlled numbers as `verified` only if methodology/splits are transparent, else `untested_linchpin` |
+| `blog` | Researcher blogs, engineering post-mortems (e.g., Interconnects, Karpathy, Weng, Raschka, Dettmers, vLLM/HF engineering blogs) | Tacit failure modes, honest negative results, 5-line practical baselines, un-arXived scoops | Non-peer-reviewed; small-N anecdotes or hype demos | Tag `[BLOG / NON-PEER-REVIEWED]`; **NEVER mark `verified` without independent empirical proof**—prime fuel for `untested_linchpin` or `consensus_refutation`! |
+| `openreview` | OpenReview reviews, author rebuttals, rejected papers, public area-chair meta-reviews | Documented flaws, missing baselines, failed replications, reviewer skepticism | Occasionally noisy individual reviews | Tag `[OPENREVIEW]`; invaluable for Turn-1 critique balance & Turn-5 reviewer-objection anticipation |
+| `repo_or_benchmark` | GitHub repos, benchmark issue trackers, leaderboard contamination audits, competition post-mortems | Exact dataset/column realities, harness bugs, contamination leaks, strongest public code baselines | Uncurated PRs or stale defaults | Tag `[REPO]`; verify exact commit/snapshot & columns before locking `spec.json` |
+
 ## 2. Interest-Area-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
 
 **Orthogonal basins are NOT a fixed global menu—they MUST differ based on the researcher's broad `interest_areas` and be refined by the Turn 0–1 harvested literature.** Using a single fixed ML taxonomy either collapses distinct subfield debates into one coarse bucket or forces irrelevant buckets onto specialized domains.

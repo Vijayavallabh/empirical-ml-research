@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.11.0"
+EXPECTED_VERSION = "3.12.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -537,6 +537,21 @@ class TestHypothesisValidator(unittest.TestCase):
         self.assertEqual(res_fp.returncode, 0, res_fp.stdout)
         self.assertEqual(json.loads(res_fp.stdout)["errors"], [])
         self.assertEqual(json.loads(res_fp.stdout)["warnings"], [])
+
+    def test_v312_grey_lit_sources_checked_validation(self):
+        # 1. Missing or 0 grey_lit_sources_checked on main_spotlight_oral -> WARN
+        no_gl = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del no_gl["lit_review_audit"]["grey_lit_sources_checked"]
+        res_ngl = self._run(no_gl, ["--json"])
+        self.assertEqual(res_ngl.returncode, 0, res_ngl.stdout)
+        self.assertTrue(any("grey_lit_sources_checked is missing or 0" in w for w in json.loads(res_ngl.stdout)["warnings"]))
+
+        # 2. Negative or non-int -> hard ERROR
+        bad_gl = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad_gl["lit_review_audit"]["grey_lit_sources_checked"] = -2
+        res_bgl = self._run(bad_gl, ["--json"])
+        self.assertEqual(res_bgl.returncode, 1)
+        self.assertIn("grey_lit_sources_checked=-2", " | ".join(json.loads(res_bgl.stdout)["errors"]))
 
 
 class TestResultsAuditor(unittest.TestCase):
@@ -1109,6 +1124,110 @@ class TestLitHarvester(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(mod._parse_query_entries([], str(nested_qf))[0]["axis"], "b1:critique")
+
+    def test_v312_grey_lit_blogs_reports_openreview_repos_pipeline(self):
+        mod = _load_module("lit_harvest_v312", LIT_HARVEST)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            grey_p = Path(tmpdir) / "grey_lit.json"
+            grey_p.write_text(
+                json.dumps({
+                    "sources": [
+                        {
+                            "title": "Why Multi-Agent Loops Plateau in Production",
+                            "url": "https://example.org/blog/agent-plateau/?utm_source=twitter",
+                            "source_type": "blog_post",
+                            "year": 2026,
+                            "venue": "Engineering Blog",
+                            "axis": "agent_coordination:critique",
+                            "concept_primitive": "correlated replica error amplification",
+                            "abstract": "Multi-agent loops fail to beat matched-budget sampling.",
+                            "full_text_read": True,
+                        },
+                        {
+                            "title": "Why Multi-Agent Loops Plateau in Production",
+                            "url": "https://www.example.org/blog/agent-plateau",
+                            "source_type": "blog",
+                            "year": 2026,
+                            "venue": "Engineering Blog",
+                            "axis": "inference_scaling",
+                            "concept_primitive": "compute-matched parallel sampling",
+                        },
+                        {
+                            "title": "Frontier Reasoning System Card",
+                            "url": "https://lab.example.org/reports/system-card-2026",
+                            "source_type": "system_card",
+                            "year": 2026,
+                            "venue": "Frontier Lab",
+                            "axis": "inference_scaling",
+                            "concept_primitive": "compute-matched parallel sampling",
+                        },
+                        {
+                            "title": "OpenReview Meta-Review on Judge Verbosity",
+                            "url": "https://openreview.net/forum?id=xyz123",
+                            "source_type": "openreview",
+                            "year": 2026,
+                            "venue": "ICLR 2026",
+                            "axis": "evaluation_validity:critique",
+                            "concept_primitive": "nuisance-covariate confounding",
+                            "abstract": "Evaluation flaw due to length bias.",
+                        },
+                        {
+                            "title": "SWE-bench Harness Audit Issue #42",
+                            "url": "https://github.com/example/swe-audit/issues/42",
+                            "source_type": "github",
+                            "year": 2026,
+                            "venue": "GitHub",
+                            "axis": "evaluation_validity",
+                            "concept_primitive": "nuisance-covariate confounding",
+                        },
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            loaded = mod._load_extra_sources([str(grey_p)])
+            self.assertEqual(len(loaded), 5)
+
+            # Invalid explicit source_type raises ValueError
+            bad_st = Path(tmpdir) / "bad_st.json"
+            bad_st.write_text(json.dumps([{"title": "Valid Title", "source_type": "podcast_typo"}]), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                mod._load_extra_sources([str(bad_st)])
+
+            # URL dedup merges identical blog URL (ignoring www & utm_source) while keeping distinct URLs separate
+            merged = mod.merge_and_deduplicate(loaded, current_year=2026)
+            self.assertEqual(len(merged), 4)
+            rep = mod.audit_corpus_diversity(merged, mode="scoop_check")
+            self.assertEqual(rep["non_paper_sources"], 4)
+            self.assertEqual(rep["paper_sources"], 0)
+            self.assertEqual(rep["source_type_counts"]["blog"], 1)
+            self.assertEqual(rep["source_type_counts"]["tech_report"], 1)
+            self.assertEqual(rep["source_type_counts"]["openreview"], 1)
+            self.assertEqual(rep["source_type_counts"]["repo_or_benchmark"], 1)
+            self.assertFalse(any("No non-paper sources" in w for w in rep["warnings"]))
+
+            md = mod.render_markdown_table(merged, rep, limit=10)
+            self.assertIn("[BLOG]", md)
+            self.assertIn("[REPORT]", md)
+            self.assertIn("[OPENREVIEW]", md)
+            self.assertIn("[REPO]", md)
+            self.assertIn("blogs/reports/other=4", md)
+
+            # audit-corpus CLI cleanly merges --extra-sources into existing corpus and emits JSON
+            base_corpus = Path(tmpdir) / "base.json"
+            base_corpus.write_text(
+                json.dumps([{"title": "Academic Paper One Long Enough", "arxiv_id": "2501.00001", "year": 2025, "matched_axes": ["agent_coordination"], "matched_concepts": ["c1"]}]),
+                encoding="utf-8",
+            )
+            cli_res = subprocess.run(
+                [sys.executable, str(LIT_HARVEST), "audit-corpus", "--input", str(base_corpus), "--extra-sources", str(grey_p), "--mode", "scoop_check", "--json"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(cli_res.returncode, 0, cli_res.stderr)
+            cli_rep = json.loads(cli_res.stdout)
+            self.assertEqual(cli_rep["paper_sources"], 1)
+            self.assertEqual(cli_rep["non_paper_sources"], 4)
 
 
 if __name__ == "__main__":

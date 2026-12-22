@@ -16,6 +16,7 @@
       "evaluation_validity"
     ],
     "critical_negative_papers": 7,
+    "grey_lit_sources_checked": 8,
     "scoop_check_done": true,
     "concept_primitives_searched": [
       "nuisance-covariate confounding in pairwise ordinal evaluation",

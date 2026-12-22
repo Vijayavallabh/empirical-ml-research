@@ -22,11 +22,11 @@ Assume the researcher starts with **broad interest areas only (no hypothesis/cod
    - Default to **`main_spotlight_oral`** (NeurIPS/ICLR/ICML top ~1–5%). Use **`workshop_oral`** **ONLY** for explicit workshops (`workshop_justification` required); never silently downgrade.
    - For **BOTH** tracks, aim for ideas **hard to see beforehand yet inevitable in hindsight** (*"of course!"*)—rejecting ex-ante truisms and Rube Goldberg tricks.
 
-5. **First-principles concept-space literature review (3 points, 4 axes)—never fabricate citations.**
-   - **Concept-space search first:** Before writing queries at ANY point, strip acronyms into domain-neutral `concept_primitive` + `target_assumption` queries (`lit_harvest.py`).
-   - **Point 1 (Turn 0–1):** 40–80 papers (`>=3` basins, pro+contra, 3 horizons, concept synonyms) → compact full texts; Turn-2 `bridge:*` harvest.
-   - **Point 2 (Turn 5):** 15–30 paper concept-space scoop-check (+ top 2–3 full texts) before any spec.
-   - **Point 3 (Iteration):** 10–25 paper concept-space check on jumps, anomalies/nulls, and Stage-B escalations. Tag recalls `[UNVERIFIED — CHECK MANUALLY]`.
+5. **Concept-space frontier review (papers + blogs/reports/OpenReview/repos)—never fabricate citations.**
+   - **Concept-space first:** Strip acronyms into `concept_primitive` + `target_assumption` queries (`lit_harvest.py`, merging blogs/lab reports/OpenReview/repos via `--extra-sources` with explicit `source_type`—never mark unverified blog claims `verified`).
+   - **Point 1 (Turn 0–1):** 40–80 papers + 5–15 blogs/reports/repos (`>=3` basins, pro+contra, 3 horizons) → compact digests; Turn-2 `bridge:*`.
+   - **Point 2 (Turn 5):** 15–30 paper + grey-lit scoop-check (+ top 2–3 full texts) before spec lock.
+   - **Point 3 (Iteration):** 10–25 source check on jumps/anomalies/Stage-B. Tag recalls `[UNVERIFIED — CHECK MANUALLY]`.
 
 6. **Same-Test Discrimination, Experimental Grounding & Never Force a Winner.**
    - Competing hypotheses must predict different `{up, down, flat}` outcomes across `>=2` shared tests (+ `>=1` mundane baseline) mapped to `untested_linchpin` assumptions. Require exact datasets/splits, pinned snapshots, and tuning/harness parity. If none pass, say `NO SPOTLIGHT-CALIBER HYPOTHESIS YET`.
