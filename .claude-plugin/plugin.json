@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "version": "3.9.0",
-  "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources, reasoning from first principles to decompose atomic assumptions and distill crisp titles at every turn—paired with 3-point 4-axis literature harvesting, interest-area-adaptive basins, cross-domain synthesis, fresh Devil's Advocate & SAC subagents, and anti-tunneling post-result iteration.",
+  "version": "3.10.0",
+  "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources, reasoning from first principles to decompose paper searches into concept/assumption space, break hypotheses into atomic assumptions, and distill crisp titles at every turn—paired with 3-point 4-axis literature harvesting, interest-area-adaptive basins, cross-domain synthesis, fresh Devil's Advocate & SAC subagents, and anti-tunneling post-result iteration.",
   "author": {
     "name": "Vijayavallabh",
     "url": "https://github.com/Vijayavallabh"

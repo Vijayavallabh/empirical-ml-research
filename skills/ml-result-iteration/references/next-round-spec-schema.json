@@ -17,6 +17,11 @@
     ],
     "critical_negative_papers": 7,
     "scoop_check_done": true,
+    "concept_primitives_searched": [
+      "nuisance-covariate confounding in pairwise ordinal evaluation",
+      "differential item functioning response verbosity rank reversal",
+      "length-controlled counterfactual preference calibration"
+    ],
     "scoop_check_queries": [
       "LLM-as-a-judge verbosity bias pairwise calibration leaderboard flips",
       "automated preference evaluation length confounding rank reversal",

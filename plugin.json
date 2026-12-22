@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources, reasoning from first principles to decompose atomic assumptions and distill crisp titles at every turn—paired with 3-point 4-axis literature harvesting, interest-area-adaptive basins, cross-domain synthesis, fresh Devil's Advocate & SAC subagents, and anti-tunneling post-result iteration.",
-  "version": "3.9.0",
+  "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral submissions (and explicit Workshop Orals). Starts from broad interest areas and user-stated ground-truth resources, reasoning from first principles to decompose paper searches into concept/assumption space, break hypotheses into atomic assumptions, and distill crisp titles at every turn—paired with 3-point 4-axis literature harvesting, interest-area-adaptive basins, cross-domain synthesis, fresh Devil's Advocate & SAC subagents, and anti-tunneling post-result iteration.",
+  "version": "3.10.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
@@ -11,7 +11,7 @@
   "homepage": "https://github.com/Vijayavallabh/empirical-ml-research",
   "repository": "https://github.com/Vijayavallabh/empirical-ml-research",
   "suggestedPrompts": [
-    "Here are my broad interest areas and ground-truth resources—harvest wide first, break emergent debates down into first-principles assumptions across interest-area basins, and distill a clear-titled cross-domain Spotlight/Oral hypothesis",
+    "Here are my broad interest areas and ground-truth resources—decompose paper searches into first-principles concept and assumption space first, break emergent debates down into atomic assumptions across interest-area basins, and distill a clear-titled cross-domain Spotlight/Oral hypothesis",
     "My candidate batch feels like local variations or a niche local minimum—spawn a fresh Devil's Advocate autopsy, retire the dead basin, and jump to an untouched orthogonal basin or distant-field structural bridge",
     "Here are the raw results and error slices from my experiment—audit exact Welch df/Holm stats and survivorship, run a fresh Devil's Advocate check, update hypothesis_ledger.md, and propose the best Round k+1 move on a disjoint split"
   ]

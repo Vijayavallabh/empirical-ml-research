@@ -32,7 +32,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/3.9.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/3.10.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 BRIDGE_AXIS_PREFIXES = {
     "bridge",
@@ -547,6 +547,8 @@ def _merge_two(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
     dst["sources"] = list(dict.fromkeys(dst["sources"] + src["sources"]))
     dst["matched_axes"] = list(dict.fromkeys(dst["matched_axes"] + src["matched_axes"]))
     dst["matched_queries"] = list(dict.fromkeys(dst["matched_queries"] + src["matched_queries"]))
+    dst["matched_concepts"] = list(dict.fromkeys(dst.get("matched_concepts", []) + src.get("matched_concepts", [])))
+    dst["matched_assumptions"] = list(dict.fromkeys(dst.get("matched_assumptions", []) + src.get("matched_assumptions", [])))
     if not dst.get("arxiv_id") and src.get("arxiv_id"):
         dst["arxiv_id"] = src["arxiv_id"]
     if not dst.get("doi") and src.get("doi"):
@@ -632,6 +634,8 @@ def merge_and_deduplicate(
             "sources": list(dict.fromkeys(_as_str_list(p.get("sources")))),
             "matched_axes": list(dict.fromkeys(_as_str_list(p.get("matched_axes")))),
             "matched_queries": list(dict.fromkeys(_as_str_list(p.get("matched_queries")))),
+            "matched_concepts": list(dict.fromkeys(_as_str_list(p.get("matched_concepts")))),
+            "matched_assumptions": list(dict.fromkeys(_as_str_list(p.get("matched_assumptions")))),
             "full_text_read": bool(p.get("full_text_read", False)),
             "_manual_critical": bool(p.get("is_critical_or_negative", False)),
         }
@@ -737,6 +741,7 @@ def audit_corpus_diversity(
 ) -> Dict[str, Any]:
     axis_counts: Counter = Counter()
     base_basin_counts: Counter = Counter()
+    concept_counts: Counter = Counter()
     basin_paper_sets: Dict[str, Set[int]] = {}
     scoop_axis_sets: Dict[str, Set[int]] = {}
     time_counts: Counter = Counter()
@@ -761,6 +766,8 @@ def audit_corpus_diversity(
             base_basin_counts[b] += 1
             if b not in META_AXES:
                 basin_paper_sets.setdefault(b, set()).add(idx)
+        for cp in _as_str_list(p.get("matched_concepts")):
+            concept_counts[cp.lower()] += 1
 
         time_counts[p.get("time_bucket") or "unknown"] += 1
         for src in (_as_str_list(p.get("sources")) or ["manual"]):
@@ -833,6 +840,8 @@ def audit_corpus_diversity(
         "distinct_basins": distinct_basins,
         "raw_named_basins": len(active_sets),
         "bridge_papers": len(bridge_paper_indices),
+        "concept_primitives_covered": len(concept_counts),
+        "concept_counts": dict(concept_counts),
         "basin_counts": dict(base_basin_counts),
         "axis_counts": dict(axis_counts),
         "time_buckets": dict(time_counts),
@@ -845,10 +854,11 @@ def audit_corpus_diversity(
 
 
 def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], limit: int = 100) -> str:
+    has_concepts = any(p.get("matched_concepts") for p in papers[:limit])
     lines = [
         f"# Literature Harvest Summary ({report['mode']})",
         "",
-        f"- **Total unique papers:** {report['total_unique_papers']} | **Effective basins/axes:** {report['distinct_basins']} | **Cross-domain bridge papers:** {report.get('bridge_papers', 0)}",
+        f"- **Total unique papers:** {report['total_unique_papers']} | **Effective basins/axes:** {report['distinct_basins']} | **Concept primitives:** {report.get('concept_primitives_covered', 0)} | **Bridge papers:** {report.get('bridge_papers', 0)}",
         f"- **Time buckets:** {report['time_buckets']}",
         f"- **Critical/negative stance papers:** {report['critical_or_negative_papers']} | **Code/benchmark hints:** {report['code_or_benchmark_hint_papers']}",
     ]
@@ -856,11 +866,18 @@ def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], 
         lines.append("- **Diversity warnings:**")
         for w in report["warnings"]:
             lines.append(f"  - {w}")
-    lines.extend([
-        "",
-        "| # | Year | Cites | Basins/Axes | Stance | Venue | Title & Link |",
-        "| :---: | :---: | :---: | :--- | :---: | :--- | :--- |",
-    ])
+    if has_concepts:
+        lines.extend([
+            "",
+            "| # | Year | Cites | Basins/Axes | Concept Primitives | Stance | Venue | Title & Link |",
+            "| :---: | :---: | :---: | :--- | :--- | :---: | :--- | :--- |",
+        ])
+    else:
+        lines.extend([
+            "",
+            "| # | Year | Cites | Basins/Axes | Stance | Venue | Title & Link |",
+            "| :---: | :---: | :---: | :--- | :---: | :--- | :--- |",
+        ])
     for idx, p in enumerate(papers[:limit], start=1):
         yr = p.get("year") or "?"
         cites = p["cited_by_count"] if p.get("cited_by_count") is not None else "-"
@@ -870,7 +887,11 @@ def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], 
         title = str(p.get("title") or "").replace("|", "/").replace("[", r"\[").replace("]", r"\]")
         url = p.get("url") or ""
         tlink = f"[{title}]({url})" if url else title
-        lines.append(f"| {idx} | {yr} | {cites} | `{axes}` | {stance} | {venue} | {tlink} |")
+        if has_concepts:
+            concepts = "; ".join(str(c).replace("|", "/") for c in (p.get("matched_concepts") or []))[:48] or "-"
+            lines.append(f"| {idx} | {yr} | {cites} | `{axes}` | {concepts} | {stance} | {venue} | {tlink} |")
+        else:
+            lines.append(f"| {idx} | {yr} | {cites} | `{axes}` | {stance} | {venue} | {tlink} |")
     if len(papers) > limit:
         lines.append("")
         lines.append(f"*(Showing top {limit} of {len(papers)} papers; inspect full JSON or pass `--md-limit {len(papers)}` to view all.)*")
@@ -887,11 +908,21 @@ def _parse_cats_override(raw: Any) -> Optional[List[str]]:
     raise ValueError(f"Invalid per-query arxiv_cats value: {raw!r}; expected list of strings or comma-separated string.")
 
 
-def _parse_query_specs(
+def _parse_optional_meta(item: Dict[str, Any], field: str) -> Optional[str]:
+    val = item.get(field)
+    if val is None:
+        return None
+    if not isinstance(val, str):
+        raise ValueError(f"Query field '{field}' must be a string, got {type(val).__name__}.")
+    s = val.strip()
+    return s or None
+
+
+def _parse_query_entries(
     raw_queries: List[str],
     queries_file: Optional[str],
-) -> List[Tuple[str, str, Optional[List[str]]]]:
-    specs: List[Tuple[str, str, Optional[List[str]]]] = []
+) -> List[Dict[str, Any]]:
+    entries: List[Dict[str, Any]] = []
     qlist = list(raw_queries)
 
     if queries_file:
@@ -910,7 +941,13 @@ def _parse_query_specs(
                         raise ValueError(f"queries[{idx - 1}].query must be a non-empty string.")
                     ax = str(item.get("axis") or item.get("basin") or "general").strip() or "general"
                     cats = _parse_cats_override(item.get("arxiv_cats")) if "arxiv_cats" in item else None
-                    specs.append((ax, q_val.strip(), cats))
+                    entries.append({
+                        "axis": ax,
+                        "query": q_val.strip(),
+                        "arxiv_cats": cats,
+                        "concept_primitive": _parse_optional_meta(item, "concept_primitive"),
+                        "target_assumption": _parse_optional_meta(item, "target_assumption"),
+                    })
                 elif isinstance(item, str) and item.strip():
                     qlist.append(item.strip())
                 else:
@@ -925,13 +962,31 @@ def _parse_query_specs(
                             if not isinstance(q_val, str) or not q_val.strip():
                                 raise ValueError(f"queries['{ax_key}'] contains object with invalid 'query': {q!r}")
                             cats = _parse_cats_override(q.get("arxiv_cats")) if "arxiv_cats" in q else None
-                            specs.append((ax_key, q_val.strip(), cats))
+                            entries.append({
+                                "axis": ax_key,
+                                "query": q_val.strip(),
+                                "arxiv_cats": cats,
+                                "concept_primitive": _parse_optional_meta(q, "concept_primitive"),
+                                "target_assumption": _parse_optional_meta(q, "target_assumption"),
+                            })
                         elif isinstance(q, str) and q.strip():
-                            specs.append((ax_key, q.strip(), None))
+                            entries.append({
+                                "axis": ax_key,
+                                "query": q.strip(),
+                                "arxiv_cats": None,
+                                "concept_primitive": None,
+                                "target_assumption": None,
+                            })
                         else:
                             raise ValueError(f"queries['{ax_key}'] contains non-string or empty entry: {q!r}")
                 elif isinstance(v, str) and v.strip():
-                    specs.append((ax_key, v.strip(), None))
+                    entries.append({
+                        "axis": ax_key,
+                        "query": v.strip(),
+                        "arxiv_cats": None,
+                        "concept_primitive": None,
+                        "target_assumption": None,
+                    })
                 else:
                     raise ValueError(f"queries['{ax_key}'] must be a string or list of query strings/objects.")
         else:
@@ -940,10 +995,30 @@ def _parse_query_specs(
     for rq in qlist:
         if "::" in rq:
             ax, q = rq.split("::", 1)
-            specs.append((ax.strip() or "general", q.strip(), None))
+            entries.append({
+                "axis": ax.strip() or "general",
+                "query": q.strip(),
+                "arxiv_cats": None,
+                "concept_primitive": None,
+                "target_assumption": None,
+            })
         else:
-            specs.append(("general", rq.strip(), None))
-    return [(a, q, c) for a, q, c in specs if q]
+            entries.append({
+                "axis": "general",
+                "query": rq.strip(),
+                "arxiv_cats": None,
+                "concept_primitive": None,
+                "target_assumption": None,
+            })
+    return [e for e in entries if e["query"]]
+
+
+def _parse_query_specs(
+    raw_queries: List[str],
+    queries_file: Optional[str],
+) -> List[Tuple[str, str, Optional[List[str]]]]:
+    """Backwards-compatible tuple view of _parse_query_entries."""
+    return [(e["axis"], e["query"], e["arxiv_cats"]) for e in _parse_query_entries(raw_queries, queries_file)]
 
 
 def resolve_query_arxiv_cats(axis: str, global_cats: List[str], override_cats: Optional[List[str]]) -> List[str]:
@@ -960,7 +1035,7 @@ def main() -> int:
 
     p_search = sub.add_parser("search", help="Harvest papers across tagged queries from arXiv and OpenAlex.")
     p_search.add_argument("--query", action="append", default=[], help="Query as 'basin_or_axis::search terms' (repeatable).")
-    p_search.add_argument("--queries-file", default=None, help="JSON file of queries ({basin: [q1, q2]} or [{axis, query, arxiv_cats?}]).")
+    p_search.add_argument("--queries-file", default=None, help="JSON file of queries ({basin: [q1, q2]} or [{axis, query, concept_primitive?, target_assumption?, arxiv_cats?}]).")
     p_search.add_argument("--sources", default="arxiv,openalex", help="Comma-separated sources: arxiv,openalex (default: both).")
     p_search.add_argument("--arxiv-cats", default="", help="Optional comma-separated arXiv categories (automatically bypassed for bridge:* axes unless overridden per query).")
     p_search.add_argument("--per-query", type=int, default=8, help="Max results per source per query (default: 8).")
@@ -1000,7 +1075,7 @@ def main() -> int:
         if args.json:
             print(json.dumps(rep, indent=2))
         else:
-            print(f"Corpus Audit ({args.mode}): {rep['total_unique_papers']} unique papers across {rep['distinct_basins']} effective basin(s)")
+            print(f"Corpus Audit ({args.mode}): {rep['total_unique_papers']} unique papers across {rep['distinct_basins']} effective basin(s) | Concept primitives: {rep['concept_primitives_covered']}")
             print(f"Time buckets: {rep['time_buckets']} | Critical/negative: {rep['critical_or_negative_papers']} | Bridge: {rep['bridge_papers']} | Full-text read: {rep['full_text_read_papers']}")
             print(f"Warnings: {len(rep['warnings'])}")
             for w in rep["warnings"]:
@@ -1008,11 +1083,11 @@ def main() -> int:
         return 0
 
     try:
-        specs = _parse_query_specs(args.query, args.queries_file)
+        entries = _parse_query_entries(args.query, args.queries_file)
     except (ValueError, json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
-    if not specs:
+    if not entries:
         print("ERROR: provide at least one --query or --queries-file.", file=sys.stderr)
         return 2
 
@@ -1027,19 +1102,37 @@ def main() -> int:
     fetch_errors: List[str] = []
     queries_log: List[Dict[str, Any]] = []
 
-    for axis, q, override_cats in specs:
-        eff_cats = resolve_query_arxiv_cats(axis, global_arxiv_cats, override_cats)
-        queries_log.append({"axis": axis, "query": q, "arxiv_cats": eff_cats})
+    for ent in entries:
+        axis = ent["axis"]
+        q = ent["query"]
+        concept = ent["concept_primitive"]
+        assumption = ent["target_assumption"]
+        eff_cats = resolve_query_arxiv_cats(axis, global_arxiv_cats, ent["arxiv_cats"])
+        qlog: Dict[str, Any] = {"axis": axis, "query": q, "arxiv_cats": eff_cats}
+        if concept:
+            qlog["concept_primitive"] = concept
+        if assumption:
+            qlog["target_assumption"] = assumption
+        queries_log.append(qlog)
+
+        fetched_for_q: List[Dict[str, Any]] = []
         if "arxiv" in sources:
             ps, err = query_arxiv(q, axis=axis, max_results=args.per_query, since_year=args.since_year, sort=args.sort, categories=eff_cats)
-            raw_papers.extend(ps)
+            fetched_for_q.extend(ps)
             if err:
                 fetch_errors.append(err)
         if "openalex" in sources:
             ps, err = query_openalex(q, axis=axis, max_results=args.per_query, since_year=args.since_year, sort=args.sort, sleep_sec=args.sleep)
-            raw_papers.extend(ps)
+            fetched_for_q.extend(ps)
             if err:
                 fetch_errors.append(err)
+
+        for fp in fetched_for_q:
+            if concept:
+                fp["matched_concepts"] = [concept]
+            if assumption:
+                fp["matched_assumptions"] = [assumption]
+        raw_papers.extend(fetched_for_q)
 
     if args.snowball_top > 0:
         if "openalex" in sources:
@@ -1072,7 +1165,7 @@ def main() -> int:
     if args.json:
         print(json.dumps(bundle, indent=2))
     else:
-        print(f"Harvested {report['total_unique_papers']} unique papers ({args.mode}) across {report['distinct_basins']} effective basin(s)/axes (bridge={report['bridge_papers']}).")
+        print(f"Harvested {report['total_unique_papers']} unique papers ({args.mode}) across {report['distinct_basins']} effective basin(s)/axes (concepts={report['concept_primitives_covered']}, bridge={report['bridge_papers']}).")
         print(f"Sources: {report['source_counts']} | Time buckets: {report['time_buckets']} | Critical/negative: {report['critical_or_negative_papers']}")
         if fetch_errors:
             print(f"Fetch errors: {len(fetch_errors)}")

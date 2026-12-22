@@ -1294,6 +1294,23 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                         "lit_review_audit.scoop_check_queries has fewer than 2 distinct queries; include both direct mechanism queries and adjacent-subfield synonym queries."
                     )
 
+            cp_searched = lit_audit.get("concept_primitives_searched")
+            if cp_searched is None:
+                if track == "main_spotlight_oral":
+                    warnings.append(
+                        "lit_review_audit.concept_primitives_searched missing: decompose paper searches into first-principles concept primitives (not just surface method keywords) to escape variation echo chambers and catch cross-field scoops."
+                    )
+            elif not isinstance(cp_searched, list) or any(not isinstance(c, str) or not c.strip() for c in cp_searched):
+                errors.append("lit_review_audit.concept_primitives_searched must be a list of non-empty concept-primitive strings.")
+            else:
+                for c in cp_searched:
+                    _check_placeholders("lit_review_audit.concept_primitives_searched", c, errors)
+                uniq_cp = {_norm_key(c) for c in cp_searched if c.strip()}
+                if len(uniq_cp) < 2:
+                    warnings.append(
+                        "lit_review_audit.concept_primitives_searched has fewer than 2 distinct concept primitives; decompose queries into domain-neutral first-principles mechanisms and assumptions."
+                    )
+
     # 5. Fresh-subagent Devil's Advocate audit (mandatory on ALL test specs: main AND workshop)
     da_audit = spec.get("devils_advocate_audit")
     if da_audit is None:

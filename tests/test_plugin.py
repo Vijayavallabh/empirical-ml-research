@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.9.0"
+EXPECTED_VERSION = "3.10.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -403,6 +403,46 @@ class TestHypothesisValidator(unittest.TestCase):
         self.assertIn("distilled_title contains stacked qualifiers", warns_bl)
         self.assertIn("marks every assumption as invariant/verified", warns_bl)
 
+    def test_lit_review_concept_primitives_searched_validation(self):
+        # 1. Omitted on main_spotlight_oral -> warning; omitted on workshop_oral -> no concept-primitive warning
+        no_cp = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del no_cp["lit_review_audit"]["concept_primitives_searched"]
+        res_ncp = self._run(no_cp, ["--json"])
+        self.assertEqual(res_ncp.returncode, 0, res_ncp.stdout)
+        rep_ncp = json.loads(res_ncp.stdout)
+        self.assertEqual(rep_ncp["errors"], [])
+        self.assertTrue(any("concept_primitives_searched missing" in w for w in rep_ncp["warnings"]))
+
+        ws_ncp = json.loads(json.dumps(no_cp))
+        ws_ncp["target_track"] = "workshop_oral"
+        ws_ncp["workshop_justification"] = "Targeting an explicit workshop oral on controlled inference diagnostics."
+        res_ws = self._run(ws_ncp, ["--json"])
+        self.assertEqual(res_ws.returncode, 0, res_ws.stdout)
+        self.assertEqual(json.loads(res_ws.stdout)["warnings"], [])
+
+        # 2. Fewer than 2 distinct concept primitives (case-insensitive duplicate) -> warning
+        one_cp = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        one_cp["lit_review_audit"]["concept_primitives_searched"] = [
+            "correlated error across identically trained estimators",
+            "Correlated Error Across Identically Trained Estimators",
+        ]
+        res_one = self._run(one_cp, ["--json"])
+        self.assertEqual(res_one.returncode, 0, res_one.stdout)
+        self.assertTrue(any("fewer than 2 distinct concept primitives" in w for w in json.loads(res_one.stdout)["warnings"]))
+
+        # 3. Non-string / placeholder entries -> hard error
+        bad_cp = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad_cp["lit_review_audit"]["concept_primitives_searched"] = ["TBD", 123]
+        res_bad = self._run(bad_cp, ["--json"])
+        self.assertEqual(res_bad.returncode, 1)
+        self.assertIn("must be a list of non-empty concept-primitive strings", " | ".join(json.loads(res_bad.stdout)["errors"]))
+
+        bad_ph = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad_ph["lit_review_audit"]["concept_primitives_searched"] = ["TBD", "correlated error under matched compute"]
+        res_ph = self._run(bad_ph, ["--json"])
+        self.assertEqual(res_ph.returncode, 1)
+        self.assertIn("placeholder token", " | ".join(json.loads(res_ph.stdout)["errors"]))
+
 
 class TestResultsAuditor(unittest.TestCase):
     def _run_file(self, content: str, suffix: str, extra_args):
@@ -674,6 +714,125 @@ class TestLitHarvester(unittest.TestCase):
         # Markdown escapes '[' and ']' in paper titles
         md = mod.render_markdown_table([{"title": "[Re] Study", "url": "https://example.com", "year": 2025, "matched_axes": ["b1"]}], rep_ov, limit=1)
         self.assertIn(r"[\[Re\] Study](https://example.com)", md)
+        self.assertNotIn("| Concept Primitives |", md)
+
+    def test_concept_primitive_and_target_assumption_search_pipeline(self):
+        mod = _load_module("lit_harvest_cp", LIT_HARVEST)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # 1. Parses concept_primitive and target_assumption across list wrapper & dict-of-objects
+            list_qf = Path(tmpdir) / "list_queries.json"
+            list_qf.write_text(
+                json.dumps({
+                    "queries": [
+                        {
+                            "axis": "agent_coordination",
+                            "concept_primitive": "correlated failure under shared inductive bias",
+                            "target_assumption": "Multi-agent deliberation yields independent error cancellation",
+                            "query": "correlated errors ensemble diversity same base model",
+                        },
+                        {
+                            "axis": "bridge:distributed_systems",
+                            "concept_primitive": "common-mode failure in replicated fault tolerance",
+                            "target_assumption": "Replicating one implementation prevents correlated crashes",
+                            "query": "N-version programming correlated software failures",
+                            "arxiv_cats": ["cs.DC"],
+                        },
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            entries = mod._parse_query_entries([], str(list_qf))
+            self.assertEqual(len(entries), 2)
+            self.assertEqual(entries[0]["concept_primitive"], "correlated failure under shared inductive bias")
+            self.assertEqual(entries[0]["target_assumption"], "Multi-agent deliberation yields independent error cancellation")
+            self.assertEqual(entries[1]["arxiv_cats"], ["cs.DC"])
+            # Backwards-compatible tuple wrapper still returns 3-tuples
+            self.assertEqual(
+                mod._parse_query_specs([], str(list_qf))[1],
+                ("bridge:distributed_systems", "N-version programming correlated software failures", ["cs.DC"]),
+            )
+
+            dict_qf = Path(tmpdir) / "dict_queries.json"
+            dict_qf.write_text(
+                json.dumps({
+                    "inference_scaling": [
+                        {
+                            "query": "compute-matched parallel sampling vs sequential refinement",
+                            "concept_primitive": "serial vs parallel inference variance reduction",
+                            "target_assumption": "Sequential revision beats independent resampling at fixed FLOPs",
+                        },
+                        "plain legacy query string",
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            dict_entries = mod._parse_query_entries([], str(dict_qf))
+            self.assertEqual(len(dict_entries), 2)
+            self.assertEqual(dict_entries[0]["concept_primitive"], "serial vs parallel inference variance reduction")
+            self.assertIsNone(dict_entries[1]["concept_primitive"])
+
+            # 2. Rejects non-string concept_primitive / target_assumption
+            bad_meta_qf = Path(tmpdir) / "bad_meta.json"
+            bad_meta_qf.write_text(
+                json.dumps([{"axis": "b1", "query": "valid query", "concept_primitive": 42}]),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                mod._parse_query_entries([], str(bad_meta_qf))
+
+        # 3. Dedup merges matched_concepts & matched_assumptions, diversity report counts distinct primitives, Markdown shows column
+        cur_yr = datetime.date.today().year
+        raw_papers = [
+            {
+                "title": "Shared Inductive Bias Limits Committee Diversity",
+                "arxiv_id": "2501.12345",
+                "year": cur_yr,
+                "url": "https://arxiv.org/abs/2501.12345",
+                "abstract": "Identical-model ensembles fail to cancel correlated errors.",
+                "matched_axes": ["agent_coordination"],
+                "matched_concepts": ["correlated failure under shared inductive bias"],
+                "matched_assumptions": ["Deliberation yields independent error cancellation"],
+                "sources": ["arxiv"],
+            },
+            {
+                "title": "Shared Inductive Bias Limits Committee Diversity",
+                "arxiv_id": "2501.12345",
+                "year": cur_yr,
+                "url": "https://arxiv.org/abs/2501.12345",
+                "abstract": "Identical-model ensembles fail to cancel correlated errors.",
+                "matched_axes": ["bridge:distributed_systems"],
+                "matched_concepts": ["common-mode failure in replicated fault tolerance"],
+                "matched_assumptions": ["Replicating one implementation prevents correlated crashes"],
+                "sources": ["openalex"],
+            },
+            {
+                "title": "Common-Mode Failures in N-Version Fault-Tolerant Systems",
+                "doi": "10.1000/nversion1986",
+                "year": 1986,
+                "url": "https://doi.org/10.1000/nversion1986",
+                "abstract": "Empirical study showing independent teams make correlated bugs.",
+                "matched_axes": ["bridge:distributed_systems"],
+                "matched_concepts": ["Common-Mode Failure in Replicated Fault Tolerance"],
+                "matched_assumptions": ["Replicating one implementation prevents correlated crashes"],
+                "sources": ["openalex"],
+            },
+        ]
+        merged = mod.merge_and_deduplicate(raw_papers, current_year=cur_yr)
+        self.assertEqual(len(merged), 2)
+        p_merged = next(p for p in merged if p.get("arxiv_id") == "2501.12345")
+        self.assertEqual(len(p_merged["matched_concepts"]), 2)
+        self.assertEqual(len(p_merged["matched_assumptions"]), 2)
+
+        rep = mod.audit_corpus_diversity(merged, mode="wide_scan")
+        self.assertEqual(rep["concept_primitives_covered"], 2)
+        self.assertEqual(rep["concept_counts"]["common-mode failure in replicated fault tolerance"], 2)
+        self.assertEqual(rep["concept_counts"]["correlated failure under shared inductive bias"], 1)
+
+        md = mod.render_markdown_table(merged, rep, limit=10)
+        self.assertIn("**Concept primitives:** 2", md)
+        self.assertIn("| Concept Primitives |", md)
+        self.assertIn("correlated failure under shared inductive bias", md)
 
 
 if __name__ == "__main__":

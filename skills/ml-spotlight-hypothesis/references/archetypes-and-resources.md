@@ -48,6 +48,16 @@ At **every turn**, break each debate, gap, hypothesis, or experimental result do
 | *"Length-Regularized Position-Debiased Pairwise Prompt Calibration for LLM Evaluation Benchmarks"* | **Linchpin:** Does controlling response length alone invert flagship judge rankings? **Deleted:** rubric heuristics | *"Controlling Response Length Flips LLM-Judge Leaderboards"* |
 | *"Spatial-Geometry-Conditioned Feature Distillation for Frozen Vision Encoders in Manipulation"* | **Linchpin:** Does 2D-to-3D correspondence loss alone explain frozen-encoder failure? **Deleted:** auxiliary distillation heads | *"Why Frozen Vision Backbones Fail at 3D Manipulation"* |
 
+### Searching Papers in First-Principles Concept & Assumption Space (Not Surface Buzzwords!)
+
+Surface keyword queries (`"GRPO math reasoning"`, `"multi-agent LLM debate"`) trap literature retrieval inside existing variations and miss cross-field prior work. Before writing ANY query in `queries.json`, `scoop_queries.json`, or `round_queries.json`, decompose into **`concept_primitive` + `target_assumption`**:
+
+| Surface-Keyword Search (Traps You in Local Variations) | First-Principles Concept-Space Decomposition (`concept_primitive` + `target_assumption`) | Why It Unlocks Better Papers & Catches Hidden Scoops |
+| :--- | :--- | :--- |
+| `"GRPO math reasoning improvement"` | **`concept_primitive`:** policy reweighting over finite support vs. novelty generation · **`target_assumption`:** RL expands reachable support beyond base `pass@k` | Surfaces both RLVR critiques AND evolutionary selection-without-mutation / importance-sampling bounds |
+| `"multi-agent LLM debate prompts"` | **`concept_primitive`:** correlated replica error amplification without external oracle · **`target_assumption`:** identical-model peer consensus beats independent sampling | Catches self-correction negative results AND Byzantine fault-tolerance / Condorcet correlated-voter theorems |
+| `"LLM judge prompt calibration"` | **`concept_primitive`:** nuisance-covariate confounding in pairwise ordinal evaluation · **`target_assumption`:** position swapping alone ensures measurement validity | Pulls length/style bias exposes AND psychometrics Differential Item Functioning (DIF) / IRT frameworks |
+
 ## 2. Interest-Area-Adaptive Orthogonal Basins & The Six Spotlight/Oral Archetypes
 
 **Orthogonal basins are NOT a fixed global menu—they MUST differ based on the researcher's broad `interest_areas` and be refined by the Turn 0–1 harvested literature.** Using a single fixed ML taxonomy either collapses distinct subfield debates into one coarse bucket or forces irrelevant buckets onto specialized domains.

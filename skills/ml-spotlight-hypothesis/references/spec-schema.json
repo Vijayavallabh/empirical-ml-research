@@ -16,6 +16,11 @@
     ],
     "critical_negative_papers": 5,
     "scoop_check_done": true,
+    "concept_primitives_searched": [
+      "correlated replica error amplification without external oracle",
+      "compute-matched independent sampling vs iterative peer deliberation",
+      "verifier-free self-correction convergence failure"
+    ],
     "scoop_check_queries": [
       "multi-agent LLM debate vs best-of-N matched compute",
       "LLM self-correction without external feedback fails",
