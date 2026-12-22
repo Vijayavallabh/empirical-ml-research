@@ -51,10 +51,9 @@
     "parallel_da_panel_size": 3,
     "parallel_sac_panel_size": 2,
     "subagent_roles_summary": [
-      "Step 3: 2 parallel POST_RESULT_SKEPTIC ml-devils-advocate subagents auditing Round-2 null trajectories and judge-verbosity confounds",
-      "Step 3.5: 4 parallel ml-frontier-scout subagents scanning evaluation_validity papers, Chatbot Arena/LMSYS blogs, OpenReview judge-bias threads, and benchmark issue trackers",
-      "Step 4: 4 strictly isolated ml-basin-ideator subagents (basin jump, psychometrics DIF bridge, consensus inversion, mundane verbosity baseline)",
-      "Step 4.5 & Step 5: 3 parallel PRE_RUN_RED_TEAM DAs + 2 parallel unanimous ml-sac-reviewer chairs + 2 EXECUTION_GROUNDING_VERIFIER scouts confirming disjoint Arena splits"
+      "Step 2: 2 parallel POST_RESULT_SKEPTIC DAs + 4 parallel paper/blog/OpenReview/repo scouts auditing Round-2 null slices and evaluation_validity",
+      "Step 3: 4 strictly isolated ml-basin-ideator subagents (basin jump, psychometrics DIF bridge, consensus inversion, mundane baseline) -> 3 parallel PRE_RUN_RED_TEAM DAs",
+      "Step 4: 2 parallel unanimous ml-sac-reviewer chairs + 2 EXECUTION_GROUNDING_VERIFIER scouts confirming disjoint Arena splits"
     ]
   },
   "user_resources": {
