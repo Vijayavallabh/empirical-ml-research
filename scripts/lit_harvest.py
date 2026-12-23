@@ -34,7 +34,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/5.2.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/6.0.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 VALID_SOURCE_TYPES = {
     "paper",

@@ -23,6 +23,7 @@
     "closest_prior_attempts_and_limits": "Position swapping removes order bias only; post-hoc regression adjustment (e.g., LC-AlpacaEval) assumes linear length-quality separability without testing fixed-fact counterfactual rewrites against a same-length paraphrase control.",
     "simplest_5line_baseline": "Standard A/B position-swapped pairwise LLM judge on raw unedited candidate responses.",
     "scaling_sensitivity_risk": "Remains relevant across stronger judges as long as preference tuning rewards thorough-looking formatting; may diminish if future judges are explicitly trained on length-counterfactual pairs.",
+    "compute_moat_rationale": "Zero-GPU API-only budget excels at high-power paired counterfactual evaluation exposes across multiple proprietary judge families without needing local GPU training.",
     "taste_anchors": [
       "The Reversal Curse (Berglund et al.): exposed a shocking symmetry failure everyone assumed held using one ultra-clean counterfactual test.",
       "Chinchilla (Hoffmann et al.): simple isoFLOP budget parity overturned accepted scaling wisdom with one unforgettable plot."
@@ -50,6 +51,12 @@
     "panel_size": 4,
     "strongest_kill_argument": "Rewriting responses to matched length could drop subtle facts or alter style, and N=60 Arena pairs would have ~5% statistical power for small correlation gains.",
     "how_addressed": "Scaled Stage A to 400 disjoint Arena pairs (paired_binary human-agreement power >= 80% for +11 percentage points at Holm m=2, $16.64 <= $20 cap), added a same-length semantic-preserving paraphrase control arm, and enforced a >=98% factual-preservation spot-audit guardrail."
+  },
+  "theory_audit": {
+    "fresh_subagent_used": true,
+    "toy_model_check": "Under a logistic pairwise judge model P(A>B) = sigmoid(beta_q*(qA-qB) + beta_L*(LA-LB)), A/B position swapping cancels intercept bias only while preserving beta_L*(LA-LB); forcing LA=LB at fixed qA, qB removes the confounding term identically whenever factual distortion delta_q < beta_L*|LA-LB|/beta_q.",
+    "verdict": "analytically_sound",
+    "residual_assumption_or_boundary": "Breaks down on tasks where brevity necessarily deletes required deductive steps (delta_q large), pre-registered in the Stage-B multi-step proof failure boundary."
   },
   "human_decision_gate": {
     "decision": "approved",
@@ -115,7 +122,12 @@
     ],
     "falsified_assumptions": [
       "Unverified peer deliberation extracts independent error cancellation beyond matched-dollar sampling"
-    ]
+    ],
+    "anomaly_serendipity_pivot": {
+      "observed_outlier_pattern": "In 14/25 Round-2 failing traces where debate produced factually wrong answers, pairwise LLM judges still awarded debate >80% win rates strictly when debate outputs were >1.8x longer than concise correct baseline responses.",
+      "artifact_and_leakage_ruled_out": "Spot-checked all 14 outlier pairs: identical prompt wrapper, zero formatting/markdown leakage, and verified position swapping was active across both A/B orders.",
+      "fresh_disjoint_replication_plan": "Test causal length equalization with a same-length paraphrase control on 400 brand-new disjoint Chatbot Arena battles (stage_a_arena_400_disjoint) at >=80% exact noncentral-t power."
+    }
   },
   "hypotheses": [
     {
@@ -233,6 +245,7 @@
     "generalization_axes": "Replicate on disjoint Stage B splits across two pinned judge families (OpenAI and Anthropic) on MT-Bench, Chatbot Arena Hard, and RewardBench.",
     "key_ablations": "Vary length tolerance (5%/15%/30%), judge size (mini vs. flagship), and regression-based post-hoc length adjustment vs. rewrite equalization.",
     "failure_boundary_test": "Evaluate on tasks where terse answers omit required steps (multi-step math proofs), where H1 predicts strict truncation lowers human agreement.",
+    "scale_transfer_bridge": "Before full $95 Stage-B expansion across 3 benchmarks, run a $10 (7.7% remaining budget) bridge probe on 100 disjoint Chatbot Arena Hard pairs with a flagship Anthropic judge; abort Stage B if agreement gain drops >50% or factual preservation falls below 98%.",
     "resource_estimate": {
       "min_vram_gb": 0,
       "gpu_hours": 0,

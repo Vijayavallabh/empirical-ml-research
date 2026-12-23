@@ -22,6 +22,7 @@
     "closest_prior_attempts_and_limits": "Du et al. (2024) multi-agent debate and Reflexion (2023) report accuracy gains without enforcing strict dollar parity against tuned best-of-N or isolating reflection turns from external verifier exit codes.",
     "simplest_5line_baseline": "Dollar-matched single-agent best-of-N sampling with majority vote / unit-test pass selection on the exact same pinned model snapshot.",
     "scaling_sensitivity_risk": "Compounds with stronger base models as long as deterministic execution feedback stays cheaper than generation; may narrow on tasks where zero-shot pass@1 exceeds 95%.",
+    "compute_moat_rationale": "Zero-GPU API-only tier holds an unfair structural advantage on cross-family black-box inference scaling audits (comparing OpenAI and Anthropic snapshots under strict dollar parity with deterministic sandboxes) where frontier labs rarely publish controlled head-to-head refutations.",
     "taste_anchors": [
       "Chinchilla (Hoffmann et al.): simple isoFLOP budget parity overturned accepted scaling wisdom with one unforgettable plot.",
       "DPO (Rafailov et al.): deleted an entire complex pipeline (reward modeling + PPO) in favor of one cleaner principle."
@@ -48,6 +49,18 @@
     "panel_size": 4,
     "strongest_kill_argument": "Execution-guided loops might beat best-of-N purely because extra refinement turns spend hidden tokens or rely on a leaky test harness, while n=3 seeds on 40 items would be underpowered under Holm correction.",
     "how_addressed": "Switched Stage A to 250 paired items (paired_binary power >= 80% at Holm m=2, $19.50 <= $20 cap), added a dollar- and turn-matched dummy reflection control without execution feedback, and standardized identical parser/sandbox harnesses."
+  },
+  "theory_audit": {
+    "fresh_subagent_used": true,
+    "toy_model_check": "In a 2-arm correlated Bernoulli voter model (error correlation rho > 0, base accuracy p0=0.6), K-voter peer majority saturates strictly below 1 while a deterministic verifier with false-positive rate eps=0 eliminates every failed trajectory at cost O(1/p0), yielding strictly positive accuracy-per-dollar separation whenever rho > 0.",
+    "verdict": "analytically_sound",
+    "residual_assumption_or_boundary": "Advantage vanishes monotonically as either zero-shot accuracy p0 approaches 1 or verifier false-positive rate eps approaches (1 - p0), pre-registered as the Stage-B failure boundary."
+  },
+  "tournament_audit": {
+    "taboo_list_used": true,
+    "finalists_evaluated": 3,
+    "mutation_rounds": 1,
+    "eliminated_finalists_summary": "Finalist F2 (adaptive persona routing) killed in Round 1 for unverified complexity and weak 5-line baseline separation; Finalist F3 (self-consistency confidence pruning) eliminated after live web DA uncovered a 2025 scoop."
   },
   "human_decision_gate": {
     "decision": "approved",
@@ -176,6 +189,7 @@
     "generalization_axes": "Replicate on disjoint Stage B splits across two pinned frontier model families (OpenAI and Anthropic) on HumanEval+, MATH-500, and SWE-bench Lite across 3 dollar budgets ($0.05 to $0.25/task).",
     "key_ablations": "Vary loop depth (2 vs 4 vs 6), verifier false-positive noise, and deletion of every prompt heuristic to isolate the exact SOTA mechanism.",
     "failure_boundary_test": "Evaluate on open-ended tasks with noisy/unverifiable feedback, where H1 predicts execution guidance collapses to best-of-N (TOST equivalence).",
+    "scale_transfer_bridge": "Before spending full $140 Stage-B budget, run a $14 (7.8% remaining budget) bridge probe on 60 disjoint SWE-bench Lite tasks on one frontier Anthropic snapshot; abort Stage B if execution-guided gain shrinks >50% or fails to beat dummy reflection.",
     "resource_estimate": {
       "min_vram_gb": 0,
       "gpu_hours": 0,

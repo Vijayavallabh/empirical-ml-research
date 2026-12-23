@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Lean, scientific validator (v5.2.0) for empirical ML & AI-agent hypothesis specs.
+"""Lean, scientific validator (v6.0.0) for empirical ML & AI-agent hypothesis specs.
 
 Pure Python 3 stdlib (zero external dependencies). Enforces:
 - Ground-truth user_resources arithmetic (Stage A + Stage B <= limits; zero Stage-B double-count)
 - Pre-run exact noncentral-t power & MDE calculation (imported directly from audit_results_log.py)
 - 4 native ML experiment templates (paired_benchmark_ab, scaling_extrapolation, pareto_efficiency_tost, mechanistic_intervention)
-- Grand Objectives & lean problem_grounding (historical_tried, active_frontier, taste_anchors, 5-line baseline, scaling sensitivity)
+- Grand Objectives, Taste Anchors, Compute-Moat alignment (compute_moat_rationale) & 5-10% Scale-Transfer Bridge Probe
+- Analytical first-principles theory audit (theory_audit from ml-theory-auditor) + Adversarial Mutation Tournament metadata
 - Unique SOTA task breakthroughs (sota_task_breakthrough) + 6 core archetypes
 - Scientific taste ("anyone could have done it, yet it was hard"): 4-Line Oral Poster Card
 - Stage-A proxy_validity_check, black-box vs. white-box hardware contradictions, Same-Test {up, down, flat} matrix
-- Fresh DA Kill-Shot Memo audit (up to 4 orthogonal DAs) + explicit Human Decision Gate
-- Cause-typed anti-tunneling brake (consecutive_mechanism_falsifications >= 2 OR >=40% budget burn),
-  structured failure_trace_taxonomy (20-30 coded traces), disjoint splits, and retired basin/concept guards.
+- Fresh web-armed DA Kill-Shot Memos (4 lenses) + explicit Human Decision Gate
+- Programmatic --audit-json ledger binding, structured failure_trace_taxonomy (20-30 coded traces),
+  anomaly_serendipity_pivot hygiene, cause-typed anti-tunneling brake, disjoint splits, and retired basin/concept guards.
 """
 
 import argparse
@@ -57,6 +58,7 @@ VALID_ASSUMPTION_KINDS = {
 }
 TESTABLE_ASSUMPTION_KINDS = {"untested_linchpin", "fragile_convention", "unspoken_axiom", "unspoken_era_axiom"}
 VALID_HUMAN_DECISIONS = {"approved", "revise", "kill"}
+VALID_THEORY_VERDICTS = {"analytically_sound", "fixable_flaw", "contradictory_kill"}
 VALID_ROOT_CAUSE_TYPES = {"harness_bug", "data_artifact", "baseline_confound", "core_mechanism_failure"}
 VALID_ITERATION_OUTCOMES = {
     "strong_support",
@@ -517,7 +519,7 @@ def _check_falsified_overlap(
             return
 
 
-def validate_spec(spec: Any) -> Dict[str, Any]:
+def validate_spec(spec: Any, audit_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     errors: List[str] = []
     warnings: List[str] = []
     power_report: Optional[Dict[str, Any]] = None
@@ -609,9 +611,13 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
     tunneling_brake_active = False
     refutation_pivot_allowed = False
     iter_round: Optional[int] = None
+    iter_outcome = ""
+    burn_pct: Optional[float] = None
 
     if entry_mode == "post_result_iteration" and iter_ctx is None:
         errors.append("entry_mode='post_result_iteration' requires a non-null 'iteration_context' object.")
+    if audit_data is not None and iter_ctx is None:
+        errors.append("--audit-json requires a non-null 'iteration_context' object to bind observed_outcome and spend.")
 
     if iter_ctx is not None:
         if not isinstance(iter_ctx, dict):
@@ -827,6 +833,79 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
             elif iter_round is not None:
                 errors.append("iteration_context.used_splits is required on round >= 2.")
 
+            # Optional Anomaly-Serendipity Pivot (strictly disjoint replication on a new basin — never noise-spinning!)
+            if "anomaly_serendipity_pivot" in iter_ctx and iter_ctx["anomaly_serendipity_pivot"] is not None:
+                asp = iter_ctx["anomaly_serendipity_pivot"]
+                if not isinstance(asp, dict):
+                    errors.append("iteration_context.anomaly_serendipity_pivot must be a JSON object.")
+                else:
+                    if raw_pivot is True:
+                        errors.append("iteration_context cannot set both consensus_refutation_pivot=true and anomaly_serendipity_pivot; choose either an in-basin refutation OR a disjoint anomaly jump.")
+                    oop = _text(asp.get("observed_outlier_pattern"))
+                    alr = _text(asp.get("artifact_and_leakage_ruled_out"))
+                    fdr = _text(asp.get("fresh_disjoint_replication_plan"))
+                    for afld, aval in (
+                        ("observed_outlier_pattern", oop),
+                        ("artifact_and_leakage_ruled_out", alr),
+                        ("fresh_disjoint_replication_plan", fdr),
+                    ):
+                        if not aval:
+                            errors.append(f"iteration_context.anomaly_serendipity_pivot.{afld} is missing or empty.")
+                        else:
+                            _check_placeholders(f"iteration_context.anomaly_serendipity_pivot.{afld}", aval, errors)
+                    if oop and len(oop.split()) < 6:
+                        warnings.append("iteration_context.anomaly_serendipity_pivot.observed_outlier_pattern is too terse (<6 words); cite concrete outlier traces.")
+                    if oop and lesson and _norm_key(oop) == _norm_key(lesson):
+                        warnings.append("iteration_context.anomaly_serendipity_pivot.observed_outlier_pattern verbatim copies key_lesson; name the specific surprising outlier pattern.")
+
+    # Programmatic --audit-json ledger binding (blocks self-reported branch/crash/spend drift!)
+    if audit_data is not None:
+        if not isinstance(audit_data, dict):
+            errors.append("--audit-json payload must be a JSON object emitted by audit_results_log.py --json.")
+        else:
+            aud_errs = audit_data.get("errors")
+            aud_branch = str(audit_data.get("iteration_branch") or "").strip().lower()
+            if isinstance(aud_errs, list) and aud_errs:
+                errors.append(f"Audit-JSON block: prior round audit reported {len(aud_errs)} error(s) ({aud_errs[0]}); fix audit errors before advancing.")
+            if aud_branch in ("blocked_audit_errors", "hold_no_treatment"):
+                errors.append(f"Audit-JSON block: prior round iteration_branch='{aud_branch}'; resolve blocked/missing treatment runs before Round k+1.")
+            elif aud_branch not in VALID_ITERATION_OUTCOMES:
+                errors.append(f"Audit-JSON invalid: missing or unrecognized iteration_branch='{aud_branch}'.")
+            elif iter_outcome and iter_outcome != aud_branch:
+                errors.append(
+                    f"Audit-JSON branch mismatch: iteration_context.observed_outcome='{iter_outcome}' contradicts audited iteration_branch='{aud_branch}'."
+                )
+            if iter_outcome in CONFIRMED_OUTCOMES:
+                aud_cr = _num(audit_data.get("crash_rate"))
+                if aud_cr is not None and aud_cr > 0.05:
+                    errors.append(f"Audit-JSON survivorship violation: crash_rate={aud_cr:.3f} (>5%) cannot be claimed as '{iter_outcome}'.")
+                best_c = audit_data.get("best_condition")
+                aud_sum = audit_data.get("summary")
+                if best_c and isinstance(aud_sum, dict) and isinstance(aud_sum.get(best_c), dict):
+                    comp_r = _num(aud_sum[best_c].get("completion_rate"))
+                    err_r = aud_sum[best_c].get("error_runs", 0)
+                    if comp_r is not None and comp_r < 0.95 and isinstance(err_r, int) and err_r > 0:
+                        warnings.append(f"Audit-JSON survivorship notice: best_condition '{best_c}' had completion_rate={comp_r:.2f} ({err_r} failed runs); verify intent-to-treat --fail-value was used.")
+            aud_cost = _num(audit_data.get("total_cost"))
+            if aud_cost is not None and aud_cost > 0.0 and user_resources and burn_pct is not None:
+                ccol = str(audit_data.get("cost_col") or "").lower()
+                if any(tok in ccol for tok in ("usd", "dollar", "api_cost")):
+                    rem_api = _num(user_resources.get("api_budget_usd"))
+                    if rem_api is not None and rem_api >= 0.0:
+                        min_burn = 100.0 * aud_cost / (rem_api + aud_cost)
+                        if burn_pct + 1.0 < min_burn:
+                            errors.append(
+                                f"Audit-JSON burn mismatch: cumulative_budget_burned_pct={burn_pct:.1f}% is below lower bound {min_burn:.1f}% implied by audit total_cost=${aud_cost:.2f} and remaining api_budget_usd=${rem_api:.2f}."
+                            )
+                elif any(tok in ccol for tok in ("gpu_hour", "gpu_hr")):
+                    rem_gpu = _num(user_resources.get("gpu_hours_budget"))
+                    if rem_gpu is not None and rem_gpu >= 0.0:
+                        min_burn = 100.0 * aud_cost / (rem_gpu + aud_cost)
+                        if burn_pct + 1.0 < min_burn:
+                            errors.append(
+                                f"Audit-JSON burn mismatch: cumulative_budget_burned_pct={burn_pct:.1f}% is below lower bound {min_burn:.1f}% implied by audit total_cost={aud_cost:.2f} GPU-h and remaining gpu_hours_budget={rem_gpu:.2f}."
+                            )
+
     # 1. Lean problem_grounding & Grand Objectives (replaces bloated 5-field field_evolution_audit)
     pg = spec.get("problem_grounding")
     if pg is None:
@@ -865,6 +944,17 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 _check_placeholders(f"problem_grounding.{pfld}", pval, errors)
                 if len(pval.split()) < 4:
                     warnings.append(f"problem_grounding.{pfld} is too terse (<4 words).")
+        cmr = _text(pg.get("compute_moat_rationale"))
+        if not cmr:
+            msg_cmr = "problem_grounding.compute_moat_rationale is missing (explain why your exact compute tier has an unfair structural advantage on this problem geometry)."
+            if has_experiment and track == "main_spotlight_oral":
+                errors.append(msg_cmr)
+            elif has_experiment:
+                warnings.append(msg_cmr)
+        else:
+            _check_placeholders("problem_grounding.compute_moat_rationale", cmr, errors)
+            if len(cmr.split()) < 4:
+                warnings.append("problem_grounding.compute_moat_rationale is too terse (<4 words).")
         if "taste_anchors" in pg and pg["taste_anchors"] is not None:
             raw_ta = pg["taste_anchors"]
             if not isinstance(raw_ta, list) or not raw_ta or any(not isinstance(x, str) or not x.strip() for x in raw_ta):
@@ -1514,6 +1604,21 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                         wb_b = _find_non_negated_matches(bv, WHITE_BOX_HARD_PATTERNS)
                         if wb_b:
                             errors.append(f"Model-access contradiction (stage_b_spotlight_plan.{bf}): black-box model references white-box ops: {wb_b}.")
+            stb = _text(stage_b_plan.get("scale_transfer_bridge"))
+            if not stb:
+                msg_stb = "stage_b_spotlight_plan.scale_transfer_bridge is missing (specify a 5-10% intermediate-scale transfer probe and kill threshold before full Stage-B spend)."
+                if exp_stage == "stage_a" and track == "main_spotlight_oral":
+                    errors.append(msg_stb)
+                elif exp_stage == "stage_a":
+                    warnings.append(msg_stb)
+            else:
+                _check_placeholders("stage_b_spotlight_plan.scale_transfer_bridge", stb, errors)
+                if len(stb.split()) < 6:
+                    warnings.append("stage_b_spotlight_plan.scale_transfer_bridge is too terse (<6 words); include budget share and kill criterion.")
+                if is_black_box:
+                    wb_s = _find_non_negated_matches(stb, WHITE_BOX_HARD_PATTERNS)
+                    if wb_s:
+                        errors.append(f"Model-access contradiction (stage_b_spotlight_plan.scale_transfer_bridge): black-box model references white-box ops: {wb_s}.")
             if "resource_estimate" in stage_b_plan and stage_b_plan["resource_estimate"] is None:
                 errors.append("stage_b_spotlight_plan.resource_estimate must be a JSON object (not null).")
             else:
@@ -1639,6 +1744,64 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
         elif iter_round is not None and iter_round >= 2:
             warnings.append(f"devils_advocate_audit.round is missing on round {iter_round}; set round={iter_round} to confirm a fresh DA ran this round.")
 
+    # 6b. Analytical First-Principles Theory Audit (ml-theory-auditor: 2-variable toy-model / dimensional / variance check)
+    ta = spec.get("theory_audit")
+    if ta is None:
+        if has_experiment:
+            msg_ta = "theory_audit is required on main_spotlight_oral test specs (fresh ml-theory-auditor 2-variable toy-model, dimensional, and identifiability check)."
+            if track == "main_spotlight_oral":
+                errors.append(msg_ta)
+            else:
+                warnings.append(msg_ta)
+    elif not isinstance(ta, dict):
+        errors.append("'theory_audit' must be a JSON object.")
+    else:
+        if ta.get("fresh_subagent_used") is not True:
+            errors.append("theory_audit.fresh_subagent_used must be true (spawn a fresh ml-theory-auditor subagent).")
+        tv = _scalar_str(ta.get("verdict"), "theory_audit.verdict", errors).lower()
+        if tv not in VALID_THEORY_VERDICTS:
+            errors.append(f"theory_audit.verdict='{tv}' invalid; expected one of {sorted(VALID_THEORY_VERDICTS)}.")
+        elif has_experiment and tv != "analytically_sound":
+            errors.append(f"theory_audit.verdict='{tv}' blocks execution; resolve mathematical flaw or kill before spending compute.")
+        tmc = _text(ta.get("toy_model_check"))
+        rab = _text(ta.get("residual_assumption_or_boundary"))
+        for tfld, tval, min_w in (("toy_model_check", tmc, 6), ("residual_assumption_or_boundary", rab, 4)):
+            if not tval:
+                errors.append(f"theory_audit.{tfld} is missing or empty.")
+            else:
+                _check_placeholders(f"theory_audit.{tfld}", tval, errors)
+                if len(tval.split()) < min_w:
+                    warnings.append(f"theory_audit.{tfld} is too terse (<{min_w} words); state the analytical derivation or failure boundary clearly.")
+                if is_black_box:
+                    wb_ta = _find_non_negated_matches(tval, WHITE_BOX_HARD_PATTERNS)
+                    if wb_ta:
+                        errors.append(f"Model-access contradiction (theory_audit.{tfld}): black-box model references white-box ops: {wb_ta}.")
+        if tmc and rab and _norm_key(tmc) == _norm_key(rab):
+            warnings.append("theory_audit.residual_assumption_or_boundary verbatim copies toy_model_check.")
+
+    # 6c. Optional Adversarial Mutation Tournament & Taboo-List Metadata
+    tourn = spec.get("tournament_audit")
+    if tourn is not None:
+        if not isinstance(tourn, dict):
+            errors.append("'tournament_audit' must be a JSON object.")
+        else:
+            tlu = tourn.get("taboo_list_used")
+            if tlu is not None and not isinstance(tlu, bool):
+                errors.append(f"tournament_audit.taboo_list_used={tlu!r}; expected boolean.")
+            fe = tourn.get("finalists_evaluated")
+            if fe is not None and (type(fe) is not int or fe < 1):
+                errors.append(f"tournament_audit.finalists_evaluated={fe!r}; expected integer >= 1.")
+            mr = tourn.get("mutation_rounds")
+            if mr is not None and (type(mr) is not int or mr < 0):
+                errors.append(f"tournament_audit.mutation_rounds={mr!r}; expected non-negative integer.")
+            efs = _text(tourn.get("eliminated_finalists_summary"))
+            if isinstance(fe, int) and fe >= 2 and not efs:
+                errors.append("tournament_audit.eliminated_finalists_summary is required when finalists_evaluated >= 2.")
+            elif efs:
+                _check_placeholders("tournament_audit.eliminated_finalists_summary", efs, errors)
+    elif has_experiment and entry_mode == "broad_discovery" and track == "main_spotlight_oral":
+        warnings.append("tournament_audit missing on broad_discovery main_spotlight_oral spec; run Wave-1.5 Taboo-List orthogonalization + 2-3 finalist Adversarial Mutation Tournament.")
+
     # 7. Explicit Human Decision Gate (replaces correlated-replica LLM SAC veto!)
     hdg = spec.get("human_decision_gate")
     if "sac_review_audit" in spec:
@@ -1672,8 +1835,9 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate empirical ML & AI-agent hypothesis specs (v5.2.0).")
+    parser = argparse.ArgumentParser(description="Validate empirical ML & AI-agent hypothesis specs (v6.0.0).")
     parser.add_argument("--input", required=True, help="Path to spec.json, candidates.json, or next_round_spec.json.")
+    parser.add_argument("--audit-json", default=None, help="Optional raw JSON output from audit_results_log.py --json to programmatically bind observed_outcome, crash rate, and spend burn floor.")
     parser.add_argument("--json", action="store_true", help="Output validation report as JSON.")
     args = parser.parse_args()
 
@@ -1687,7 +1851,19 @@ def main() -> int:
         print(f"ERROR: invalid JSON in {path}: {exc}", file=sys.stderr)
         return 2
 
-    res = validate_spec(spec)
+    audit_data: Optional[Dict[str, Any]] = None
+    if args.audit_json:
+        ap = Path(args.audit_json)
+        if not ap.exists():
+            print(f"ERROR: --audit-json file not found: {ap}", file=sys.stderr)
+            return 2
+        try:
+            audit_data = json.loads(ap.read_text(encoding="utf-8-sig"))
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
+            print(f"ERROR: invalid JSON in --audit-json {ap}: {exc}", file=sys.stderr)
+            return 2
+
+    res = validate_spec(spec, audit_data=audit_data)
     if args.json:
         print(json.dumps({"file": str(path), **res}, indent=2))
     else:

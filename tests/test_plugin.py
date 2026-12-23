@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "5.2.0"
+EXPECTED_VERSION = "6.0.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -96,7 +96,7 @@ class TestPluginStructure(unittest.TestCase):
         actual_agents = sorted(p.name for p in (ROOT / "agents").glob("*.md"))
         self.assertEqual(
             actual_agents,
-            ["ml-basin-ideator.md", "ml-blinded-ideator.md", "ml-devils-advocate.md", "ml-frontier-scout.md"],
+            ["ml-basin-ideator.md", "ml-blinded-ideator.md", "ml-devils-advocate.md", "ml-frontier-scout.md", "ml-theory-auditor.md"],
         )
 
         stale_stage_re = re.compile(r"\b(?:Turn[\s-]?\d|turn\d|Step\s*3\.5|Step\s*4\.5)\b")
@@ -131,6 +131,7 @@ class TestPluginStructure(unittest.TestCase):
             "ml-blinded-ideator": [],
             "ml-basin-ideator": ["Read", "Grep", "Glob"],
             "ml-devils-advocate": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
+            "ml-theory-auditor": ["Read", "Grep", "Glob"],
         }
         for agent_name, exp_tools in expected_agent_tools.items():
             agent_text = (ROOT / "agents" / f"{agent_name}.md").read_text(encoding="utf-8")
@@ -164,11 +165,15 @@ class TestPluginStructure(unittest.TestCase):
         self.assertIn("human_decision_gate", sk1_text)
         self.assertIn("human_decision_gate", sk2_text)
 
-        # v5.1.0 schema checks (Scientific Taste, SOTA breakthrough, Grand Objectives, >=80% pre-run power, Human Decision Gate, failure_trace_taxonomy)
+        # v6.0.0 schema checks (Theory Auditor, Tournament, Compute-Moat, Scale-Transfer Bridge, Anomaly Serendipity, Scientific Taste, Grand Objectives, Human Decision Gate)
         s1 = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
         self.assertEqual(s1["hypotheses"][0]["archetype"], "sota_task_breakthrough")
         self.assertIn("grand_objectives", s1["problem_grounding"])
         self.assertIn("taste_anchors", s1["problem_grounding"])
+        self.assertIn("compute_moat_rationale", s1["problem_grounding"])
+        self.assertIn("scale_transfer_bridge", s1["stage_b_spotlight_plan"])
+        self.assertEqual(s1["theory_audit"]["verdict"], "analytically_sound")
+        self.assertTrue(s1["tournament_audit"]["taboo_list_used"])
         self.assertLessEqual(len(s1["hypotheses"][0]["distilled_title"].split()), 8)
         for tfld in ("whiteboard_explanation", "why_hard_despite_simplicity", "killer_figure_sketch"):
             self.assertIn(tfld, s1["hypotheses"][0])
@@ -177,6 +182,10 @@ class TestPluginStructure(unittest.TestCase):
 
         s2 = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
         self.assertIn("failure_trace_taxonomy", s2["iteration_context"])
+        self.assertIn("anomaly_serendipity_pivot", s2["iteration_context"])
+        self.assertIn("compute_moat_rationale", s2["problem_grounding"])
+        self.assertIn("scale_transfer_bridge", s2["stage_b_spotlight_plan"])
+        self.assertEqual(s2["theory_audit"]["verdict"], "analytically_sound")
         self.assertEqual(s2["iteration_context"]["consecutive_mechanism_falsifications"], 2)
         self.assertLessEqual(len(s2["hypotheses"][0]["distilled_title"].split()), 8)
         for tfld in ("whiteboard_explanation", "why_hard_despite_simplicity", "killer_figure_sketch"):
@@ -547,6 +556,128 @@ class TestHypothesisValidator(unittest.TestCase):
         errs_b60 = " | ".join(json.loads(res_b60.stdout)["errors"])
         self.assertIn("cannot override critical budget burn", errs_b60)
         self.assertIn("disagrees with count=", errs_b60)
+
+    def test_v600_theory_audit_tournament_moat_bridge_serendipity_and_audit_json_binding(self):
+        # 1. Upgrade 1 (ml-theory-auditor): missing/contradictory/black-box-leaking theory_audit errors on main_spotlight_oral
+        no_th = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del no_th["theory_audit"]
+        res_nt = self._run(no_th, ["--json"])
+        self.assertEqual(res_nt.returncode, 1)
+        self.assertIn("theory_audit is required", " | ".join(json.loads(res_nt.stdout)["errors"]))
+
+        bad_th = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad_th["theory_audit"]["fresh_subagent_used"] = False
+        bad_th["theory_audit"]["verdict"] = "contradictory_kill"
+        bad_th["theory_audit"]["toy_model_check"] = "Extracting hidden states from layer 6 shows the gradient vanishes identically."
+        res_bt = self._run(bad_th, ["--json"])
+        self.assertEqual(res_bt.returncode, 1)
+        errs_bt = " | ".join(json.loads(res_bt.stdout)["errors"])
+        self.assertIn("theory_audit.fresh_subagent_used must be true", errs_bt)
+        self.assertIn("theory_audit.verdict='contradictory_kill' blocks execution", errs_bt)
+        self.assertIn("Model-access contradiction (theory_audit.toy_model_check)", errs_bt)
+
+        # 2. Upgrade 2 (Tournament) & Upgrade 3 (Compute-Moat & 5-10% Scale-Transfer Bridge)
+        mb_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del mb_bad["problem_grounding"]["compute_moat_rationale"]
+        del mb_bad["stage_b_spotlight_plan"]["scale_transfer_bridge"]
+        mb_bad["tournament_audit"]["eliminated_finalists_summary"] = ""
+        res_mb = self._run(mb_bad, ["--json"])
+        self.assertEqual(res_mb.returncode, 1)
+        errs_mb = " | ".join(json.loads(res_mb.stdout)["errors"])
+        self.assertIn("compute_moat_rationale is missing", errs_mb)
+        self.assertIn("scale_transfer_bridge is missing", errs_mb)
+        self.assertIn("eliminated_finalists_summary is required", errs_mb)
+
+        # On workshop_oral, missing theory_audit / compute_moat_rationale / scale_transfer_bridge warn instead of error
+        ws_v6 = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        ws_v6["target_track"] = "workshop_oral"
+        ws_v6["workshop_justification"] = "Targeting an explicit workshop oral on verifier loops."
+        del ws_v6["theory_audit"]
+        del ws_v6["problem_grounding"]["compute_moat_rationale"]
+        del ws_v6["stage_b_spotlight_plan"]["scale_transfer_bridge"]
+        del ws_v6["tournament_audit"]
+        res_ws6 = self._run(ws_v6, ["--json"])
+        self.assertEqual(res_ws6.returncode, 0, res_ws6.stdout)
+        warns_ws6 = " | ".join(json.loads(res_ws6.stdout)["warnings"])
+        self.assertIn("theory_audit is required", warns_ws6)
+        self.assertIn("compute_moat_rationale is missing", warns_ws6)
+        self.assertIn("scale_transfer_bridge is missing", warns_ws6)
+
+        # 3. Upgrade 5 (anomaly_serendipity_pivot): mutual exclusion with consensus_refutation_pivot, missing fields, and cannot bypass retired parent_basin
+        asp_bad = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        asp_bad["iteration_context"]["consensus_refutation_pivot"] = True
+        asp_bad["iteration_context"]["anomaly_serendipity_pivot"]["artifact_and_leakage_ruled_out"] = ""
+        res_ab = self._run(asp_bad, ["--json"])
+        self.assertEqual(res_ab.returncode, 1)
+        errs_ab = " | ".join(json.loads(res_ab.stdout)["errors"])
+        self.assertIn("cannot set both consensus_refutation_pivot=true and anomaly_serendipity_pivot", errs_ab)
+        self.assertIn("artifact_and_leakage_ruled_out is missing", errs_ab)
+
+        asp_stay = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        asp_stay["iteration_context"]["abandoned_basins"] = []
+        asp_stay["hypotheses"][0]["basin"] = "agent_coordination"
+        res_as = self._run(asp_stay, ["--json"])
+        self.assertEqual(res_as.returncode, 1)
+        self.assertIn("Cause-typed anti-tunneling", " | ".join(json.loads(res_as.stdout)["errors"]))
+
+        # 4. Upgrade 4 (Programmatic --audit-json ledger binding end-to-end with audit_results_log.py --json!)
+        null_log = (
+            "condition,seed,pass_at_1,api_cost_usd,status\n"
+            "baseline,1,0.62,8.0,ok\nbaseline,2,0.63,8.0,ok\nbaseline,3,0.61,8.0,ok\n"
+            "debate,1,0.58,8.5,ok\ndebate,2,0.59,8.5,ok\ndebate,3,0.57,9.0,ok\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            log_p = Path(tmpdir) / "round2.csv"
+            aud_p = Path(tmpdir) / "round2_audit.json"
+            spec_p = Path(tmpdir) / "next_round.json"
+            log_p.write_text(null_log, encoding="utf-8")
+
+            aud_res = subprocess.run(
+                [sys.executable, str(AUDITOR), "--input", str(log_p), "--metric", "pass_at_1", "--direction", "higher", "--cost-col", "api_cost_usd", "--json"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(aud_res.returncode, 0, aud_res.stderr)
+            aud_obj = json.loads(aud_res.stdout)
+            self.assertEqual(aud_obj["iteration_branch"], "NULL_OR_NEGATIVE")
+            self.assertEqual(aud_obj["cost_col"], "api_cost_usd")
+            self.assertEqual(aud_obj["template"], "paired_benchmark_ab")
+            self.assertAlmostEqual(aud_obj["total_cost"], 50.0, places=2)
+            aud_p.write_text(aud_res.stdout, encoding="utf-8")
+
+            # Honest NEXT_ROUND_SCHEMA ($150 remaining, 25.0% burn == 50/(150+50)) PASSES!
+            honest = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+            spec_p.write_text(json.dumps(honest), encoding="utf-8")
+            val_ok = subprocess.run(
+                [sys.executable, str(VALIDATOR), "--input", str(spec_p), "--audit-json", str(aud_p), "--json"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(val_ok.returncode, 0, val_ok.stdout)
+            self.assertEqual(json.loads(val_ok.stdout)["errors"], [])
+
+            # Lying observed_outcome="strong_support" AND under-reported burn 5.0% (< 25.0% floor) BOTH hard-error!
+            lied = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+            lied["iteration_context"]["observed_outcome"] = "strong_support"
+            lied["iteration_context"]["cumulative_budget_burned_pct"] = 5.0
+            spec_p.write_text(json.dumps(lied), encoding="utf-8")
+            val_lie = subprocess.run(
+                [sys.executable, str(VALIDATOR), "--input", str(spec_p), "--audit-json", str(aud_p), "--json"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(val_lie.returncode, 1)
+            errs_lie = " | ".join(json.loads(val_lie.stdout)["errors"])
+            self.assertIn("Audit-JSON branch mismatch", errs_lie)
+            self.assertIn("Audit-JSON burn mismatch", errs_lie)
+
+            # Blocked audit JSON hard-blocks Round k+1!
+            blk_p = Path(tmpdir) / "blocked_audit.json"
+            blk_p.write_text(json.dumps({"errors": ["Budget overrun"], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}), encoding="utf-8")
+            spec_p.write_text(json.dumps(honest), encoding="utf-8")
+            val_blk = subprocess.run(
+                [sys.executable, str(VALIDATOR), "--input", str(spec_p), "--audit-json", str(blk_p), "--json"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(val_blk.returncode, 1)
+            self.assertIn("Audit-JSON block", " | ".join(json.loads(val_blk.stdout)["errors"]))
 
 
 class TestResultsAuditor(unittest.TestCase):

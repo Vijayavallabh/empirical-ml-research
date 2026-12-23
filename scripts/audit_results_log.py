@@ -401,6 +401,8 @@ def audit_rows(
         "paired_ci_95": None,
         "paired_ci_alpha": None,
         "total_cost": None,
+        "cost_col": cost_col,
+        "template": "paired_benchmark_ab",
         "cost_means": {},
         "subgroup_summary": {},
         "iteration_branch": "BLOCKED_AUDIT_ERRORS",
@@ -1516,6 +1518,8 @@ def audit_rows(
         "paired_ci_95": paired_ci_95,
         "paired_ci_alpha": paired_ci_alpha,
         "total_cost": total_cost,
+        "cost_col": cost_col,
+        "template": "paired_benchmark_ab",
         "cost_means": {k: _fmt_float(statistics.mean(v), 6) for k, v in cost_grouped.items() if v},
         "subgroup_summary": subgroup_summary,
         "iteration_branch": branch,
@@ -1867,6 +1871,7 @@ def audit_scaling_extrapolation(
         "max_extrap_error": max_extrap_error,
         "crash_rate": round(crash_rate, 4),
         "total_cost": total_cost,
+        "cost_col": cost_col,
         "iteration_branch": branch,
     }
 
@@ -2236,6 +2241,7 @@ def main() -> int:
     )
 
     if args.template == "pareto_efficiency_tost":
+        report["template"] = "pareto_efficiency_tost"
         if not args.quality_col or args.non_inferiority_margin is None or not math.isfinite(args.non_inferiority_margin) or args.non_inferiority_margin <= 0:
             report["errors"].append(
                 "--template pareto_efficiency_tost requires --quality-col and positive finite --non-inferiority-margin."
