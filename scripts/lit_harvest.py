@@ -34,7 +34,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/4.0.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/4.1.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 VALID_SOURCE_TYPES = {
     "paper",
@@ -102,7 +102,7 @@ PROBE_AXIS_PREFIXES = {
 }
 
 TRAJECTORY_AXIS_RE = re.compile(
-    r"(?:^|:)(?:trajectory|evolution|history|retrospective|lineage)(?:$|:)",
+    r"(?:^|[:_\-])(?:trajectory|evolution|history|historical|retrospective|lineage|dead[\s_-]?ends?)(?:$|[:_\-])",
     re.I,
 )
 
@@ -312,9 +312,36 @@ def _reconstruct_openalex_abstract(inv_index: Optional[Dict[str, List[int]]]) ->
     return " ".join(pos_map[i] for i in sorted(pos_map.keys()))
 
 
+def _iso_date_key(val: Any) -> Optional[str]:
+    if not isinstance(val, str):
+        return None
+    s = val.strip()
+    m = re.match(r"^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$", s)
+    if not m:
+        return None
+    y = int(m.group(1))
+    if not (1900 <= y <= 2100):
+        return None
+    mo = m.group(2) or "00"
+    dy = m.group(3) or "00"
+    return f"{y:04d}-{mo}-{dy}"
+
+
+def _norm_paradigm_era(val: Any) -> Optional[str]:
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, str):
+        s = re.sub(r"\s+", " ", val.strip())
+        return s or None
+    if isinstance(val, list):
+        parts = _as_str_list(val)
+        return " -> ".join(parts) if parts else None
+    return None
+
+
 def _classify_time_bucket(year: Optional[int], current_year: int) -> str:
     yr = _safe_int(year)
-    if yr is None:
+    if yr is None or yr < 1900 or yr > current_year + 1:
         return "unknown"
     age = current_year - yr
     if age <= 1:
@@ -430,6 +457,20 @@ def _build_arxiv_clauses(tokens: List[str], drop_stopwords: bool) -> Tuple[List[
     return expr_parts, term_count
 
 
+def _is_single_wrapped_paren(expr: str) -> bool:
+    if not (expr.startswith("(") and expr.endswith(")")):
+        return False
+    depth = 0
+    for idx, ch in enumerate(expr):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0 and idx < len(expr) - 1:
+                return False
+    return depth == 0
+
+
 def build_arxiv_search_query(
     query: str,
     since_year: Optional[int] = None,
@@ -450,7 +491,7 @@ def build_arxiv_search_query(
             base = " ".join(expr_parts)
             base = re.sub(r"\(\s+", "(", base)
             base = re.sub(r"\s+\)", ")", base)
-            if term_count > 1 and not (base.startswith("(") and base.endswith(")")):
+            if term_count > 1 and not _is_single_wrapped_paren(base):
                 base = f"({base})"
         else:
             fallback = re.sub(r'[:()\[\]{}"^~/\\]+', " ", q).strip()
@@ -619,18 +660,18 @@ def query_arxiv(
 ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     sort_by = "submittedDate" if sort == "recent" else "relevance"
     clamped = min(max(int(max_results), 1), 100)
-    search_q = build_arxiv_search_query(query, since_year=since_year, categories=categories)
-    if not search_q:
-        return [], f"arXiv query skipped ({axis}): empty search expression."
-    params = urllib.parse.urlencode({
-        "search_query": search_q,
-        "start": 0,
-        "max_results": clamped,
-        "sortBy": sort_by,
-        "sortOrder": "descending",
-    })
-    url = f"https://export.arxiv.org/api/query?{params}"
     try:
+        search_q = build_arxiv_search_query(query, since_year=since_year, categories=categories)
+        if not search_q:
+            return [], f"arXiv query skipped ({axis}): empty search expression."
+        params = urllib.parse.urlencode({
+            "search_query": search_q,
+            "start": 0,
+            "max_results": clamped,
+            "sortBy": sort_by,
+            "sortOrder": "descending",
+        })
+        url = f"https://export.arxiv.org/api/query?{params}"
         raw = _http_get(url, min_host_interval=3.0)
         return parse_arxiv_atom(raw, axis=axis, query=query), None
     except Exception as exc:
@@ -807,15 +848,22 @@ def _merge_two(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
     if not dst.get("published_date") and src.get("published_date"):
         dst["published_date"] = src["published_date"]
     elif dst.get("published_date") and src.get("published_date"):
-        dst["published_date"] = max(str(dst["published_date"]), str(src["published_date"]))
-    if dst.get("published_date") and len(str(dst["published_date"])) >= 4:
-        pd_yr = _safe_int(str(dst["published_date"])[:4])
+        dk = _iso_date_key(dst["published_date"])
+        sk = _iso_date_key(src["published_date"])
+        if dk and sk:
+            if sk > dk:
+                dst["published_date"] = src["published_date"]
+        elif sk and not dk:
+            dst["published_date"] = src["published_date"]
+    dst_iso = _iso_date_key(dst.get("published_date"))
+    if dst_iso:
+        pd_yr = _safe_int(dst_iso[:4])
         cur_y = _safe_int(dst.get("year"))
         if pd_yr is not None and (cur_y is None or pd_yr > cur_y):
             dst["year"] = pd_yr
     if src.get("year") is not None:
         cur_y = _safe_int(dst.get("year"))
-        if cur_y is None or (not dst.get("published_date") and src["year"] > cur_y):
+        if cur_y is None or (not dst_iso and src["year"] > cur_y):
             dst["year"] = src["year"]
     c_dst = _safe_int(dst.get("cited_by_count"))
     c_src = _safe_int(src.get("cited_by_count"))
@@ -845,7 +893,7 @@ def merge_and_deduplicate(
 ) -> List[Dict[str, Any]]:
     cur_yr = current_year or datetime.date.today().year
     by_key: Dict[str, Dict[str, Any]] = {}
-    alias_to_key: Dict[str, str] = {}
+    alias_to_keys: Dict[str, List[str]] = {}
 
     for rec_idx, p in enumerate(raw_papers):
         if not isinstance(p, dict):
@@ -872,9 +920,10 @@ def merge_and_deduplicate(
             continue
 
         pub_date = str(p.get("published_date")).strip() if p.get("published_date") else None
+        iso_pd = _iso_date_key(pub_date)
         yr_val = _safe_int(p.get("year"))
-        if yr_val is None and pub_date and len(pub_date) >= 4:
-            yr_val = _safe_int(pub_date[:4])
+        if yr_val is None and iso_pd:
+            yr_val = _safe_int(iso_pd[:4])
         norm_rec: Dict[str, Any] = {
             "title": title,
             "source_type": _norm_source_type(p.get("source_type"), default="paper"),
@@ -894,33 +943,31 @@ def merge_and_deduplicate(
             "matched_concepts": _dedup_ci(_as_str_list(p.get("matched_concepts"))),
             "matched_assumptions": _dedup_ci(_as_str_list(p.get("matched_assumptions"))),
             "emergent_basins": _dedup_ci(_as_str_list(p.get("emergent_basins")) + _as_str_list(p.get("basin"))),
-            "paradigm_era": str(p.get("paradigm_era") or p.get("era") or "").strip() or None,
+            "paradigm_era": _norm_paradigm_era(p.get("paradigm_era") if p.get("paradigm_era") is not None else p.get("era")),
             "full_text_read": _parse_bool(p.get("full_text_read", False)),
             "_manual_critical": _parse_bool(p.get("is_critical_or_negative", False)),
         }
 
-        # Match hard IDs first (respecting source-type/ID conflicts); only fall back to title match if IDs do not conflict
+        # Match hard IDs first across all non-conflicting primaries; fall back to title match if IDs/source_type do not conflict
         matched_primaries: List[str] = []
         for k in id_keys:
-            if k in alias_to_key and alias_to_key[k] in by_key:
-                cand = alias_to_key[k]
-                if cand not in matched_primaries and not _ids_conflict(by_key[cand], norm_rec):
+            for cand in alias_to_keys.get(k, []):
+                if cand in by_key and cand not in matched_primaries and not _ids_conflict(by_key[cand], norm_rec):
                     matched_primaries.append(cand)
-        if title_key and title_key in alias_to_key and alias_to_key[title_key] in by_key:
-            cand = alias_to_key[title_key]
-            if cand not in matched_primaries and not _ids_conflict(by_key[cand], norm_rec):
-                matched_primaries.append(cand)
+        if title_key:
+            for cand in alias_to_keys.get(title_key, []):
+                if cand in by_key and cand not in matched_primaries and not _ids_conflict(by_key[cand], norm_rec):
+                    matched_primaries.append(cand)
 
         all_keys = list(id_keys) + ([title_key] if title_key else [])
 
         if not matched_primaries:
             primary = all_keys[0] if all_keys[0] not in by_key else f"{all_keys[0]}#{rec_idx}"
             by_key[primary] = norm_rec
-            for k in id_keys:
-                if k not in alias_to_key:
-                    alias_to_key[k] = primary
-            if title_key and title_key not in alias_to_key:
-                alias_to_key[title_key] = primary
+            for k in all_keys:
+                bucket = alias_to_keys.setdefault(k, [])
+                if primary not in bucket:
+                    bucket.append(primary)
         else:
             primary = matched_primaries[0]
             _merge_two(by_key[primary], norm_rec)
@@ -928,13 +975,13 @@ def merge_and_deduplicate(
                 if sec in by_key and sec != primary and not _ids_conflict(by_key[primary], by_key[sec]):
                     _merge_two(by_key[primary], by_key[sec])
                     del by_key[sec]
-                    for ak, av in list(alias_to_key.items()):
-                        if av == sec:
-                            alias_to_key[ak] = primary
-            for k in id_keys:
-                alias_to_key[k] = primary
-            if title_key and title_key not in alias_to_key:
-                alias_to_key[title_key] = primary
+                    for ak, avs in alias_to_keys.items():
+                        if sec in avs:
+                            alias_to_keys[ak] = list(dict.fromkeys(primary if x == sec else x for x in avs))
+            for k in all_keys:
+                bucket = alias_to_keys.setdefault(k, [])
+                if primary not in bucket:
+                    bucket.append(primary)
 
     enriched: List[Dict[str, Any]] = []
     for rec in by_key.values():
@@ -949,7 +996,7 @@ def merge_and_deduplicate(
     if sort_mode == "recent":
         enriched.sort(
             key=lambda r: (
-                str(r.get("published_date") or (f"{r['year']}-00-00" if r.get("year") else "0000-00-00")),
+                _iso_date_key(r.get("published_date")) or (f"{int(r['year']):04d}-00-00" if _safe_int(r.get("year")) is not None and 1900 <= int(r["year"]) <= cur_yr + 1 else "0000-00-00"),
                 len(r["matched_axes"]),
                 1 if r["is_critical_or_negative"] else 0,
             ),
@@ -1012,7 +1059,9 @@ def _find_overlap_edges(sets_map: Dict[str, Set[int]]) -> List[Tuple[str, str, f
 def audit_corpus_diversity(
     papers: List[Dict[str, Any]],
     mode: str = "wide_scan",
+    current_year: Optional[int] = None,
 ) -> Dict[str, Any]:
+    cur_yr = current_year or datetime.date.today().year
     axis_counts: Counter = Counter()
     base_basin_counts: Counter = Counter()
     concept_counts: Counter = Counter()
@@ -1032,6 +1081,7 @@ def audit_corpus_diversity(
     bridge_paper_indices: Set[int] = set()
     trajectory_indices: Set[int] = set()
     years_seen: List[int] = []
+    out_of_range_years: List[int] = []
 
     for idx, p in enumerate(papers):
         axes = _as_str_list(p.get("matched_axes")) or ["unspecified"]
@@ -1070,13 +1120,17 @@ def audit_corpus_diversity(
         for asm in _dedup_ci(_as_str_list(p.get("matched_assumptions"))):
             assumption_counts[asm.lower()] += 1
 
-        tb = p.get("time_bucket") or "unknown"
-        time_counts[tb] += 1
-        if tb == "foundational":
-            trajectory_indices.add(idx)
+        tb = p.get("time_bucket") or _classify_time_bucket(p.get("year"), cur_yr)
         yr_val = _safe_int(p.get("year"))
-        if yr_val is not None and 1900 <= yr_val <= 2100:
-            years_seen.append(yr_val)
+        if yr_val is not None:
+            if 1900 <= yr_val <= cur_yr + 1:
+                years_seen.append(yr_val)
+            else:
+                out_of_range_years.append(yr_val)
+                tb = "unknown"
+        time_counts[tb] += 1
+        if tb == "foundational" or _norm_paradigm_era(p.get("paradigm_era") if p.get("paradigm_era") is not None else p.get("era")):
+            trajectory_indices.add(idx)
         for src in (_as_str_list(p.get("sources")) or ["manual"]):
             source_counts[src] += 1
         st = _norm_source_type(p.get("source_type"), default="paper")
@@ -1089,6 +1143,10 @@ def audit_corpus_diversity(
             code_hint_count += 1
 
     warnings: List[str] = []
+    if out_of_range_years:
+        warnings.append(
+            f"Out-of-range publication year(s) ignored in time-horizon audit ({sorted(set(out_of_range_years))[:5]}); expected 1900..{cur_yr + 1}."
+        )
     total = len(papers)
     non_paper_sources = sum(v for k, v in source_type_counts.items() if k != "paper")
     paper_sources = source_type_counts.get("paper", 0)
@@ -1115,7 +1173,7 @@ def audit_corpus_diversity(
             active_sets = basin_paper_sets
             clustering_stage = "pretagged_wide_scan"
     elif mode == "basin_jump":
-        active_sets = basin_paper_sets if basin_paper_sets else {**bridge_sub_sets, **probe_paper_sets}
+        active_sets = {**basin_paper_sets, **bridge_sub_sets} or probe_paper_sets
     else:
         active_sets = basin_paper_sets
 
@@ -1396,7 +1454,7 @@ def _load_extra_sources(extra_paths: List[str]) -> List[Dict[str, Any]]:
                 "matched_concepts": concepts,
                 "matched_assumptions": assumptions,
                 "emergent_basins": emergent_basins,
-                "paradigm_era": str(item.get("paradigm_era") or item.get("era") or "").strip() or None,
+                "paradigm_era": _norm_paradigm_era(item.get("paradigm_era") if item.get("paradigm_era") is not None else item.get("era")),
                 "full_text_read": _parse_bool(item.get("full_text_read", False)),
                 "is_critical_or_negative": _parse_bool(item.get("is_critical_or_negative", False)),
             })
@@ -1436,6 +1494,31 @@ def _parse_optional_meta(item: Dict[str, Any], field: str) -> Optional[str]:
     return s or None
 
 
+def _parse_since_year_override(item: Dict[str, Any]) -> Tuple[bool, Optional[int]]:
+    if "since_year" not in item:
+        return False, None
+    raw = item.get("since_year")
+    if raw is None:
+        return True, None
+    yr = _safe_int(raw)
+    if yr is None or not (1900 <= yr <= 2100):
+        raise ValueError(f"Invalid per-query since_year={raw!r}; expected null or year between 1900 and 2100.")
+    return True, yr
+
+
+def resolve_query_since_year(
+    axis: str,
+    global_since_year: Optional[int],
+    override_set: bool = False,
+    override_val: Optional[int] = None,
+) -> Optional[int]:
+    if override_set:
+        return override_val
+    if TRAJECTORY_AXIS_RE.search(_strip_snowball_suffix(axis)):
+        return None
+    return global_since_year
+
+
 def _parse_query_entries(
     raw_queries: List[str],
     queries_file: Optional[str],
@@ -1460,10 +1543,13 @@ def _parse_query_entries(
                     raw_ax = item.get("axis") if "axis" in item else item.get("basin")
                     ax = _parse_axis_str(raw_ax, default="general")
                     cats = _parse_cats_override(item.get("arxiv_cats")) if "arxiv_cats" in item else None
+                    sy_set, sy_val = _parse_since_year_override(item)
                     entries.append({
                         "axis": ax,
                         "query": q_val.strip(),
                         "arxiv_cats": cats,
+                        "since_year_set": sy_set,
+                        "since_year": sy_val,
                         "concept_primitive": _parse_optional_meta(item, "concept_primitive"),
                         "target_assumption": _parse_optional_meta(item, "target_assumption"),
                     })
@@ -1482,10 +1568,13 @@ def _parse_query_entries(
                                 raise ValueError(f"queries['{ax_key}'] contains object with invalid 'query': {q!r}")
                             sub_ax = _parse_axis_str(q.get("axis"), default=ax_key) if "axis" in q else ax_key
                             cats = _parse_cats_override(q.get("arxiv_cats")) if "arxiv_cats" in q else None
+                            sy_set, sy_val = _parse_since_year_override(q)
                             entries.append({
                                 "axis": sub_ax,
                                 "query": q_val.strip(),
                                 "arxiv_cats": cats,
+                                "since_year_set": sy_set,
+                                "since_year": sy_val,
                                 "concept_primitive": _parse_optional_meta(q, "concept_primitive"),
                                 "target_assumption": _parse_optional_meta(q, "target_assumption"),
                             })
@@ -1494,6 +1583,8 @@ def _parse_query_entries(
                                 "axis": ax_key,
                                 "query": q.strip(),
                                 "arxiv_cats": None,
+                                "since_year_set": False,
+                                "since_year": None,
                                 "concept_primitive": None,
                                 "target_assumption": None,
                             })
@@ -1504,6 +1595,8 @@ def _parse_query_entries(
                         "axis": ax_key,
                         "query": v.strip(),
                         "arxiv_cats": None,
+                        "since_year_set": False,
+                        "since_year": None,
                         "concept_primitive": None,
                         "target_assumption": None,
                     })
@@ -1522,6 +1615,8 @@ def _parse_query_entries(
                 "axis": ax.strip() or "general",
                 "query": q_clean,
                 "arxiv_cats": None,
+                "since_year_set": False,
+                "since_year": None,
                 "concept_primitive": None,
                 "target_assumption": None,
             })
@@ -1533,6 +1628,8 @@ def _parse_query_entries(
                 "axis": "general",
                 "query": q_clean,
                 "arxiv_cats": None,
+                "since_year_set": False,
+                "since_year": None,
                 "concept_primitive": None,
                 "target_assumption": None,
             })
@@ -1569,11 +1666,11 @@ def main() -> int:
 
     p_search = sub.add_parser("search", help="Harvest papers across tagged queries from arXiv and OpenAlex.")
     p_search.add_argument("--query", action="append", default=[], help="Query as 'basin_or_axis::search terms' (repeatable).")
-    p_search.add_argument("--queries-file", default=None, help="JSON file of queries ({basin: [q1, q2]} or [{axis, query, concept_primitive?, target_assumption?, arxiv_cats?}]).")
+    p_search.add_argument("--queries-file", default=None, help="JSON file of queries ({basin: [q1, q2]} or [{axis, query, concept_primitive?, target_assumption?, arxiv_cats?, since_year?}]).")
     p_search.add_argument("--sources", default="arxiv,openalex", help="Comma-separated sources: arxiv,openalex (default: both).")
     p_search.add_argument("--arxiv-cats", default="", help="Optional comma-separated arXiv categories (automatically bypassed for bridge:* and *:synonym axes unless overridden per query).")
     p_search.add_argument("--per-query", type=int, default=8, help="Max results per source per query (default: 8).")
-    p_search.add_argument("--since-year", type=int, default=None, help="Optional lower publication year bound.")
+    p_search.add_argument("--since-year", type=int, default=None, help="Optional global lower publication year bound (automatically bypassed for *:dead_end / *:historical / probe:trajectory axes or per-query 'since_year': null).")
     p_search.add_argument("--sort", choices=["relevance", "cited", "recent"], default=None, help="Sort priority (default: relevance; scoop_check defaults to recent output ordering unless overridden).")
     p_search.add_argument("--snowball-top", type=int, default=0, help="Snowball backward/forward citations on top-K OpenAlex hits round-robin across basins.")
     p_search.add_argument("--mode", choices=["wide_scan", "emergent_basins", "scoop_check", "basin_jump", "bridge"], default="wide_scan", help="Diversity quota mode.")
@@ -1591,6 +1688,7 @@ def main() -> int:
     p_audit.add_argument("--output", default=None, help="Optional path to write merged JSON.")
     p_audit.add_argument("--markdown-out", default=None, help="Optional path to write merged Markdown summary.")
     p_audit.add_argument("--md-limit", type=int, default=100, help="Max sources in Markdown output (default: 100).")
+    p_audit.add_argument("--strict", action="store_true", help="Exit with code 1 if any diversity warning is raised.")
     p_audit.add_argument("--json", action="store_true", help="Emit audit JSON to stdout.")
 
     args = parser.parse_args()
@@ -1637,11 +1735,11 @@ def main() -> int:
         else:
             eff_noun = "probe(s)" if rep["clustering_stage"] == "unanchored_wide_scan" else ("emergent basin(s)" if rep["clustering_stage"] == "bottom_up_emergent_basins" else "effective basin(s)/axes")
             print(f"Corpus Audit ({args.mode} | {rep['clustering_stage']}): {rep['total_unique_papers']} unique sources (papers={rep['paper_sources']}, grey_lit={rep['non_paper_sources']}) across {rep['distinct_basins']} {eff_noun} | Concept primitives: {rep['concept_primitives_covered']}")
-            print(f"Source types: {rep['source_type_counts']} | Time buckets: {rep['time_buckets']} | Critical/negative: {rep['critical_or_negative_papers']} | Bridge: {rep['bridge_papers']} | Full-text read: {rep['full_text_read_papers']}")
+            print(f"Source types: {rep['source_type_counts']} | Time buckets: {rep['time_buckets']} | Era span: {rep['era_span_years']} yrs (trajectory={rep['trajectory_sources']}) | Critical/negative: {rep['critical_or_negative_papers']} | Bridge: {rep['bridge_papers']} | Full-text read: {rep['full_text_read_papers']}")
             print(f"Warnings: {len(rep['warnings'])}")
             for w in rep["warnings"]:
                 print(f"  [WARN] {w}")
-        return 0
+        return 1 if (args.strict and rep["warnings"]) else 0
 
     try:
         entries = _parse_query_entries(args.query, args.queries_file)
@@ -1677,7 +1775,8 @@ def main() -> int:
         concept = ent["concept_primitive"]
         assumption = ent["target_assumption"]
         eff_cats = resolve_query_arxiv_cats(axis, global_arxiv_cats, ent["arxiv_cats"])
-        qlog: Dict[str, Any] = {"axis": axis, "query": q, "arxiv_cats": eff_cats}
+        eff_since_year = resolve_query_since_year(axis, args.since_year, ent.get("since_year_set", False), ent.get("since_year"))
+        qlog: Dict[str, Any] = {"axis": axis, "query": q, "arxiv_cats": eff_cats, "since_year": eff_since_year}
         if concept:
             qlog["concept_primitive"] = concept
         if assumption:
@@ -1686,12 +1785,12 @@ def main() -> int:
 
         fetched_for_q: List[Dict[str, Any]] = []
         if "arxiv" in sources:
-            ps, err = query_arxiv(q, axis=axis, max_results=args.per_query, since_year=args.since_year, sort=api_sort, categories=eff_cats)
+            ps, err = query_arxiv(q, axis=axis, max_results=args.per_query, since_year=eff_since_year, sort=api_sort, categories=eff_cats)
             fetched_for_q.extend(ps)
             if err:
                 fetch_errors.append(err)
         if "openalex" in sources:
-            ps, err = query_openalex(q, axis=axis, max_results=args.per_query, since_year=args.since_year, sort=api_sort, sleep_sec=args.sleep)
+            ps, err = query_openalex(q, axis=axis, max_results=args.per_query, since_year=eff_since_year, sort=api_sort, sleep_sec=args.sleep)
             fetched_for_q.extend(ps)
             if err:
                 fetch_errors.append(err)
@@ -1743,7 +1842,7 @@ def main() -> int:
     else:
         eff_noun = "probe(s)" if report["clustering_stage"] == "unanchored_wide_scan" else ("emergent basin(s)" if report["clustering_stage"] == "bottom_up_emergent_basins" else "effective basin(s)/axes")
         print(f"Harvested {report['total_unique_papers']} unique sources (papers={report['paper_sources']}, grey_lit={report['non_paper_sources']}, {args.mode} | {report['clustering_stage']}) across {report['distinct_basins']} {eff_noun} (concepts={report['concept_primitives_covered']}, bridge={report['bridge_papers']}).")
-        print(f"Sources: {report['source_counts']} | Time buckets: {report['time_buckets']} | Critical/negative: {report['critical_or_negative_papers']}")
+        print(f"Sources: {report['source_counts']} | Time buckets: {report['time_buckets']} | Era span: {report['era_span_years']} yrs (trajectory={report['trajectory_sources']}) | Critical/negative: {report['critical_or_negative_papers']}")
         if fetch_errors:
             print(f"Fetch errors: {len(fetch_errors)}")
             for fe in fetch_errors:

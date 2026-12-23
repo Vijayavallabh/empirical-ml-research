@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "4.0.0"
+EXPECTED_VERSION = "4.1.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -159,7 +159,20 @@ class TestPluginStructure(unittest.TestCase):
         ):
             self.assertNotIn(static_slug, ar_text, f"Static pre-baked basin list '{static_slug}' must not appear in archetypes-and-resources.md")
         sk1_text = (ROOT / "skills" / "ml-spotlight-hypothesis" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertNotIn("--arxiv-cats cs.LG", sk1_text, "Turn-0 wide_scan must stay unchained without hardcoded ML --arxiv-cats")
+        sk2_text = (ROOT / "skills" / "ml-result-iteration" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertNotIn("--arxiv-cats cs.LG", sk1_text, "Stage-1 wide_scan must stay unchained without hardcoded ML --arxiv-cats")
+        self.assertIn("emergent_basins.md", sk1_text)
+        self.assertIn("emergent_basins.md", sk2_text)
+
+        # v4.1.0 schema polarity & consistency checks
+        s1 = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        a2 = next(a for a in s1["hypotheses"][0]["first_principles_assumptions"] if a["id"] == "A2")
+        self.assertEqual(a2["kind"], "unspoken_era_axiom")
+        self.assertNotIn("cannot", a2["assumption"].lower())
+        s2_raw = NEXT_ROUND_SCHEMA.read_text(encoding="utf-8")
+        self.assertNotIn("AlpacaEval 2.0", s2_raw)
+        s2 = json.loads(s2_raw)
+        self.assertEqual(s2["hypotheses"][0]["evolutionary_role"], "foundational_diagnostic")
 
     def test_both_reference_schemas_pass_with_zero_errors_and_warnings(self):
         for schema_path in (SPEC_SCHEMA, NEXT_ROUND_SCHEMA):
@@ -761,7 +774,7 @@ class TestHypothesisValidator(unittest.TestCase):
         meta_sub["hypotheses"][0]["basin"] = "probe:critique"
         meta_sub["subagent_coverage_audit"]["parallel_scouts_spawned"] = 0
         meta_sub["subagent_coverage_audit"]["parallel_ideators_spawned"] = 0
-        meta_sub["subagent_coverage_audit"]["parallel_sac_panel_size"] = 3
+        meta_sub["subagent_coverage_audit"]["parallel_sac_panel_size"] = 1
         meta_sub["subagent_coverage_audit"]["subagent_roles_summary"] = ["ok", "ok", "Stage 4: verified panel coverage"]
         res_ms = self._run(meta_sub, ["--json"])
         self.assertEqual(res_ms.returncode, 1)
@@ -773,7 +786,7 @@ class TestHypothesisValidator(unittest.TestCase):
         self.assertIn("total scanned sources", errs_ms)
         self.assertIn("parallel_scouts_spawned must be >= 1", errs_ms)
         self.assertIn("parallel_ideators_spawned must be >= 1", errs_ms)
-        self.assertIn("does not match sac_review_audit.panel_size", errs_ms)
+        self.assertIn("is less than sac_review_audit.panel_size", errs_ms)
         self.assertIn("duplicate entries", warns_ms)
         self.assertIn("terse (<3-word) entries", warns_ms)
 
@@ -871,6 +884,181 @@ class TestHypothesisValidator(unittest.TestCase):
         res_nrw = self._run(nr_warn, ["--json"])
         self.assertEqual(res_nrw.returncode, 0, res_nrw.stdout)
         self.assertTrue(any("trajectory_update is missing" in w for w in json.loads(res_nrw.stdout)["warnings"]))
+
+    def test_v410_validator_bugfixes_and_hardening(self):
+        # 1. C4: 3-hypothesis multi-basin Stage-3 portfolio MUST still error when 2 same-basin hypotheses share 0 test keys!
+        mb_same_zero = {
+            "target_track": "main_spotlight_oral",
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "name": "Alpha mechanism one",
+                    "distilled_title": "Alpha Mechanism One Deletes Heuristics",
+                    "basin": "basin_alpha",
+                    "archetype": "minimal_mechanism",
+                    "evolutionary_role": "natural_progression",
+                    "era_axiom_or_bottleneck": "Deletes Era-2 heuristic gating in sequential policy rollouts.",
+                    "hallway_pitch": "Clean pitch one.",
+                    "sac_significance_pitch": "Broad impact one.",
+                    "first_principles_assumptions": [
+                        {"id": "A1", "assumption": "Rollout variance compounds across steps.", "kind": "verified", "if_false": "Variance stays constant."},
+                        {"id": "A2", "assumption": "Bounded gain stabilizes horizon rollouts.", "kind": "untested_linchpin", "if_false": "Drift persists."},
+                    ],
+                    "mechanism": "Bounded gain stabilizes horizon rollouts.",
+                    "predictions": {"alpha_t1": "up", "alpha_t2": "up"},
+                },
+                {
+                    "id": "H2",
+                    "name": "Alpha mechanism two",
+                    "distilled_title": "Alpha Mechanism Two Replaces Scheduling",
+                    "basin": "basin_alpha",
+                    "archetype": "minimal_mechanism",
+                    "evolutionary_role": "natural_progression",
+                    "era_axiom_or_bottleneck": "Replaces Era-2 cosine step schedules with adaptive trust bounds.",
+                    "hallway_pitch": "Clean pitch two.",
+                    "sac_significance_pitch": "Broad impact two.",
+                    "first_principles_assumptions": [
+                        {"id": "B1", "assumption": "Rollout variance compounds across steps.", "kind": "verified", "if_false": "Variance stays constant."},
+                        {"id": "B2", "assumption": "Adaptive trust bounds prevent collapse.", "kind": "untested_linchpin", "if_false": "Collapse persists."},
+                    ],
+                    "mechanism": "Adaptive trust bounds prevent collapse.",
+                    "predictions": {"alpha_other_1": "up", "alpha_other_2": "down"},
+                },
+                {
+                    "id": "H3",
+                    "name": "Beta evaluation expose",
+                    "distilled_title": "Beta Stratification Removes Judge Bias",
+                    "basin": "basin_beta",
+                    "archetype": "evaluation_expose",
+                    "evolutionary_role": "foundational_diagnostic",
+                    "era_axiom_or_bottleneck": "Exposes Era-1 nuisance covariate confounding in automated evaluation.",
+                    "hallway_pitch": "Clean pitch three.",
+                    "sac_significance_pitch": "Broad impact three.",
+                    "first_principles_assumptions": [
+                        {"id": "C1", "assumption": "Judge scores covary with token count.", "kind": "verified", "if_false": "Length independent."},
+                        {"id": "C2", "assumption": "Stratifying length removes rank flips.", "kind": "untested_linchpin", "if_false": "Flips remain."},
+                    ],
+                    "mechanism": "Length stratification removes bias.",
+                    "predictions": {"beta_t1": "up", "beta_t2": "down"},
+                },
+                {
+                    "id": "H4",
+                    "name": "Mundane baseline",
+                    "is_mundane_baseline": True,
+                    "mechanism": "No effect across basins.",
+                    "predictions": {"alpha_t1": "flat", "alpha_t2": "flat", "alpha_other_1": "flat", "alpha_other_2": "flat", "beta_t1": "flat", "beta_t2": "flat"},
+                },
+            ],
+        }
+        res_c4 = self._run(mb_same_zero, ["--json"])
+        self.assertEqual(res_c4.returncode, 1)
+        self.assertIn("share no common test keys", " | ".join(json.loads(res_c4.stdout)["errors"]))
+
+        # 2. H1: Oxford-comma negated white-box list passes cleanly; ", we extract hidden states" still fails!
+        ox_ok = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        ox_ok["hypotheses"][0]["mechanism"] = (
+            "Relies strictly on external verifier exit codes without accessing model weights, internal activations, or gradients."
+        )
+        res_ox = self._run(ox_ok, ["--json"])
+        self.assertEqual(res_ox.returncode, 0, res_ox.stdout)
+        self.assertEqual(json.loads(res_ox.stdout)["errors"], [])
+
+        ox_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        ox_bad["hypotheses"][0]["mechanism"] = "With no extra tokens, we extract hidden states from intermediate layers."
+        res_oxb = self._run(ox_bad, ["--json"])
+        self.assertEqual(res_oxb.returncode, 1)
+        self.assertIn("Model-access contradiction", " | ".join(json.loads(res_oxb.stdout)["errors"]))
+
+        # 3. H2: falsified_assumptions re-entered as fragile_convention MUST hard-error!
+        fc_bad = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        fc_bad["hypotheses"][0]["first_principles_assumptions"].append({
+            "id": "A4",
+            "assumption": "Unverified peer deliberation extracts independent error cancellation beyond matched-dollar sampling",
+            "kind": "fragile_convention",
+            "if_false": "Deleting deliberation saves tokens.",
+        })
+        res_fc = self._run(fc_bad, ["--json"])
+        self.assertEqual(res_fc.returncode, 1)
+        self.assertIn("marks previously falsified assumption", " | ".join(json.loads(res_fc.stdout)["errors"]))
+
+        # 4. H3 + H4: Punctuation-only placeholders ("---", "..."), "tba", duplicate/terse field_evolution_audit, & expanded PAPER_MASHUP_PATTERNS
+        mash = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        mash["field_evolution_audit"]["paradigm_arc"] = [
+            "Era 1: static single-pass prompting",
+            "Era 2: iterative peer debate loops",
+            "Era 1: static single-pass prompting",
+        ]
+        mash["field_evolution_audit"]["bitter_lesson_survivors"] = "---"
+        mash["field_evolution_audit"]["unspoken_era1_axioms"] = ["..."]
+        mash["hypotheses"][0]["era_axiom_or_bottleneck"] = "Stitches together five recent papers and builds on recent work to borrow routing from A and pruning from B."
+        mash["devils_advocate_audit"]["how_addressed"] = "tba"
+        res_mash = self._run(mash, ["--json"])
+        self.assertEqual(res_mash.returncode, 1)
+        rep_mash = json.loads(res_mash.stdout)
+        errs_m = " | ".join(rep_mash["errors"])
+        warns_m = " | ".join(rep_mash["warnings"])
+        self.assertIn("empty sentinel '---'", errs_m)
+        self.assertIn("empty sentinel '...'", errs_m)
+        self.assertIn("empty sentinel 'tba'", errs_m)
+        self.assertIn("duplicate era entries", warns_m)
+        self.assertIn("multi-paper patchwork", warns_m)
+
+        # 5. H5: consensus_refutation_pivot=true jumping away while omitting parent_basin from abandoned_basins MUST hard-error!
+        piv_jump = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        piv_jump["iteration_context"]["consensus_refutation_pivot"] = True
+        piv_jump["iteration_context"]["abandoned_basins"] = []
+        # H1 is in evaluation_validity while parent_basin is agent_coordination!
+        res_pj = self._run(piv_jump, ["--json"])
+        self.assertEqual(res_pj.returncode, 1)
+        self.assertIn("skipped retiring 'agent_coordination', but no hypothesis stays in 'agent_coordination'", " | ".join(json.loads(res_pj.stdout)["errors"]))
+
+        # 6. M5: trajectory_update null -> error; non-string -> single clean error; verbatim key_lesson -> warn
+        tu_null = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        tu_null["iteration_context"]["trajectory_update"] = None
+        res_tun = self._run(tu_null, ["--json"])
+        self.assertEqual(res_tun.returncode, 1)
+        self.assertIn("trajectory_update cannot be null", " | ".join(json.loads(res_tun.stdout)["errors"]))
+
+        tu_int = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        tu_int["iteration_context"]["trajectory_update"] = 42
+        res_tui = self._run(tu_int, ["--json"])
+        self.assertEqual(res_tui.returncode, 1)
+        tu_errs = [e for e in json.loads(res_tui.stdout)["errors"] if "trajectory_update" in e]
+        self.assertEqual(len(tu_errs), 1)
+
+        tu_dup = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        tu_dup["iteration_context"]["trajectory_update"] = tu_dup["iteration_context"]["key_lesson"]
+        res_tud = self._run(tu_dup, ["--json"])
+        self.assertEqual(res_tud.returncode, 0, res_tud.stdout)
+        self.assertTrue(any("verbatim copies key_lesson" in w for w in json.loads(res_tud.stdout)["warnings"]))
+
+        # 7. L1 + L4: Cumulative SAC retries (4 >= 2) pass cleanly; paradigm_shift with 0 unspoken_era_axiom warns;
+        #    Stage-3 portfolio with 0 natural_progression/paradigm_shift warns; mundane invalid evolutionary_role errors
+        cum_sac = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        cum_sac["subagent_coverage_audit"]["parallel_sac_panel_size"] = 4
+        res_cs = self._run(cum_sac, ["--json"])
+        self.assertEqual(res_cs.returncode, 0, res_cs.stdout)
+        self.assertEqual(json.loads(res_cs.stdout)["errors"], [])
+
+        ps_no_ax = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        ps_no_ax["hypotheses"][0]["evolutionary_role"] = "paradigm_shift"
+        ps_no_ax["hypotheses"][0]["first_principles_assumptions"][1]["kind"] = "untested_linchpin"
+        res_pna = self._run(ps_no_ax, ["--json"])
+        self.assertEqual(res_pna.returncode, 0, res_pna.stdout)
+        self.assertTrue(any("lists 0 'unspoken_era_axiom'" in w for w in json.loads(res_pna.stdout)["warnings"]))
+
+        s3_diag_only = json.loads(json.dumps(mb_same_zero))
+        s3_diag_only["hypotheses"] = [s3_diag_only["hypotheses"][0], s3_diag_only["hypotheses"][2], s3_diag_only["hypotheses"][3]]
+        s3_diag_only["hypotheses"][0]["evolutionary_role"] = "foundational_diagnostic"
+        res_s3d = self._run(s3_diag_only, ["--json"])
+        self.assertEqual(res_s3d.returncode, 0, res_s3d.stdout)
+        self.assertTrue(any("0 'natural_progression' or 'paradigm_shift'" in w for w in json.loads(res_s3d.stdout)["warnings"]))
+
+        mund_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        mund_bad["hypotheses"][1]["evolutionary_role"] = "bogus_role"
+        res_mb = self._run(mund_bad, ["--json"])
+        self.assertEqual(res_mb.returncode, 1)
+        self.assertIn("evolutionary_role='bogus_role' invalid", " | ".join(json.loads(res_mb.stdout)["errors"]))
 
 
 class TestResultsAuditor(unittest.TestCase):
@@ -1151,11 +1339,11 @@ class TestResultsAuditor(unittest.TestCase):
         rep_lb = json.loads(self._run_file(log_bpb_csv, ".csv", ["--metric", "log_bpb", "--direction", "lower", "--json"]).stdout)
         self.assertEqual(rep_lb["iteration_branch"], "STRONG_SUPPORT")
 
-        # 5. --item-col paired bootstrap CI certifies deterministic eval & --target-arm selects specific arm
+        # 5. --item-col paired bootstrap CI certifies deterministic eval & --target-arm selects specific arm (with Bonferroni!)
         paired_rows = []
         for i in range(1, 21):
             paired_rows.append({"condition": "baseline", "item_id": f"q{i}", "score": 0.0 if i <= 12 else 1.0, "status": "ok"})
-            paired_rows.append({"condition": "arm_a", "item_id": f"q{i}", "score": 1.0 if i <= 16 else 0.0, "status": "ok"})
+            paired_rows.append({"condition": "arm_a", "item_id": f"q{i}", "score": 1.0 if i <= 18 else 0.0, "status": "ok"})
             paired_rows.append({"condition": "arm_b", "item_id": f"q{i}", "score": 0.0 if i <= 12 else 1.0, "status": "ok"})
         rep_pb = json.loads(
             self._run_file(
@@ -1318,6 +1506,137 @@ class TestResultsAuditor(unittest.TestCase):
         )
         self.assertFalse(rep_dsg["subgroup_summary"]["d1"]["significant_win"])
         self.assertNotEqual(rep_dsg["iteration_branch"], "PARTIAL_OR_REGIME_SPECIFIC")
+
+    def test_v410_results_auditor_crash_subgroup_and_paired_ci_fixes(self):
+        # 1. C1: --subgroup-col + --item-col + --deterministic-eval executes cleanly (no NameError!),
+        #    honors crashed/discarded rows & "unspecified" bucket, and NEVER lets unpaired Welch override paired bootstrap!
+        sg_items = []
+        for i in range(1, 21):
+            sg_items.append({"condition": "baseline", "domain": "coding", "item_id": f"c{i}", "score": 0.0 if i <= 12 else 1.0, "status": "ok"})
+            sg_items.append({"condition": "agent", "domain": "coding", "item_id": f"c{i}", "score": 1.0 if i <= 18 else 0.0, "status": "ok"})
+            sg_items.append({"condition": "baseline", "domain": "math", "item_id": f"m{i}", "score": 0.5, "status": "ok"})
+            sg_items.append({"condition": "agent", "domain": "math", "item_id": f"m{i}", "score": 0.5, "status": "ok"})
+        # Add discarded row with fake score=100 in math (must be excluded!) + missing-domain row -> "unspecified"
+        sg_items.append({"condition": "agent", "domain": "math", "item_id": "m1", "score": 100.0, "status": "discard"})
+        sg_items.append({"condition": "baseline", "domain": "", "item_id": "u1", "score": 0.5, "status": "ok"})
+        sg_items.append({"condition": "agent", "domain": "", "item_id": "u1", "score": 0.5, "status": "ok"})
+        res_c1 = self._run_file(
+            json.dumps(sg_items), ".json",
+            ["--metric", "score", "--direction", "higher", "--subgroup-col", "domain", "--item-col", "item_id", "--deterministic-eval", "--json"],
+        )
+        self.assertEqual(res_c1.returncode, 0, res_c1.stderr)
+        rep_c1 = json.loads(res_c1.stdout)
+        self.assertIn("coding", rep_c1["subgroup_summary"])
+        self.assertIn("unspecified", rep_c1["subgroup_summary"])
+        self.assertTrue(rep_c1["subgroup_summary"]["coding"]["significant_win"])
+        self.assertFalse(rep_c1["subgroup_summary"]["math"]["significant_win"])
+
+        # Non-JSON CLI stdout prints Paired Bootstrap CI (L3)
+        res_cli = self._run_file(
+            json.dumps(sg_items), ".json",
+            ["--metric", "score", "--direction", "higher", "--item-col", "item_id", "--deterministic-eval"],
+        )
+        self.assertEqual(res_cli.returncode, 0, res_cli.stderr)
+        self.assertIn("Paired Bootstrap CI:", res_cli.stdout)
+
+        # 2. C2: 100%-crashed baseline OR 100%-crashed control with --fail-value 0.0 MUST trigger survivorship_risk (NOT STRONG_SUPPORT!)
+        crashed_base = (
+            "condition,seed,pass_at_1,status\n"
+            "baseline,1,0.0,timeout\nbaseline,2,0.0,timeout\nbaseline,3,0.0,timeout\n"
+            "agent,1,0.80,ok\nagent,2,0.81,ok\nagent,3,0.79,ok\n"
+        )
+        rep_cb = json.loads(
+            self._run_file(crashed_base, ".csv", ["--metric", "pass_at_1", "--direction", "higher", "--fail-value", "0.0", "--json"]).stdout
+        )
+        self.assertEqual(rep_cb["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+        self.assertTrue(any("100% crash rate on baseline" in w for w in rep_cb["warnings"]))
+
+        crashed_ctrl = (
+            "condition,seed,pass_at_1,status\n"
+            "baseline,1,0.50,ok\nbaseline,2,0.51,ok\nbaseline,3,0.49,ok\n"
+            "dummy_ctrl,1,0.0,crash\ndummy_ctrl,2,0.0,crash\ndummy_ctrl,3,0.0,crash\n"
+            "agent,1,0.80,ok\nagent,2,0.81,ok\nagent,3,0.79,ok\n"
+        )
+        rep_cc = json.loads(
+            self._run_file(
+                crashed_ctrl, ".csv",
+                ["--metric", "pass_at_1", "--direction", "higher", "--control-labels", "dummy_ctrl", "--fail-value", "0.0", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_cc["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+        self.assertTrue(any("100% crash rate on negative control 'dummy_ctrl'" in w for w in rep_cc["warnings"]))
+
+        # 3. H9: --target-arm still applies Bonferroni across m_treatments >= 2; unpaired mismatch warns; stochastic --item-col enforces paired CI > 0
+        border_rows = []
+        for i in range(1, 21):
+            border_rows.append({"condition": "baseline", "item_id": f"q{i}", "score": 0.0 if i <= 12 else 1.0, "status": "ok"})
+            border_rows.append({"condition": "arm_a", "item_id": f"q{i}", "score": 1.0 if i <= 16 else 0.0, "status": "ok"})
+            border_rows.append({"condition": "arm_b", "item_id": f"q{i}", "score": 0.0 if i <= 12 else 1.0, "status": "ok"})
+        rep_bonf = json.loads(
+            self._run_file(
+                json.dumps(border_rows), ".json",
+                ["--metric", "score", "--direction", "higher", "--deterministic-eval", "--item-col", "item_id", "--target-arm", "arm_a", "--json"],
+            ).stdout
+        )
+        self.assertLessEqual(rep_bonf["paired_ci_95"][0], 0.0)
+        self.assertEqual(rep_bonf["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+
+        stoch_paired = []
+        for i in range(1, 11):
+            stoch_paired.append({"condition": "baseline", "item_id": f"q{i}", "score": 0.50, "status": "ok"})
+            stoch_paired.append({"condition": "agent", "item_id": f"q{i}", "score": 0.52 if i <= 6 else 0.49, "status": "ok"})
+        for i in range(11, 21):
+            stoch_paired.append({"condition": "baseline", "item_id": f"b_only_{i}", "score": 0.10, "status": "ok"})
+            stoch_paired.append({"condition": "agent", "item_id": f"a_only_{i}", "score": 0.90, "status": "ok"})
+        rep_sp = json.loads(
+            self._run_file(
+                json.dumps(stoch_paired), ".json",
+                ["--metric", "score", "--direction", "higher", "--item-col", "item_id", "--json"],
+            ).stdout
+        )
+        self.assertTrue(any("only 10/20 items overlap" in w for w in rep_sp["warnings"]))
+        self.assertEqual(rep_sp["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+
+        # 4. M7: Missing cost on crashed rows triggers cost_parity_violated (GUARDRAIL_OR_COST_REGRESSION)
+        miss_err_cost = (
+            "condition,seed,pass_at_1,api_cost_usd,status\n"
+            "baseline,1,0.50,1.0,ok\nbaseline,2,0.51,1.0,ok\nbaseline,3,0.49,1.0,ok\n"
+            "agent,1,0.85,1.0,ok\nagent,2,0.86,1.0,ok\nagent,3,0.84,1.0,ok\n"
+            "agent,4,0.00,,crash\n"
+        )
+        rep_mec = json.loads(
+            self._run_file(
+                miss_err_cost, ".csv",
+                ["--metric", "pass_at_1", "--direction", "higher", "--cost-col", "api_cost_usd", "--fail-value", "0.0", "--json"],
+            ).stdout
+        )
+        self.assertTrue(rep_mec["summary"]["agent"]["cost_parity_violated"])
+        self.assertEqual(rep_mec["iteration_branch"], "GUARDRAIL_OR_COST_REGRESSION")
+
+        # 5. M8: Global equivalence masked by opposite-sign subgroup divergence -> PARTIAL_OR_REGIME_SPECIFIC!
+        sg_cancel_rows = []
+        for s in range(1, 11):
+            jit = 0.002 * ((s % 3) - 1)
+            sg_cancel_rows.append({"condition": "baseline", "domain": "d1", "seed": s, "score": 0.50 + jit, "status": "ok"})
+            sg_cancel_rows.append({"condition": "baseline", "domain": "d2", "seed": s, "score": 0.50 + jit, "status": "ok"})
+            sg_cancel_rows.append({"condition": "agent", "domain": "d1", "seed": s, "score": 0.60 + jit, "status": "ok"})
+            sg_cancel_rows.append({"condition": "agent", "domain": "d2", "seed": s, "score": 0.40 + jit, "status": "ok"})
+        rep_sc = json.loads(
+            self._run_file(
+                json.dumps(sg_cancel_rows), ".json",
+                ["--metric", "score", "--direction", "higher", "--subgroup-col", "domain", "--equivalence-margin", "0.08", "--expected-outcome", "equivalence", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_sc["iteration_branch"], "PARTIAL_OR_REGIME_SPECIFIC")
+        self.assertTrue(any("Subgroup heterogeneity masks global equivalence" in w for w in rep_sc["warnings"]))
+
+        # 6. M9: Explicit --group-col typo hard-errors
+        res_gc = self._run_file(
+            crashed_base, ".csv",
+            ["--metric", "pass_at_1", "--direction", "higher", "--group-col", "nonexistent_col", "--json"],
+        )
+        self.assertEqual(res_gc.returncode, 1)
+        self.assertIn("Explicit --group-col 'nonexistent_col' not found", " | ".join(json.loads(res_gc.stdout)["errors"]))
 
 
 class TestLitHarvester(unittest.TestCase):
@@ -1896,6 +2215,103 @@ class TestLitHarvester(unittest.TestCase):
         self.assertEqual(next(p for p in merged_me if p["year"] == cur_yr - 6)["paradigm_era"], "Era 1")
         md_me = mod.render_markdown_table(merged_me, rep_me, limit=5)
         self.assertIn("**Era span:** 6 yrs", md_me)
+
+    def test_v410_lit_harvest_dead_end_since_year_arxiv_and_dedup_fixes(self):
+        mod = _load_module("lit_harvest_v410", LIT_HARVEST)
+        cur_yr = datetime.date.today().year
+
+        # 1. C5: Per-query since_year override (null bypasses global --since-year; *:dead_end & probe:trajectory auto-bypass!)
+        self.assertIsNone(mod.resolve_query_since_year("scoop:dead_end", 2025, False, None))
+        self.assertIsNone(mod.resolve_query_since_year("probe:trajectory", 2025, False, None))
+        self.assertIsNone(mod.resolve_query_since_year("scoop:historical", 2025, False, None))
+        self.assertIsNone(mod.resolve_query_since_year("scoop:direct", 2025, True, None))
+        self.assertEqual(mod.resolve_query_since_year("scoop:direct", 2025, True, 2018), 2018)
+        self.assertEqual(mod.resolve_query_since_year("scoop:direct", 2025, False, None), 2025)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sy_qf = Path(tmpdir) / "sy.json"
+            sy_qf.write_text(
+                json.dumps({
+                    "queries": [
+                        {"axis": "scoop:direct", "query": "multi agent debate", "since_year": None},
+                        {"axis": "scoop:old", "query": "ensemble correlation", "since_year": 2015},
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            parsed_sy = mod._parse_query_entries([], str(sy_qf))
+            self.assertTrue(parsed_sy[0]["since_year_set"])
+            self.assertIsNone(parsed_sy[0]["since_year"])
+            self.assertEqual(parsed_sy[1]["since_year"], 2015)
+
+            bad_sy = Path(tmpdir) / "bad_sy.json"
+            bad_sy.write_text(json.dumps([{"axis": "a", "query": "q", "since_year": "abc"}]), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                mod._parse_query_entries([], str(bad_sy))
+
+        # 2. H6 + H7: query_arxiv catches ValueError instead of crashing; top-level (a OR b) OR (c OR d) gets outer parens!
+        items_err, err_msg = mod.query_arxiv("NOT invalid", "a", max_results=2)
+        self.assertEqual(items_err, [])
+        self.assertIsNotNone(err_msg)
+        self.assertIn("arXiv query failed", err_msg)
+
+        q_multi_or = mod.build_arxiv_search_query("(debate OR deliberation) OR (voting OR consensus)", categories=["cs.LG"])
+        self.assertTrue(q_multi_or.startswith("((all:debate OR all:deliberation) OR (all:voting OR all:consensus)) AND (cat:cs.LG)"))
+
+        # 3. H8 + H10: Out-of-range future year 2099 warns & does NOT spoof era_span_years; "March 2022" sorts below "2026-05-01"
+        weird_dates = [
+            {"title": "Future Typo Paper Long Enough Title", "year": 2099, "published_date": "2099-01-01", "matched_axes": ["probe:landscape"], "matched_concepts": ["c1"]},
+            {"title": "March Text Date Paper Long Enough", "year": 2022, "published_date": "March 2022", "matched_axes": ["probe:landscape"], "matched_concepts": ["c1"]},
+            {"title": "Valid Recent ISO Paper Long Enough", "year": cur_yr, "published_date": f"{cur_yr}-05-01", "matched_axes": ["probe:critique"], "matched_concepts": ["c2"]},
+        ]
+        m_wd = mod.merge_and_deduplicate(weird_dates, current_year=cur_yr)
+        rep_wd = mod.audit_corpus_diversity(m_wd, mode="scoop_check", current_year=cur_yr)
+        self.assertLessEqual(rep_wd["era_span_years"], cur_yr - 2022)
+        self.assertTrue(any("Out-of-range publication year" in w for w in rep_wd["warnings"]))
+        m_rec = mod.merge_and_deduplicate(weird_dates[1:], current_year=cur_yr, sort_mode="recent")
+        self.assertEqual(m_rec[0]["title"], "Valid Recent ISO Paper Long Enough")
+
+        # 4. M1 + M2: Underscored trajectory axis & paradigm_era counted; 3-record same-title (paper + 2 openreview, 2nd with no URL) merges only the 2 openreview via multi-slot alias_to_keys!
+        tri_rec = [
+            {"title": "Shared Title Three Way Dedup Test", "arxiv_id": "2501.00001", "source_type": "paper", "url": "https://arxiv.org/abs/2501.00001", "year": cur_yr, "matched_axes": ["probe_trajectory"]},
+            {"title": "Shared Title Three Way Dedup Test", "source_type": "openreview", "url": "https://openreview.net/forum?id=aaa", "year": cur_yr, "paradigm_era": "Era 2", "matched_axes": ["probe:openreview_repos"]},
+            {"title": "Shared Title Three Way Dedup Test", "source_type": "openreview", "url": None, "year": cur_yr, "matched_axes": ["probe:critique"]},
+        ]
+        m_tri = mod.merge_and_deduplicate(tri_rec, current_year=cur_yr)
+        self.assertEqual(len(m_tri), 2)
+        rep_tri = mod.audit_corpus_diversity(m_tri, mode="scoop_check", current_year=cur_yr)
+        self.assertEqual(rep_tri["trajectory_sources"], 2)
+
+        # 5. M4: basin_jump with BOTH a real basin AND bridge:* counts both!
+        bj_both = [
+            {"title": f"Real Basin Paper {i} Long Enough", "year": cur_yr, "matched_axes": ["new_basin"], "matched_concepts": ["c1"]}
+            for i in range(4)
+        ] + [
+            {"title": f"Donor Bridge Paper {i} Long Enough", "year": cur_yr - 3, "matched_axes": ["bridge:psychometrics"], "matched_concepts": ["c2"]}
+            for i in range(4)
+        ]
+        rep_bjb = mod.audit_corpus_diversity(mod.merge_and_deduplicate(bj_both, current_year=cur_yr), mode="basin_jump", current_year=cur_yr)
+        self.assertEqual(rep_bjb["distinct_basins"], 2)
+
+        # 6. M3 & --strict: audit-corpus non-JSON stdout prints Era span & trajectory; --strict exits 1 on warnings!
+        with tempfile.TemporaryDirectory() as tmpdir:
+            corp_p = Path(tmpdir) / "corp.json"
+            corp_p.write_text(json.dumps(m_tri), encoding="utf-8")
+            res_txt = subprocess.run(
+                [sys.executable, str(LIT_HARVEST), "audit-corpus", "--input", str(corp_p), "--mode", "wide_scan"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_txt.returncode, 0, res_txt.stderr)
+            self.assertIn("Era span:", res_txt.stdout)
+            self.assertIn("trajectory=", res_txt.stdout)
+
+            res_strict = subprocess.run(
+                [sys.executable, str(LIT_HARVEST), "audit-corpus", "--input", str(corp_p), "--mode", "wide_scan", "--strict"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_strict.returncode, 1)
 
 
 if __name__ == "__main__":

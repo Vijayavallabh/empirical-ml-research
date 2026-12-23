@@ -68,12 +68,25 @@ VALID_EVOLUTIONARY_ROLES = {
 
 PAPER_MASHUP_PATTERNS = [
     (
-        r"\bcombin(?:e|es|ing)\s+(?:the\s+)?(?:(?:(?:\d+|several|multiple)\s+)?(?:latest|recent|new)\s+|(?:\d+|several|multiple)\s+)(?:papers?|methods?|techniques?|approaches?)\b",
+        r"\bcombin(?:e|es|ing)\s+(?:the\s+)?(?:(?:(?:\d+|two|three|four|five|six|several|multiple)\s+)?(?:latest|recent|new)\s+|(?:\d+|two|three|four|five|six|several|multiple)\s+)(?:papers?|methods?|techniques?|approaches?|works?|frameworks?|baselines?)\b",
         "recent-paper recombination",
     ),
-    (r"\bfuture\s+work\s+of\b|\baddress(?:es|ing)?\s+(?:a\s+)?limitation\s+(?:in|of)\s+recent\b", "reactive future-work gap"),
-    (r"\bextend(?:s|ing)?\s+(?:recent|latest)\s+(?:papers?|work)\b|\bbuilding\s+on\s+(?:the\s+)?(?:latest|recent)\s+papers?\b", "recent-paper extension framing"),
-    (r"\bfus(?:e|es|ing)\s+\S+\s+(?:and|with)\s+\S+\s+(?:from|of)\s+recent\b", "method fusion mashup"),
+    (
+        r"\b(?:stitch(?:es|ing)?\s+together|borrow(?:s|ing)?\s+[^.;]{1,35}\bfrom\b[^.;]{1,35}\band\b[^.;]{1,35}\bfrom\b)\b",
+        "multi-paper patchwork",
+    ),
+    (
+        r"\bfuture\s+work\s+of\b|\baddress(?:es|ing)?\s+(?:a\s+)?limitations?\s+(?:in|of)\s+(?:recent|latest)\b",
+        "reactive future-work gap",
+    ),
+    (
+        r"\b(?:extend(?:s|ing)?|build(?:s|ing)?\s+on)\s+(?:the\s+)?(?:recent|latest)\s+(?:papers?|work|methods?|approaches?)\b",
+        "recent-paper extension framing",
+    ),
+    (
+        r"\b(?:fus(?:e|es|ing)|integrat(?:e|es|ing))\s+[^.;]{1,45}\s+(?:and|with)\s+[^.;]{1,45}\s+(?:from|of)\s+(?:recent|latest)\b",
+        "method fusion mashup",
+    ),
 ]
 
 VALID_ITERATION_OUTCOMES = {
@@ -87,7 +100,7 @@ VALID_ITERATION_OUTCOMES = {
 
 CONFIRMED_OUTCOMES = {"strong_support", "strong_support_equivalence"}
 
-EMPTY_SENTINELS = {"none", "n/a", "na", "null", "nil", "-", "--", "unknown"}
+EMPTY_SENTINELS = {"none", "n/a", "na", "null", "nil", "tba", "-", "--", "unknown"}
 
 PROBE_OR_META_BASIN_PREFIXES = {
     "probe", "lens", "sweep", "seed", "channel",
@@ -206,9 +219,8 @@ NEGATION_BRIDGE_WORDS = {
     "directly", "ever", "really", "explicitly", "actually", "internally",
     "need", "needs", "needing", "require", "requires", "requiring", "any", "to", "or", "and",
 }
-SUBJECT_BREAK_WORDS = {
-    "we", "i", "it", "they", "this", "that", "model", "models", "method", "agent", "agents", "system",
-}
+PRONOUN_SUBJECT_BREAK_WORDS = {"we", "i", "it", "they", "this", "that"}
+NOUN_SUBJECT_BREAK_WORDS = {"model", "models", "method", "agent", "agents", "system"}
 
 STOPWORDS = {
     "a", "an", "the", "of", "for", "on", "in", "to", "with", "by", "and", "or",
@@ -278,7 +290,7 @@ def _overlap_coeff(a: Set[str], b: Set[str]) -> float:
 def _check_placeholders(field_label: str, text: str, errors: List[str], reject_sentinels: bool = True) -> None:
     if not text:
         return
-    if reject_sentinels and text.strip().lower() in EMPTY_SENTINELS:
+    if reject_sentinels and (text.strip().lower() in EMPTY_SENTINELS or not re.search(r"[a-z0-9]", text, re.I)):
         errors.append(f"{field_label} uses empty sentinel '{text.strip()}'; provide substantive content.")
         return
     for pat in PLACEHOLDER_PATTERNS:
@@ -297,7 +309,7 @@ def _find_qualifier_compounds(text: str) -> Set[str]:
 
 
 def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> List[str]:
-    clauses = re.split(r"[.;:!?,\n]+|\b(?:but|however|whereas|while)\b", text, flags=re.I)
+    clauses = re.split(r"[.;:!?\n]+|\b(?:but|however|whereas|while)\b", text, flags=re.I)
     hits: List[str] = []
     for pat, label in patterns:
         regex = re.compile(pat, re.I)
@@ -306,11 +318,20 @@ def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> Lis
             for match in regex.finditer(clause):
                 prefix = clause[: match.start()]
                 words = re.findall(r"[a-z0-9'-]+", prefix.lower())
-                local_window = " ".join(words[-8:])
+                local_window = " ".join(words[-10:])
                 neg_m = list(NEGATION_WORDS.finditer(local_window))
                 if neg_m:
                     after_tokens = re.findall(r"[a-z0-9'-]+", local_window[neg_m[-1].end():])
-                    has_subject_break = any(t in SUBJECT_BREAK_WORDS for t in after_tokens)
+                    has_subject_break = False
+                    for idx_t, tok_t in enumerate(after_tokens):
+                        if tok_t in PRONOUN_SUBJECT_BREAK_WORDS:
+                            has_subject_break = True
+                            break
+                        if tok_t in NOUN_SUBJECT_BREAK_WORDS:
+                            next_tok = after_tokens[idx_t + 1] if idx_t + 1 < len(after_tokens) else ""
+                            if next_tok and ACTION_BREAK_WORDS.fullmatch(next_tok):
+                                has_subject_break = True
+                                break
                     if not has_subject_break:
                         # Action verb stays negated if directly after negation, bridge words, or coordinated via 'or'/'and'
                         unnegated_action = False
@@ -627,14 +648,20 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
             else:
                 _check_placeholders("iteration_context.key_lesson", lesson, errors)
 
-            if "trajectory_update" in iter_ctx and iter_ctx["trajectory_update"] is not None:
-                tu = _scalar_str(iter_ctx.get("trajectory_update"), "iteration_context.trajectory_update", errors)
-                if not tu:
-                    errors.append("iteration_context.trajectory_update cannot be empty; state how Round k updated field_model.md.")
+            if "trajectory_update" in iter_ctx:
+                raw_tu = iter_ctx.get("trajectory_update")
+                if raw_tu is None:
+                    errors.append("iteration_context.trajectory_update cannot be null; state how Round k updated field_model.md.")
                 else:
-                    _check_placeholders("iteration_context.trajectory_update", tu, errors)
-                    if len(tu.split()) < 4:
-                        warnings.append("iteration_context.trajectory_update is too terse (<4 words); document how this outcome shifts the field trajectory or Era-1 axioms.")
+                    tu = _scalar_str(raw_tu, "iteration_context.trajectory_update", errors)
+                    if isinstance(raw_tu, str) and not tu:
+                        errors.append("iteration_context.trajectory_update cannot be empty; state how Round k updated field_model.md.")
+                    elif tu:
+                        _check_placeholders("iteration_context.trajectory_update", tu, errors)
+                        if len(tu.split()) < 4:
+                            warnings.append("iteration_context.trajectory_update is too terse (<4 words); document how this outcome shifts the field trajectory or Era-1 axioms.")
+                        if lesson and _norm_key(tu) == _norm_key(lesson):
+                            warnings.append("iteration_context.trajectory_update verbatim copies key_lesson; state specifically how field_model.md evolved.")
             elif has_experiment and rnd is not None and rnd >= 2:
                 warnings.append(
                     "iteration_context.trajectory_update is missing; record how Round k's empirical outcome updates field_model.md (Core Problem Physics, Bitter-Lesson ledger, or Era-1 axioms)."
@@ -820,6 +847,12 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
 
                 if is_mundane:
                     has_mundane = True
+                    if h.get("evolutionary_role") is not None:
+                        m_evo = _scalar_str(h.get("evolutionary_role"), f"{hid}.evolutionary_role", errors).lower()
+                        if m_evo and m_evo not in VALID_EVOLUTIONARY_ROLES:
+                            errors.append(f"{hid}.evolutionary_role='{h.get('evolutionary_role')}' invalid; expected one of {sorted(VALID_EVOLUTIONARY_ROLES)}.")
+                    if h.get("era_axiom_or_bottleneck") is not None:
+                        _check_placeholders(f"{hid}.era_axiom_or_bottleneck", _text(h.get("era_axiom_or_bottleneck")), errors)
                 else:
                     non_mundane_count += 1
                     if not name:
@@ -1107,7 +1140,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 valid_kinds_seen.append(a_kind)
                                 if a_kind in ("untested_linchpin", "fragile_convention", "unspoken_era_axiom") and aid:
                                     all_testable_assumption_ids.add(aid.lower())
-                                if a_kind in ("invariant", "verified", "untested_linchpin", "unspoken_era_axiom") and a_text and falsified_assumptions and not pivot_on_parent_ok:
+                                if a_kind in VALID_ASSUMPTION_KINDS and a_text and falsified_assumptions and not pivot_on_parent_ok:
                                     a_toks = _content_tokens(a_text)
                                     for fa_raw, fa_toks in falsified_assumptions:
                                         jacc_fa = _jaccard(a_toks, fa_toks)
@@ -1132,6 +1165,10 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 errors.append(msg_linch)
                             else:
                                 warnings.append(msg_linch)
+                        if has_experiment and evo_role == "paradigm_shift" and "unspoken_era_axiom" not in valid_kinds_seen:
+                            warnings.append(
+                                f"{hid}: evolutionary_role='paradigm_shift' lists 0 'unspoken_era_axiom' entries in first_principles_assumptions; identify the inherited Era-1 axiom being inverted or reclassify as 'natural_progression'/'foundational_diagnostic'."
+                            )
 
                     pitch = _text(h.get("sac_significance_pitch"))
                     _check_placeholders(f"{hid}.sac_significance_pitch", pitch, errors)
@@ -1148,6 +1185,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     else:
                         is_cross_domain_unif = (
                             arch == "cross_paradigm_unification"
+                            or has_substantive_bridge
                             or bool(re.search(r"\b(?:unif\w*|cross[\s-]?(?:domain|paradigm|field)|seemingly\s+unrelated|bridg\w*|isomorph\w*)\b", pitch, re.I))
                         )
                         for ipat in INCREMENTAL_PITCH_PATTERNS:
@@ -1175,6 +1213,11 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     elif len(hallway.split()) > 25:
                         warnings.append(
                             f"{hid}: hallway_pitch has {len(hallway.split())} words (>25); tighten to a crisp <=20-word claim for the 3-second human sniff test."
+                        )
+                    era_ax_val = _text(h.get("era_axiom_or_bottleneck"))
+                    if era_ax_val and _norm_key(era_ax_val) in {k for k in (_norm_key(dt), _norm_key(name), _norm_key(hallway)) if k}:
+                        warnings.append(
+                            f"{hid}.era_axiom_or_bottleneck verbatim copies title/hallway_pitch; state the specific historical bottleneck or unspoken Era-1 axiom from field_model.md."
                         )
 
                     # Qualifier-stacking & hyper-niche patchwork smell detector (skip refuting pitches & avoid double-warning on fallback name)
@@ -1244,6 +1287,12 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     "Spec has 0 non-mundane hypotheses (all marked is_mundane_baseline=true); include at least one substantive hypothesis."
                 )
 
+            # Close consensus_refutation_pivot jump-away loophole: if no hypothesis pivots inside parent_basin, parent_basin MUST be retired
+            if refutation_pivot_allowed and tunneling_brake_active and parent_basin and not any_pivot_on_parent_ok and parent_basin not in abandoned_basins:
+                errors.append(
+                    f"iteration_context.consensus_refutation_pivot=true skipped retiring '{parent_basin}', but no hypothesis stays in '{parent_basin}' as consensus_refutation/evaluation_expose; retire '{parent_basin}' into abandoned_basins and set consensus_refutation_pivot=false."
+                )
+
             # Multi-basin & cross-domain diversity checks for Stage-3 ideation portfolios (before locking first_experiment)
             multi_basin_ideation = (not has_experiment) and (len(set(non_mundane_basins)) >= 2)
             if not has_experiment and non_mundane_count >= 2:
@@ -1296,13 +1345,16 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                         shared = sorted(set(preds_i.keys()) & set(preds_j.keys()))
                         if not shared:
                             # On multi-basin Stage-3 ideation portfolios, orthogonal basins pass Independent Falsification and do NOT need to share test keys with each other!
-                            if multi_basin_ideation and ((not mi and not mj and bi and bj and bi != bj) or (mi != mj and len(mundane_hyps) > 1)):
+                            if multi_basin_ideation and (
+                                (not mi and not mj and bi and bj and bi != bj)
+                                or (mi != mj and len(mundane_hyps) > 1)
+                                or (mi and mj)
+                            ):
                                 continue
-                            if not multi_basin_ideation:
-                                errors.append(
-                                    f"Same-Test Prediction Rule violation: {hid_i} and {hid_j} share no common test keys "
-                                    f"({sorted(preds_i.keys())} vs. {sorted(preds_j.keys())}). Evaluate all hypotheses on the same tests."
-                                )
+                            errors.append(
+                                f"Same-Test Prediction Rule violation: {hid_i} and {hid_j} share no common test keys "
+                                f"({sorted(preds_i.keys())} vs. {sorted(preds_j.keys())}). Evaluate all hypotheses on the same tests."
+                            )
                         elif has_experiment and len(shared) < 2:
                             errors.append(
                                 f"Same-Test Prediction Rule violation: {hid_i} and {hid_j} share only {len(shared)} common test key ({shared}); require >=2 shared tests on test specs."
@@ -1380,7 +1432,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     if t_low in seen_tids:
                         warnings.append(f"first_experiment.target_assumption_ids contains duplicate assumption ID '{tid}'.")
                     seen_tids.add(t_low)
-                    if all_testable_assumption_ids and t_low not in all_testable_assumption_ids:
+                    if any_hypothesis_has_assumptions and t_low not in all_testable_assumption_ids:
                         errors.append(
                             f"first_experiment.target_assumption_ids references '{tid}', which is not an untested_linchpin, fragile_convention, or unspoken_era_axiom ID in hypotheses[*].first_principles_assumptions ({sorted(all_testable_assumption_ids)})."
                         )
@@ -1651,7 +1703,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
             if fval is not None and (type(fval) is not int or fval < 0):
                 errors.append(f"lit_review_audit.{fname}={fval!r}; expected non-negative integer.")
 
-        total_scanned = (wide_n + (grey_n if type(grey_n) is int else 0)) if type(wide_n) is int else None
+        total_scanned = (wide_n + (max(0, grey_n) if type(grey_n) is int else 0)) if (type(wide_n) is int and wide_n >= 0) else None
         if total_scanned is not None and type(ft_n) is int and ft_n > total_scanned:
             errors.append(f"lit_review_audit impossible counts: full_text_papers_read ({ft_n}) > total scanned sources ({total_scanned}).")
         if total_scanned is not None and type(crit_n) is int and crit_n > total_scanned:
@@ -1801,9 +1853,21 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         elif not isinstance(parc, list) or any(not isinstance(e, str) or not e.strip() for e in parc):
             errors.append("field_evolution_audit.paradigm_arc must be a list of non-empty era description strings.")
         else:
+            uniq_eras: Set[str] = set()
+            dup_eras = False
+            terse_eras = False
             for e in parc:
                 _check_placeholders("field_evolution_audit.paradigm_arc", e, errors)
-            uniq_eras = {_norm_key(e) for e in parc if e.strip()}
+                ek = _norm_key(e)
+                if ek in uniq_eras:
+                    dup_eras = True
+                uniq_eras.add(ek)
+                if len(e.split()) < 4:
+                    terse_eras = True
+            if dup_eras:
+                warnings.append("field_evolution_audit.paradigm_arc contains duplicate era entries.")
+            if terse_eras:
+                warnings.append("field_evolution_audit.paradigm_arc contains terse (<4-word) era entries; describe the bottleneck and crutch in each era.")
             if len(uniq_eras) < 2:
                 errors.append("field_evolution_audit.paradigm_arc must document >=2 distinct historical eras to ground field trajectory.")
             elif has_experiment and track == "main_spotlight_oral" and len(uniq_eras) < 3:
@@ -1815,6 +1879,10 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 errors.append("field_evolution_audit.bitter_lesson_survivors is missing or empty; identify which heuristics died under scaling vs. which general principles compounded.")
         else:
             _check_placeholders("field_evolution_audit.bitter_lesson_survivors", bls, errors)
+            if len(bls.split()) < 5:
+                warnings.append("field_evolution_audit.bitter_lesson_survivors is too terse (<5 words); contrast heuristics that decayed under scale against principles that compounded.")
+            if cpp and _norm_key(cpp) == _norm_key(bls):
+                errors.append("field_evolution_audit.bitter_lesson_survivors verbatim copies core_problem_physics.")
 
         uaxioms = fe_audit.get("unspoken_era1_axioms")
         if uaxioms is None:
@@ -1822,8 +1890,21 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
         elif not isinstance(uaxioms, list) or not uaxioms or any(not isinstance(a, str) or not a.strip() for a in uaxioms):
             errors.append("field_evolution_audit.unspoken_era1_axioms must be a non-empty list of non-empty strings.")
         else:
+            seen_uax: Set[str] = set()
+            dup_uax = False
+            terse_uax = False
             for a in uaxioms:
                 _check_placeholders("field_evolution_audit.unspoken_era1_axioms", a, errors)
+                ak = _norm_key(a)
+                if ak in seen_uax:
+                    dup_uax = True
+                seen_uax.add(ak)
+                if len(a.split()) < 4:
+                    terse_uax = True
+            if dup_uax:
+                warnings.append("field_evolution_audit.unspoken_era1_axioms contains duplicate entries.")
+            if terse_uax:
+                warnings.append("field_evolution_audit.unspoken_era1_axioms contains terse (<4-word) entries; state the inherited Era-1 premise explicitly.")
 
         raw_mb = fe_audit.get("method_blinded_ideation_used")
         if raw_mb is None:
@@ -2010,9 +2091,9 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 errors.append(
                     f"subagent_coverage_audit.parallel_da_panel_size ({da_n}) is less than devils_advocate_audit.panel_size ({da_panel_size})."
                 )
-            if sac_panel_size is not None and sac_n is not None and sac_n != sac_panel_size:
+            if sac_panel_size is not None and sac_n is not None and sac_n < sac_panel_size:
                 errors.append(
-                    f"subagent_coverage_audit.parallel_sac_panel_size ({sac_n}) does not match sac_review_audit.panel_size ({sac_panel_size})."
+                    f"subagent_coverage_audit.parallel_sac_panel_size ({sac_n}) is less than sac_review_audit.panel_size ({sac_panel_size})."
                 )
             if track == "main_spotlight_oral":
                 if scouts_n is not None and 1 <= scouts_n < 4:

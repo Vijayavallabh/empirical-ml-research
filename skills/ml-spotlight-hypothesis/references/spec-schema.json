@@ -64,8 +64,8 @@
     "parallel_sac_panel_size": 2,
     "subagent_roles_summary": [
       "Stage 1: 1 FIELD_EVOLUTION_HISTORIAN (probe:trajectory) + 6 parallel EXPLORATORY_LENS_SCOUT subagents across multi-era papers + grey-lit (zero pre-baked basins)",
-      "Stage 2: bottom-up emergent basin clustering (--mode emergent_basins) + 5 parallel FULL_TEXT_DIGEST_READERs -> field_model.md + 4 unconstrained cross-disciplinary BRIDGE_DONOR/grey-lit scouts",
-      "Stage 3: 2 method-blinded ideators (TRAJECTORY_EXTRAPOLATION + PARADIGM_SHIFT on stripped field_model.md) + 4 isolated basin/bridge/mundane ideators",
+      "Stage 2: bottom-up emergent basin clustering (--mode emergent_basins) + 5 parallel FULL_TEXT_DIGEST_READERs -> stripped field_model.md + emergent_basins.md + 4 unconstrained BRIDGE_DONOR_SCOUT / BASIN_GREY_LIT_SCOUT scouts",
+      "Stage 3: 2 method-blinded ideators (TRAJECTORY_EXTRAPOLATION_SYNTHESIS + PARADIGM_SHIFT_SYNTHESIS on stripped field_model.md ONLY) + 4 isolated basin/bridge/mundane ideators",
       "Stage 4: 4 scoop + historical dead-end scouts + 1 digest reader -> 2 EXECUTION_GROUNDING_VERIFIER scouts -> 3 parallel PRE_RUN_RED_TEAM DAs -> 2 parallel unanimous SAC chairs"
     ]
   },
@@ -100,12 +100,18 @@
         },
         {
           "id": "A2",
-          "assumption": "Peer natural-language deliberation without an external verification signal cannot break correlated base-model errors at matched inference spend.",
+          "assumption": "Natural-language peer deliberation between identical-checkpoint replicas yields independent statistical error cancellation without an external oracle.",
           "kind": "unspoken_era_axiom",
-          "if_false": "Unverified peer deliberation genuinely extracts latent reasoning gains beyond token scaling, refuting H1."
+          "if_false": "Unverified peer deliberation amplifies correlated errors and fails to beat matched-dollar independent sampling."
         },
         {
           "id": "A3",
+          "assumption": "External execution feedback supplies an uncorrelated error-correcting signal that breaks replica consensus lock-in at matched inference spend.",
+          "kind": "untested_linchpin",
+          "if_false": "Execution verification yields no net gain per dollar over independent sampling or dummy reflection, refuting H1."
+        },
+        {
+          "id": "A4",
           "assumption": "Multi-persona role prompts and heuristic self-reflection rubrics are required to elicit reasoning gains from iterative agent loops.",
           "kind": "fragile_convention",
           "if_false": "Deleting persona prompts and rubrics in favor of minimal execution-verified sampling matches or outperforms complex debate loops."
@@ -153,7 +159,8 @@
     "experiment_stage": "stage_a",
     "target_assumption_ids": [
       "A2",
-      "A3"
+      "A3",
+      "A4"
     ],
     "evaluation_split_id": "stage_a_humaneval_math_40",
     "previously_used_splits": [

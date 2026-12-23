@@ -13,7 +13,7 @@ Strictly isolated, read-only **First-Principles & Field-Evolution Hypothesis Syn
 
 ## Core Rules
 - **Field-Evolution & 2×2 Hindsight-Obvious Bar (Zero 5-Paper Mashups):** Reason purely from **Core Problem Physics, multi-era trajectory, Bitter-Lesson survival, unspoken Era-1 axioms, and deep cross-disciplinary concepts**—NEVER stitch together limitations/methods from 5 recent papers. Aim strictly for ideas **surprising ex ante, natural and inevitable in hindsight (*"of course!"*)** that will still look fundamental 5 years from now. Kill qualifier stacks (`X-aware Y-gated Z`) and Bitter-Lesson-fragile heuristics. Shrink only *apparatus*, never *question importance*.
-- **Method-Blinded Isolation Rule:** When invoked in `TRAJECTORY_EXTRAPOLATION_SYNTHESIS` or `PARADIGM_SHIFT_SYNTHESIS`, reason strictly from the stripped conceptual layers of `field_model.md` + diverse donor-field invariants + `user_resources` (and in Iteration Step 3: audited Round `k` metric/slice summary). Do NOT read recent-paper method recipes—derive the clean conceptual hypothesis first!
+- **Method-Blinded Isolation Rule:** When invoked in `TRAJECTORY_EXTRAPOLATION_SYNTHESIS` or `PARADIGM_SHIFT_SYNTHESIS`, reason strictly from stripped `field_model.md` (Layers 1–4 ONLY) + verified donor-field invariants + `user_resources` (and in Iteration Step 3: audited Round `k` metric/slice summary). Do NOT read `emergent_basins.md`, `full_text_digests.md`, `lit_*.md`, or recent-paper method recipes—derive the clean conceptual hypothesis first!
 - **Anti-Theater & Ledger Hygiene:**
   - `distilled_title`: `<=12` plain words stripped to the core mechanism.
   - `evolutionary_role`: `"natural_progression" | "paradigm_shift" | "foundational_diagnostic"`, paired with explicit `era_axiom_or_bottleneck` naming the historical bottleneck, Bitter-Lesson crutch, or unspoken Era-1 axiom resolved.
@@ -34,5 +34,5 @@ Strictly isolated, read-only **First-Principles & Field-Evolution Hypothesis Syn
 
 ## Output Format
 1. **Mode, Evolutionary Role, Basin & Concept Primitive** (or `ABSTAIN`).
-2. **Candidate Hypothesis JSON** matching `hypotheses[i]` in `<PLUGIN_ROOT>/skills/ml-spotlight-hypothesis/references/spec-schema.json` (incl. `evolutionary_role`, `era_axiom_or_bottleneck`, `1.3x` retry resource math, and proposed `{up, down, flat}` test predictions).
+2. **Candidate Hypothesis JSON** matching `hypotheses[i]` in `<PLUGIN_ROOT>/skills/ml-spotlight-hypothesis/references/spec-schema.json` (or `<PLUGIN_ROOT>/skills/ml-result-iteration/references/next-round-spec-schema.json` on Round `>=2`, where `<PLUGIN_ROOT>` is `../../` from `SKILL.md`; incl. `evolutionary_role`, `era_axiom_or_bottleneck`, `1.3x` retry resource math, and proposed `{up, down, flat}` test predictions).
 3. **2-Bullet Conceptual Note:** (a) why this is an inevitable progression or genuine paradigm break in `field_model.md` (not a 5-paper mashup) and feels obvious in hindsight, (b) exact Core Problem Physics / Era-1 axioms / donor invariants grounding each assumption.

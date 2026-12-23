@@ -1,8 +1,8 @@
 # Empirical ML Spotlight Hypothesis Engine — Claude Code & Antigravity Plugin
 
-A focused, brutally honest, anti-drift **v4.0.0** plugin for **Claude Code** and **Google Antigravity** targeting **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** research (with `workshop_oral` strictly opt-in for workshops). You run experiments and write the paper yourself—the plugin builds a **longitudinal conceptual Field Model across eras, ideates method-blinded from first principles, trajectory, and diverse cross-disciplinary concepts (never recombining 5 recent papers), and runs closed-loop post-result learning**.
+A focused, brutally honest, anti-drift **v4.1.0** plugin for **Claude Code** and **Google Antigravity** targeting **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** research (with `workshop_oral` strictly opt-in for workshops). You run experiments and write the paper yourself—the plugin builds a **longitudinal conceptual Field Model across eras, ideates method-blinded from first principles, trajectory, and diverse cross-disciplinary concepts (never recombining 5 recent papers), and runs closed-loop post-result learning**.
 
-- **`ml-spotlight-hypothesis` (4 Stages + Recovery):** Starts from broad interest areas and stated ground-truth resources (no initial hypothesis, code, or pre-baked basin taxonomy). Uses multi-era papers + grey literature to reconstruct **`field_model.md`** (*Core Problem Physics*, *Paradigm Arc*, *Bitter-Lesson Survivors*, *Unspoken Era-1 Axioms*) and bottom-up emergent basins, deploys **method-blinded** trajectory/paradigm-shift + isolated ideators, stress-tests ideas on a recent-scoop + historical-dead-end anvil, verifies live splits/repos/pricing before parallel DA + unanimous 2-chair SAC panels, and validates `spec.json`.
+- **`ml-spotlight-hypothesis` (4 Stages + Recovery):** Starts from broad interest areas and stated ground-truth resources (no initial hypothesis, code, or pre-baked basin taxonomy). Uses multi-era papers + grey literature to reconstruct stripped **`field_model.md`** (*Core Problem Physics*, *Paradigm Arc*, *Bitter-Lesson Survivors*, *Unspoken Era-1 Axioms*) separately from **`emergent_basins.md`** (bottom-up emergent basins), deploys **method-blinded** trajectory/paradigm-shift + isolated ideators, stress-tests ideas on a recent-scoop + 5–10 yr historical dead-end anvil (`since_year: null` / `*:dead_end`), verifies live splits/repos/pricing before parallel DA + unanimous 2-chair SAC panels, and validates `spec.json`.
 - **`ml-result-iteration` (4 Steps):** Audits raw logs deterministically (exact Welch `df`/`p`, Holm-Bonferroni across arms and subgroups, negative controls, survivorship, paired bootstrap CIs, TOST equivalence, 10% spend parity), updates **`field_model.md`** (`trajectory_update`), atomic assumptions, and `distilled_title`, enforces a hard 2-round non-confirmed brake, and clears Round `k+1` `next_round_spec.json` on disjoint splits through parallel DA + unanimous SAC panels.
 
 ## Core Anti-Drift Defenses
@@ -19,8 +19,8 @@ A focused, brutally honest, anti-drift **v4.0.0** plugin for **Claude Code** and
 
 ```text
 empirical-ml-research/
-├── .claude-plugin/          # Claude Code manifest & marketplace (v4.0.0)
-├── plugin.json              # Antigravity manifest (v4.0.0)
+├── .claude-plugin/          # Claude Code manifest & marketplace (v4.1.0)
+├── plugin.json              # Antigravity manifest (v4.1.0)
 ├── rules/AGENTS.md          # Always-on rules in Antigravity (<5 KB; mirrored in both SKILL.md files)
 ├── agents/                  # 4 read-only roles: ml-frontier-scout, ml-basin-ideator, ml-devils-advocate, ml-sac-reviewer
 ├── scripts/                 # Pure-stdlib tools: lit_harvest.py, validate_hypothesis_spec.py, audit_results_log.py

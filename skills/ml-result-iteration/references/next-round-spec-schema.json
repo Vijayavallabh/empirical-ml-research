@@ -33,13 +33,13 @@
   "field_evolution_audit": {
     "core_problem_physics": "Estimating latent ordinal model quality from noisy pairwise preference judgments confounded by observable nuisance covariates such as response verbosity.",
     "paradigm_arc": [
-      "Era 1 (Static string-match and human-only benchmarks): accurate on narrow closed tasks but unable to scale to open-ended generation.",
-      "Era 2 (LLM-as-a-judge pairwise leaderboards): scaled open-ended evaluation via preference-trained models using position swapping as the default debiasing crutch.",
+      "Era 1 (Static lexical/reference metrics and early automated evaluation): scored outputs with surface token statistics, implicitly assuming length and formatting do not confound semantic quality.",
+      "Era 2 (LLM-as-a-judge pairwise leaderboards): scaled open-ended evaluation via preference-trained models using A/B position swapping as the default debiasing crutch.",
       "Era 3 (Present saturation): flagship model rankings diverge across judge suites while verbosity and formatting confounders inflate perceived gains."
     ],
     "bitter_lesson_survivors": "Causal stratification on observable nuisance covariates transfers cleanly across judge model generations, whereas ad-hoc multi-rubric judging prompts break whenever generator styles shift.",
     "unspoken_era1_axioms": [
-      "Swapping A/B presentation order is sufficient to make pairwise LLM-judge comparisons construct-valid across responses of unequal length."
+      "Surface response attributes like token length are separable from semantic quality under order-balanced judging, so A/B position swapping suffices for construct-valid pairwise leaderboards."
     ],
     "method_blinded_ideation_used": true
   },
@@ -65,7 +65,7 @@
     "parallel_sac_panel_size": 2,
     "subagent_roles_summary": [
       "Step 2: 2 parallel POST_RESULT_SKEPTIC DAs + 4 parallel multi-era paper/blog/OpenReview/repo scouts auditing Round-2 null slices and evaluation_validity",
-      "Step 3: 4 isolated ml-basin-ideators (method-blinded PARADIGM_SHIFT on updated field_model.md, psychometrics DIF bridge, consensus inversion, mundane baseline) -> 2 EXECUTION_GROUNDING_VERIFIER scouts confirming disjoint Arena splits -> 3 parallel PRE_RUN_RED_TEAM DAs",
+      "Step 3: 4 isolated ml-basin-ideators (method-blinded PARADIGM_SHIFT_SYNTHESIS on stripped field_model.md ONLY, CROSS_DOMAIN_BRIDGE_SYNTHESIS, CONSENSUS_INVERSION_SYNTHESIS, MUNDANE_CONFOUNDER_DESIGNER) -> 2 EXECUTION_GROUNDING_VERIFIER scouts confirming disjoint Arena splits -> 3 parallel PRE_RUN_RED_TEAM DAs",
       "Step 4: 2 parallel unanimous ml-sac-reviewer chairs clearing grounded next_round_spec.json"
     ]
   },
@@ -94,7 +94,7 @@
       "stage_a_v2"
     ],
     "key_lesson": "Two consecutive unverified debate rounds failed to beat dollar-matched best-of-N (Welch p=0.61 and p=0.44); error-slice inspection revealed judge preference scores favored longer debate responses regardless of correctness. Retiring agent_coordination and jumping to evaluation_validity.",
-    "trajectory_update": "Rounds 1-2 falsified the Era-2 peer-deliberation axiom in field_model.md and surfaced an unspoken Era-1 evaluation axiom: pairwise LLM judges conflate response length with factual quality even under position swapping.",
+    "trajectory_update": "Rounds 1-2 falsified the Era-2 peer-deliberation premise in field_model.md and exposed an inherited Era-1/Era-2 evaluation axiom: pairwise LLM judges conflate response length with factual quality even under A/B position swapping.",
     "falsified_hypotheses": [
       "Unverified 3-agent debate beats matched-budget best-of-N",
       "Prompt-tuned debate personas outperform best-of-N without external tools"
@@ -117,8 +117,8 @@
       "basin": "evaluation_validity",
       "concept_primitive": "nuisance-covariate confounding in pairwise ordinal evaluation",
       "archetype": "evaluation_expose",
-      "evolutionary_role": "paradigm_shift",
-      "era_axiom_or_bottleneck": "Era-2 pairwise LLM-judge leaderboards treat position swapping as sufficient debiasing while overlooking systematic response-length confounding at fixed factual content.",
+      "evolutionary_role": "foundational_diagnostic",
+      "era_axiom_or_bottleneck": "Inherited Era-1/Era-2 pairwise evaluation assumes order-balanced A/B position swapping suffices to debias LLM judges without controlling response length as a nuisance covariate.",
       "first_principles_assumptions": [
         {
           "id": "A1",
@@ -134,9 +134,9 @@
         },
         {
           "id": "A3",
-          "assumption": "Position swapping alone is sufficient to debias pairwise LLM-as-a-judge leaderboards.",
+          "assumption": "Order-balanced A/B position swapping alone isolates factual quality from surface length in pairwise LLM-judge leaderboards.",
           "kind": "unspoken_era_axiom",
-          "if_false": "Deleting reliance on position swapping alone exposes systematic verbosity-driven leaderboard inversions until response length is controlled."
+          "if_false": "Pairwise LLM-judge leaderboards suffer systematic verbosity-driven rank inversions until response length is causally controlled."
         }
       ],
       "cross_domain_bridge": {
@@ -219,7 +219,7 @@
     }
   },
   "stage_b_spotlight_plan": {
-    "generalization_axes": "Replicate on disjoint Stage B splits across two pinned judge families (OpenAI and Anthropic) on AlpacaEval 2.0, MT-Bench, and RewardBench.",
+    "generalization_axes": "Replicate on disjoint Stage B splits across two pinned judge families (OpenAI and Anthropic) on MT-Bench, Chatbot Arena Hard, and RewardBench.",
     "key_ablations": "Vary length tolerance (5%/15%/30%), judge size (mini vs. flagship), and regression-based post-hoc length adjustment vs. rewrite equalization.",
     "failure_boundary_test": "Evaluate on tasks where terse answers omit required steps (multi-step math proofs), where H1 predicts strict truncation lowers human agreement.",
     "resource_estimate": {
