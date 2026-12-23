@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "5.0.0"
+EXPECTED_VERSION = "5.1.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -165,16 +165,23 @@ class TestPluginStructure(unittest.TestCase):
         self.assertIn("human_decision_gate", sk1_text)
         self.assertIn("human_decision_gate", sk2_text)
 
-        # v5.0.0 schema checks (SOTA breakthrough, Grand Objectives, >=80% pre-run power, Human Decision Gate, failure_trace_taxonomy)
+        # v5.1.0 schema checks (Scientific Taste, SOTA breakthrough, Grand Objectives, >=80% pre-run power, Human Decision Gate, failure_trace_taxonomy)
         s1 = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
         self.assertEqual(s1["hypotheses"][0]["archetype"], "sota_task_breakthrough")
         self.assertIn("grand_objectives", s1["problem_grounding"])
+        self.assertIn("taste_anchors", s1["problem_grounding"])
+        self.assertLessEqual(len(s1["hypotheses"][0]["distilled_title"].split()), 8)
+        for tfld in ("whiteboard_explanation", "why_hard_despite_simplicity", "killer_figure_sketch"):
+            self.assertIn(tfld, s1["hypotheses"][0])
         self.assertEqual(s1["human_decision_gate"]["decision"], "approved")
         self.assertNotIn("sac_review_audit", s1)
 
         s2 = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
         self.assertIn("failure_trace_taxonomy", s2["iteration_context"])
         self.assertEqual(s2["iteration_context"]["consecutive_mechanism_falsifications"], 2)
+        self.assertLessEqual(len(s2["hypotheses"][0]["distilled_title"].split()), 8)
+        for tfld in ("whiteboard_explanation", "why_hard_despite_simplicity", "killer_figure_sketch"):
+            self.assertIn(tfld, s2["hypotheses"][0])
         self.assertEqual(s2["human_decision_gate"]["decision"], "approved")
         self.assertNotIn("sac_review_audit", s2)
 
@@ -410,6 +417,46 @@ class TestHypothesisValidator(unittest.TestCase):
         res_c4 = self._run(mb_same_zero, ["--json"])
         self.assertEqual(res_c4.returncode, 1)
         self.assertIn("share no common test keys", " | ".join(json.loads(res_c4.stdout)["errors"]))
+
+    def test_v510_scientific_taste_simplicity_yet_hard_and_whiteboard_checks(self):
+        # 1. Missing whiteboard_explanation / why_hard_despite_simplicity / killer_figure_sketch hard-error on main_spotlight_oral
+        miss_t = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del miss_t["hypotheses"][0]["whiteboard_explanation"]
+        del miss_t["hypotheses"][0]["why_hard_despite_simplicity"]
+        del miss_t["hypotheses"][0]["killer_figure_sketch"]
+        miss_t["problem_grounding"]["taste_anchors"] = ["TBD"]
+        res_mt = self._run(miss_t, ["--json"])
+        self.assertEqual(res_mt.returncode, 1)
+        errs_mt = " | ".join(json.loads(res_mt.stdout)["errors"])
+        self.assertIn("missing 'whiteboard_explanation'", errs_mt)
+        self.assertIn("missing 'why_hard_despite_simplicity'", errs_mt)
+        self.assertIn("missing 'killer_figure_sketch'", errs_mt)
+        self.assertIn("taste_anchors contains placeholder", errs_mt)
+
+        # 2. On workshop_oral, missing taste fields warn (do not hard-error)
+        ws_t = json.loads(json.dumps(miss_t))
+        ws_t["target_track"] = "workshop_oral"
+        ws_t["workshop_justification"] = "Targeting an explicit workshop oral on minimal agent verification."
+        ws_t["problem_grounding"]["taste_anchors"] = ["LoRA: simple rank constraint with clean impact."]
+        res_ws = self._run(ws_t, ["--json"])
+        self.assertEqual(res_ws.returncode, 0, res_ws.stdout)
+        warns_ws = " | ".join(json.loads(res_ws.stdout)["warnings"])
+        self.assertIn("missing 'whiteboard_explanation'", warns_ws)
+        self.assertIn("missing 'why_hard_despite_simplicity'", warns_ws)
+        self.assertIn("missing 'killer_figure_sketch'", warns_ws)
+
+        # 3. Bloated >10w title, >65w whiteboard_explanation, and verbatim copy of why_hard_despite_simplicity warn cleanly!
+        bloat = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bloat["hypotheses"][0]["distilled_title"] = "An Execution Guided Iterative Loop For Better Multi Step Code Generation Performance Over Debate"
+        long_wb = " ".join(["word"] * 70)
+        bloat["hypotheses"][0]["whiteboard_explanation"] = long_wb
+        bloat["hypotheses"][0]["why_hard_despite_simplicity"] = long_wb
+        res_bl = self._run(bloat, ["--json"])
+        self.assertEqual(res_bl.returncode, 0, res_bl.stdout)
+        warns_bl = " | ".join(json.loads(res_bl.stdout)["warnings"])
+        self.assertIn("distilled_title has 14 words (>10)", warns_bl)
+        self.assertIn("whiteboard_explanation has 70 words (>65)", warns_bl)
+        self.assertIn("verbatim copies whiteboard_explanation", warns_bl)
 
 
 class TestResultsAuditor(unittest.TestCase):

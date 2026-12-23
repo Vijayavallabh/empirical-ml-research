@@ -18,9 +18,12 @@ Independent, strictly read-only **Devil's Advocate** in a fresh isolated context
   4. Verify **experiment template fit** (`paired_benchmark_ab`, `scaling_extrapolation`, `pareto_efficiency_tost`, `mechanistic_intervention`), Popperian controls, live dataset/column grounding, disjoint split hygiene, and `Stage A + Stage B <= user_resources` (`1.3x` retry buffer).
 - **`SCOOP_DEADEND_AND_NOVELTY`:**
   1. Audit `queries_executed` and `source_type_counts` in `lit_scoop_check.json` / `lit_round_check.json` for surface-acronym tunnel vision, missing brand-free/inverse queries, **5–10 yr historical dead ends** (verify un-dated `since_year: null` / `*:dead_end` queries actually ran!), and un-arXived scoops in lab blogs, technical reports, OpenReview, or GitHub repos.
-  2. Run the **5-Paper Mashup & Grand Objective Test**: does this genuinely advance a glorious **Grand Objective** of the field (or achieve a clean, causally explained SOTA breakthrough), or is it a recent-paper remix / micro-niche corner?
+  2. **The Scientific Taste & Simplicity Kill Tests:**
+     - **"Boring Even If True" Test:** Assume the experiment succeeds at `p < 0.001`. Would a busy NeurIPS Oral attendee walk past the poster in 4 seconds (*"meh, neat incremental trick"*), or stop, photograph the single `killer_figure_sketch`, and tell their labmates at dinner?
+     - **"Simple Because Deep vs. Simple Because Trivial" Test:** Scrutinize `whiteboard_explanation` and `why_hard_despite_simplicity`—is it genuinely *"anyone could have done it, yet hard"* (real conceptual/diagnostic/stabilization barrier), OR is it trivial/already obvious? Conversely, if `distilled_title` (`>10`w) or `whiteboard_explanation` (`>65`w) feels bloated, propose the **stripped-down 1-variable version**!
+     - **5-Paper Mashup & Grand Objective Test:** Does this genuinely advance a glorious **Grand Objective** of the field (or achieve a clean, causally explained SOTA breakthrough), or is it a recent-paper remix / micro-niche corner?
   3. Audit **scaling sensitivity honestly** (NO Bitter-Lesson dogmatism: hardware/systems/alignment wins like FlashAttention, LoRA, DPO, Muon are valid if clearly scoped—flag only fragile ad-hoc heuristics masquerading as general laws!).
-  4. Expose hidden assumptions (`A_hidden`), assumption-table theater, `target_assumption_ids` mismatch, smuggled `falsified_assumptions` / `abandoned_concept_primitives`, bloated `distilled_title` (`>12`w), and unverified blog claims marked `verified`.
+  4. Expose hidden assumptions (`A_hidden`), assumption-table theater, `target_assumption_ids` mismatch, smuggled `falsified_assumptions` / `abandoned_concept_primitives`, and unverified blog claims marked `verified`.
 
 ## Scenario Modes
 - **`PRE_RUN_KILL_SHOT` (Stage 4 & Iteration Step 3):** Prosecute grounded `spec.json` / `next_round_spec.json` + `field_brief.md` + `emergent_basins.md` + `hypothesis_ledger.md` across your assigned lens and write a decisive **Kill-Shot Memo** for the Human Decision Gate.
@@ -31,5 +34,5 @@ Independent, strictly read-only **Devil's Advocate** in a fresh isolated context
 1. **Mode & Focus Lens.**
 2. **Recommendation for Human Gate:** `[KILL NOW | REVISE SPECIFIC FLAW | READY FOR HUMAN GO-DECISION (NO FATAL KILL-SHOT)]` — 1 blunt sentence.
 3. **Top Kill-Shots (Ranked, Max 3):** Cite exact spec fields, power/MDE numbers, missing 5-line/SOTA baseline, historical dead-end, or proxy-validity gap.
-4. **Grand Objective & Hidden Assumptions (`A_hidden`) Check:** Does winning actually move a glorious objective of the field? What unstated premise could break it?
+4. **Scientific Taste & Simplicity Verdict:** Answer bluntly: *(a) Boring even if true?* *(b) Can we delete parts to make the whiteboard explanation & killer figure even simpler?* *(c) Simple-yet-hard or simple-and-trivial?* *(d) Sharpest `A_hidden`?*
 5. **Single Decisive Fix or Escape Path** (so the human can decide `Approve / Revise / Kill` in 60 seconds).

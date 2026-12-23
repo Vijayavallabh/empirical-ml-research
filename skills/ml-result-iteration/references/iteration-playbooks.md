@@ -1,4 +1,4 @@
-# Iteration Ledger, Failure-Trace Coding, Schema Rules & Prompts (v5.0.0)
+# Iteration Ledger, Failure-Trace Coding, Schema Rules & Prompts (v5.1.0)
 
 ## 1. Persistent Artifacts (`hypothesis_ledger.md` & Citation-Free `problem_brief_blinded.md`)
 
@@ -8,6 +8,7 @@ Initialize at Stage 1 (or bootstrap here in a fresh session). Pass `problem_brie
 # Citation-Free Problem Brief — [TOPIC] (Inline Input for Tool-Less ml-blinded-ideator)
 - **Historical Grand Objectives Tried:** [What glorious goals the field pursued & what walls stalled them]
 - **Active Frontier Grand Objectives:** [What north-star goals & SOTA ceilings the field chases now]
+- **Taste Anchors (Admired Orals — "Anyone Could Have Done It, Yet Hard"):** [2–3 admired papers & why]
 - **Core Problem Physics & Constraints:** [Fundamental computational/statistical bottleneck — zero recent-paper method names]
 - **Empirical Findings So Far:** [Day-1 trace findings or audited Round k summary]
 - **Ground-Truth Resources:** [GPUs/VRAM, GPU-hours, Disk GB, API USD, Timeline]
@@ -49,7 +50,7 @@ Initialize at Stage 1 (or bootstrap here in a fresh session). Pass `problem_brie
 ## 2. Cause-Typed Validator & Failure-Trace Rules (See [next-round-spec-schema.json](./next-round-spec-schema.json))
 
 Hard `[ERROR]` blocks in `validate_hypothesis_spec.py`:
-- Missing `problem_grounding` (`grand_objectives.historical_tried` + `active_frontier`, `concrete_unknown_or_failure`, `closest_prior_attempts_and_limits`, `simplest_5line_baseline`, `scaling_sensitivity_risk`) or `grand_objective_link` on `main_spotlight_oral` test specs.
+- Missing `problem_grounding` (`grand_objectives.historical_tried` + `active_frontier`, `concrete_unknown_or_failure`, `closest_prior_attempts_and_limits`, `simplest_5line_baseline`, `scaling_sensitivity_risk`), `grand_objective_link`, `whiteboard_explanation`, `why_hard_despite_simplicity`, or `killer_figure_sketch` on `main_spotlight_oral` test specs (warns on `distilled_title > 10`w or `whiteboard_explanation > 65`w).
 - Missing `proxy_validity_check` on Stage-A `main_spotlight_oral` specs, missing template-specific fields (`scale_points >= 4` / `non_inferiority_margin` / `causal_intervention`), or invalid `power_analysis` (warns with exact `min_n_for_80_power` whenever `estimated_power < 70%` or `MDE(80%) > expected_effect`!).
 - Missing `devils_advocate_audit` (`fresh_subagent_used: true`) or `human_decision_gate` (`decision: "approved"`).
 - **Cause-Typed Brake:** Staying in `parent_basin` when `consecutive_mechanism_falsifications >= 2` **OR** `cumulative_budget_burned_pct >= 40%` without confirmed support *(1-time exception at `strikes == 2` on `null_or_negative` with `consensus_refutation_pivot: true` and `>=1` hypothesis pivoting inside `parent_basin`)*.
@@ -67,7 +68,7 @@ Ledger & Brief: [PASTE_LEDGER_AND_BRIEF] | Audit: [PASTE_AUDIT_AND_TRACES]
 
 1. Update objective_progress_update and spawn 1 POST_RESULT_SKEPTIC DA to check residual confounds and name the decisive failure boundary. (If this already completed Stage B or workshop_oral Stage A cleanly, emit "STAGE B / WORKSHOP COMPLETE — READY FOR PAPER WRITE-UP" and STOP!)
 2. Spawn 1 SCOOP_AND_GROUNDING_SCOUT for Stage-B splits/models/pricing + latest SOTA (`lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --since-year <YYYY-1> --mode scoop_check --output lit_round_check.json --markdown-out lit_round_check.md`, marking historical queries "since_year": null).
-3. Spawn 1 STAGE_B_ELEVATION_SYNTHESIS ideator (experiment_stage="stage_b", omit stale stage_b_spotlight_plan; delete fragile knobs, expand to 2nd family/scale, add failure boundary), draft next_round_spec.json (strikes=0, power_analysis >= 80%), run 1 fresh PRE_RUN_KILL_SHOT DA Memo, and present for my Human Decision Gate (Approve / Revise / Kill) before validating with `validate_hypothesis_spec.py --input next_round_spec.json`.
+3. Spawn 1 STAGE_B_ELEVATION_SYNTHESIS ideator (experiment_stage="stage_b", omit stale stage_b_spotlight_plan; run a Taste Simplification Pass deleting every unnecessary knob so the hypothesis has a <=8w title, <=65w whiteboard_explanation & 1 unforgettable killer_figure_sketch, expand to 2nd family/scale, add failure boundary), draft next_round_spec.json (strikes=0, power_analysis >= 80%), run 1 fresh PRE_RUN_KILL_SHOT DA Memo, and present for my Human Decision Gate (Approve / Revise / Kill) before validating with `validate_hypothesis_spec.py --input next_round_spec.json`.
 ```
 
 ### Prompt A — `NULL_OR_NEGATIVE` (20–30 Trace Coding + Cause-Typed Pivot or Refutation)

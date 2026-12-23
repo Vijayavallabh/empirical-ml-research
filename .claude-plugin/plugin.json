@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "version": "5.0.0",
-  "description": "Lean, brutally honest empirical ML & AI-agent hypothesis engine (v5.0.0) for NeurIPS, ICLR, and ICML Spotlight/Oral research (and explicit Workshop Orals): tracks each field's glorious Grand Objectives across stages and basins, supports unique SOTA task breakthroughs and 4 ML experiment templates, runs tool-less method-blinded ideation, enforces pre-run Power/MDE and proxy validity, routes 1-2 DA Kill-Shot Memos to a Human Decision Gate, and runs cause-typed post-result learning with 20-30 trace failure coding.",
+  "version": "5.1.0",
+  "description": "Lean, brutally honest empirical ML & AI-agent hypothesis engine (v5.1.0) for NeurIPS, ICLR, and ICML Spotlight/Oral research (and explicit Workshop Orals): embeds scientific taste ('anyone could have done it, yet hard' — <=8w titles, 30s whiteboard explanations, 1 killer figure, Taste Anchors), tracks each field's glorious Grand Objectives across stages and basins, supports unique SOTA task breakthroughs and 4 ML experiment templates, runs tool-less method-blinded ideation, enforces Power/MDE and proxy validity, routes 1-2 DA Kill-Shot Memos to a Human Decision Gate, and runs cause-typed post-result learning with 20-30 trace failure coding.",
   "author": {
     "name": "Vijayavallabh",
     "url": "https://github.com/Vijayavallabh"

@@ -1,15 +1,14 @@
 ---
 name: ml-result-iteration
 description: >-
-  Lean, cause-typed post-result learning engine (v5.0.0): audits logs across 4
-  ML experiment templates (paired A/B, scaling extrapolation, Pareto efficiency
-  TOST, mechanistic intervention) + Power/MDE, enforces 20-30 trace failure
-  coding, tracks Grand Objective progress, applies a cause-typed anti-tunneling
-  brake (strikes on mechanism falsifications or >=40% budget burn only), and
+  Lean, cause-typed post-result learning engine (v5.1.0): audits logs across 4
+  ML experiment templates + Power/MDE, enforces 20-30 trace failure coding,
+  runs a Taste Simplification Pass on Stage-A wins ("anyone could have done it,
+  yet hard"), tracks Grand Objective progress, applies a cause-typed brake, and
   routes 1-2 DA Kill-Shot Memos to the Human Decision Gate.
 ---
 
-# Cause-Typed Empirical Post-Result Learning Engine (v5.0.0)
+# Cause-Typed Empirical Post-Result Learning Engine (v5.1.0)
 
 Use whenever the researcher returns with **raw experimental results** (TSV/CSV/JSON logs, tables, or failure traces). Treat stated remaining resources as ground truth—**pause if missing; never profile hardware, inspect `.env`, print keys, write/run experiment code, or draft paper prose**.
 
@@ -64,7 +63,7 @@ Resolve `<PLUGIN_ROOT>` as `../../` from `SKILL.md` (fallback `"$CLAUDE_PLUGIN_R
 
 ### Step 3 — Lean Ideation, Power/MDE Check & Fresh DA Kill-Shot Memos (3–4 Calls)
 1. **Spawn 1–3 Isolated Ideators (Scaled to Outcome):**
-   - **Mode C (`STRONG_SUPPORT` → Stage B):** 1 `STAGE_B_ELEVATION_SYNTHESIS` (`experiment_stage: "stage_b"`, omit stale `stage_b_spotlight_plan`; delete fragile knobs, expand to 2nd family/scale, add failure boundary) + optional `MUNDANE_CONFOUNDER_DESIGNER`.
+   - **Mode C (`STRONG_SUPPORT` → Stage B):** 1 `STAGE_B_ELEVATION_SYNTHESIS` (`experiment_stage: "stage_b"`, omit stale `stage_b_spotlight_plan`) running an explicit **Taste Simplification Pass** (*delete every knob/component that doesn't pull weight so the final hypothesis reads like an inevitable classic with a `<=8`w title and 1 unforgettable `killer_figure_sketch`*), expanding to a 2nd family/scale, and adding a failure boundary + optional `MUNDANE_CONFOUNDER_DESIGNER`.
    - **Fixable Engineering/Cost Snag (`strikes < 2`):** 1 focused simplification/parity ideator (e.g., switching to `pareto_efficiency_tost` or pruning token waste) + `MUNDANE_CONFOUNDER_DESIGNER`.
    - **Mechanism Falsified / Hard Jump (`strikes >= 2` or `>=40%` burn):** 1 tool-less **`ml-blinded-ideator` (`tools: []`)** on updated inline `problem_brief_blinded.md` + 1 corpus-grounded `ml-basin-ideator` (`SOTA_BREAKTHROUGH_SYNTHESIS`, `ORTHOGONAL_BASIN_SYNTHESIS`, or 1-time `CONSENSUS_INVERSION_SYNTHESIS`) + 1 `MUNDANE_CONFOUNDER_DESIGNER`.
 2. **Draft `next_round_spec.json` & Verify Power/MDE:** Conform to [next-round-spec-schema.json](./references/next-round-spec-schema.json) with updated `problem_grounding` (Grand Objectives), `objective_progress_update`, `failure_trace_taxonomy`, `consecutive_mechanism_falsifications`, `cumulative_budget_burned_pct`, `power_analysis`, `proxy_validity_check` (if still Stage A), disjoint `evaluation_split_id`, and live-grounded datasets/prices. Run `audit_results_log.py --power-check` to ensure `>=70–80%` power BEFORE DA review.

@@ -1,8 +1,8 @@
-# Copy-Paste Empirical ML Hypothesis Prompts (v5.0.0 — Modes A & B)
+# Copy-Paste Empirical ML Hypothesis Prompts (v5.1.0 — Modes A & B)
 
 Prefix script commands with `python "<PLUGIN_ROOT>/scripts/..."` (Windows) or `python3 "<PLUGIN_ROOT>/scripts/..."` (macOS/Linux).
 
-Placeholders: `[TARGET_TRACK]` (`main_spotlight_oral` default | `workshop_oral`), `[WORKSHOP_JUSTIFICATION]` (`N/A` unless workshop), `[INTEREST_AREAS]`, `[USER_RESOURCES]` (GPUs/VRAM, GPU-hours, disk GB, API keys & USD cap, `model_access`, `timeline_days`), `[ANOMALY_OR_SOTA_GOAL]`.
+Placeholders: `[TARGET_TRACK]` (`main_spotlight_oral` default | `workshop_oral`), `[WORKSHOP_JUSTIFICATION]` (`N/A` unless workshop), `[INTEREST_AREAS]`, `[USER_RESOURCES]` (GPUs/VRAM, GPU-hours, disk GB, API keys & USD cap, `model_access`, `timeline_days`), `[TASTE_ANCHORS]` (optional: 1–3 admired Orals & why), `[ANOMALY_OR_SOTA_GOAL]`.
 
 ---
 
@@ -20,18 +20,19 @@ Starting in Mode B (Empirical-Anomaly / Hunch Fast-Track — skip 40-paper Stage
 
 ---
 
-## Mode A — Stage 1: Intake, Grand Objectives Harvest & Optional Day-1 Data/Trace Probe (2–3 Scouts)
+## Mode A — Stage 1: Intake, Taste Anchors, Grand Objectives & Optional Day-1 Probe (2–3 Scouts)
 
 ```text
 Starting in Mode A (Broad-Interest Discovery — NO initial hypothesis, NO code, NO static basin menu). Treat [USER_RESOURCES] as ground truth.
 - Target track: [TARGET_TRACK] (Workshop justification: [WORKSHOP_JUSTIFICATION])
 - Interest areas: [INTEREST_AREAS]
 - Ground-truth resources: [USER_RESOURCES]
+- Taste anchors (optional — admired Orals & why): [TASTE_ANCHORS]
 
-1. Pause if any critical resource limit is missing; otherwise initialize hypothesis_ledger.md and state bluntly which experimental scales are dead-on-arrival on [USER_RESOURCES].
+1. Pause if any critical resource limit is missing; otherwise initialize hypothesis_ledger.md & problem_brief_blinded.md and state bluntly which experimental scales are dead-on-arrival on [USER_RESOURCES].
 2. Suggest ONE optional 20–50 example Day-1 Data/Trace Probe on a logged discovery split (day1_trace_probe_*) before heavy theorizing if I have a model/dataset ready.
 3. Spawn 2–3 parallel ml-frontier-scout subagents:
-   - FIELD_OBJECTIVES_HISTORIAN (probe:trajectory): map historical & active glorious Grand Objectives of this field (>=4 yrs), SOTA ceilings, classic walls/dead ends, and unspoken axioms.
+   - FIELD_OBJECTIVES_HISTORIAN (probe:trajectory): map historical & active glorious Grand Objectives of this field (>=4 yrs), SOTA ceilings, classic walls/dead ends, and 2–3 exemplary past Orals showing "anyone could have done it, yet hard" taste.
    - 1–2 FRONTIER_LENS_SCOUTs: bleeding-edge papers, critiques/negative results, cross-community synonyms, and blogs/lab reports/OpenReview/GitHub repos.
 4. Run unchained (20–45 focused sources + 5–12 grey-lit):
 `lit_harvest.py search --queries-file queries.json --extra-sources grey_lit.json --per-query 6 --snowball-top 3 --mode wide_scan --output lit_wide_scan.json --markdown-out lit_wide_scan.md`
@@ -58,7 +59,7 @@ Spawn 3–4 strictly isolated ideators IN PARALLEL (zero sibling visibility):
 - 1 MUNDANE_CONFOUNDER_DESIGNER (is_mundane_baseline=true + simplest 5-line baseline)
 (Allow honest ABSTAIN.)
 
-Assemble 2–4 surviving non-mundane candidates + mundane baseline into candidates.json (grand_objective_link, <=12w distilled_title, 2–5 atomic assumptions, experiment_template [paired_benchmark_ab | scaling_extrapolation | pareto_efficiency_tost | mechanistic_intervention], 1.3x resource math, {up, down, flat} predictions) and validate via `validate_hypothesis_spec.py --input candidates.json`. Pause for my selection.
+Assemble 2–4 surviving non-mundane candidates + mundane baseline into candidates.json—running a Strip-to-the-Bone Taste Compression pass so each outputs a 4-Line Oral Poster Card (<=8w distilled_title, <=65w 30-second whiteboard_explanation ["anyone could have done it!"], 1 unforgettable killer_figure_sketch, why_hard_despite_simplicity + grand_objective_link), 2–5 atomic assumptions, experiment_template, 1.3x resource math, and {up, down, flat} predictions. Validate via `validate_hypothesis_spec.py --input candidates.json` and pause for my pick.
 ```
 
 ## Stage 4 (Shared Modes A & B): Anvil, Power/Proxy Check, 1–2 DA Kill-Shot Memos & Human Decision Gate

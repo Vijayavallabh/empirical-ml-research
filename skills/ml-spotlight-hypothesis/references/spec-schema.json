@@ -21,7 +21,11 @@
     "concrete_unknown_or_failure": "Whether a minimal execution-guided parallel sampling loop can surpass both multi-agent debate frameworks and dollar-matched best-of-N SOTA on verifiable code/math benchmarks at fixed API spend.",
     "closest_prior_attempts_and_limits": "Du et al. (2024) multi-agent debate and Reflexion (2023) report accuracy gains without enforcing strict dollar parity against tuned best-of-N or isolating reflection turns from external verifier exit codes.",
     "simplest_5line_baseline": "Dollar-matched single-agent best-of-N sampling with majority vote / unit-test pass selection on the exact same pinned model snapshot.",
-    "scaling_sensitivity_risk": "Compounds with stronger base models as long as deterministic execution feedback stays cheaper than generation; may narrow on tasks where zero-shot pass@1 exceeds 95%."
+    "scaling_sensitivity_risk": "Compounds with stronger base models as long as deterministic execution feedback stays cheaper than generation; may narrow on tasks where zero-shot pass@1 exceeds 95%.",
+    "taste_anchors": [
+      "Chinchilla (Hoffmann et al.): simple isoFLOP budget parity overturned accepted scaling wisdom with one unforgettable plot.",
+      "DPO (Rafailov et al.): deleted an entire complex pipeline (reward modeling + PPO) in favor of one cleaner principle."
+    ]
   },
   "lit_review_audit": {
     "sources_reviewed": 28,
@@ -66,7 +70,10 @@
     {
       "id": "H1",
       "name": "Execution-guided minimal loops set SOTA over debate and best-of-N at matched API spend",
-      "distilled_title": "Execution-Guided Minimal Loops Beat Debate and Best-of-N",
+      "distilled_title": "Execution-Guided Sampling Beats Multi-Agent Debate",
+      "whiteboard_explanation": "When multiple copies of the same LLM debate each other, they share the same blind spots and just amplify wrong answers while burning extra tokens. Spend those exact same API dollars feeding deterministic execution exit codes back into one minimal loop, and accuracy jumps past both debate and best-of-N.",
+      "why_hard_despite_simplicity": "Conceptual & diagnostic barrier: dozens of multi-agent papers reported strong debate gains because they did not enforce strict API-dollar parity or isolate extra reflection turns from genuine external verifier feedback via a turn-matched dummy reflection control.",
+      "killer_figure_sketch": "Single accuracy-vs-API-dollars Pareto curve showing unverified multi-agent debate flat on top of best-of-N while minimal execution-guided loops separate upward across dollar budgets.",
       "basin": "inference_scaling",
       "concept_primitive": "external execution feedback breaking correlated replica errors",
       "archetype": "sota_task_breakthrough",

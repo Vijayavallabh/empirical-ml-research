@@ -22,7 +22,10 @@
     "concrete_unknown_or_failure": "Whether causal token-length equalization at fixed factual content resolves flagship pairwise LLM-judge leaderboard inversions across model families.",
     "closest_prior_attempts_and_limits": "Position swapping removes order bias only; post-hoc regression adjustment (e.g., LC-AlpacaEval) assumes linear length-quality separability without testing fixed-fact counterfactual rewrites against a same-length paraphrase control.",
     "simplest_5line_baseline": "Standard A/B position-swapped pairwise LLM judge on raw unedited candidate responses.",
-    "scaling_sensitivity_risk": "Remains relevant across stronger judges as long as preference tuning rewards thorough-looking formatting; may diminish if future judges are explicitly trained on length-counterfactual pairs."
+    "scaling_sensitivity_risk": "Remains relevant across stronger judges as long as preference tuning rewards thorough-looking formatting; may diminish if future judges are explicitly trained on length-counterfactual pairs.",
+    "taste_anchors": [
+      "The Reversal Curse (Berglund et al.): exposed a shocking symmetry failure everyone assumed held using one ultra-clean counterfactual test."
+    ]
   },
   "lit_review_audit": {
     "sources_reviewed": 34,
@@ -118,6 +121,9 @@
       "id": "H1",
       "name": "Length-bias calibration reverses flagship LLM-as-a-judge rankings",
       "distilled_title": "Controlling Response Length Flips LLM-Judge Leaderboards",
+      "whiteboard_explanation": "Automated LLM-as-a-judge leaderboards swap A/B order to look fair, yet still heavily reward longer answers even when facts are identical. Rewrite pairs to matched token budgets while holding facts fixed, and flagship rankings flip back toward human gold preferences.",
+      "why_hard_despite_simplicity": "Diagnostic isolation barrier: naive length truncation drops reasoning steps and conflates style edits with verbosity bias, requiring a same-length semantic-preserving paraphrase control and >=98% factual-preservation verification across 400 battles.",
+      "killer_figure_sketch": "Paired leaderboard-inversion chart showing flagship win-rate deltas collapsing and human agreement jumping +11 points once response length is equalized while the same-length paraphrase control stays flat.",
       "basin": "evaluation_validity",
       "concept_primitive": "nuisance-covariate confounding in pairwise ordinal evaluation",
       "archetype": "evaluation_expose",

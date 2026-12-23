@@ -1,20 +1,29 @@
-# Grand Objectives, SOTA Breakthroughs, Experiment Templates & Resources (v5.0.0)
+# Grand Objectives, Scientific Taste, SOTA Breakthroughs & Templates (v5.1.0)
 
 Treat user-stated compute, disk, API keys/USD caps, and timeline as ground truth. Shrink only the **apparatus**, never **question importance**.
 
-## 1. Grand Objectives Framework (Carried Across Every Stage, Turn & Basin)
+## 1. Scientific Taste — "Anyone Could Have Done It, Yet It Was Hard"
+
+Rigor prevents bad papers; **scientific taste** produces NeurIPS/ICLR/ICML Spotlights & Orals. Notice why legendary Orals (*LoRA, DPO, FlashAttention, Grokking, Chinchilla, Reversal Curse, Speculative Decoding, Muon*) stick in your head years later: their **core hypothesis** sounds effortlessly simple at a whiteboard (*"wait, anyone could have done that — why didn't I?!"*), yet rests on a **genuinely hard** barrier beneath the surface:
+
+| | **Easy / Trivial to Discover & Isolate** | **Genuinely Hard to Discover, Isolate, or Stabilize** |
+| :--- | :--- | :--- |
+| **Simple to Explain (`<=8`w title, 30s whiteboard, 1 killer plot)** | Trivial / already obvious — **KILL** | **SPOTLIGHT / ORAL SWEET SPOT** (*"Anyone could have done it, yet hard!"*) |
+| **Complex to Explain (4-module pipeline, jargon shield)** | Patchwork gimmick — **KILL** | Heroic engineering (**Poster ceiling** unless massive scale) |
+
+Operationalize taste across every stage via **5 Taste Heuristics**:
+1. **Taste Anchors (`taste_anchors`):** Anchor Stage 1 & ideation to 2–3 real Orals the researcher admires (*why did THIS paper hit so hard?*) plus anti-taste examples.
+2. **Subtraction Over Addition:** Prefer hypotheses that *delete* complexity, collapse messy heuristics into one principle, or expose one decisive variable (add a mechanism ONLY when 1 clean idea unlocks a major `sota_task_breakthrough`).
+3. **4-Line Oral Poster Card Compression:** Every candidate must compress to: (a) **`distilled_title` (`<=8` plain words ideal, `<=10` max)**, (b) **30-second `whiteboard_explanation` (`<=3` sentences, `<=65` words)**, (c) **ONE unforgettable `killer_figure_sketch`** an attendee would photograph, and (d) **`why_hard_despite_simplicity`** (naming the exact conceptual, diagnostic, or stabilization barrier).
+4. **Transfer Radius & Boldness:** Favor lessons that change how people *outside* one benchmark think or build—reject timid hedged claims.
+5. **"Boring Even If True" Kill Test:** Assume `p < 0.001`—would a busy Oral attendee stop at the poster and tell their labmates at dinner, or walk past in 4 seconds?
+
+## 2. Grand Objectives Framework (Carried Across Every Stage, Turn & Basin)
 
 Before proposing any hypothesis, dynamically reconstruct (never pull from a preset menu!) the **glorious Grand Objectives** of the user's `interest_areas` and each emergent basin:
 - **`grand_objectives.historical_tried`:** The major north-star goals the field historically tried to achieve—what succeeded and compounded, and what hit a fundamental barrier or dead end.
 - **`grand_objectives.active_frontier`:** The ambitious north-star goals and SOTA ceilings researchers are trying to achieve *right now* (e.g., unbounded reliable test-time scaling, sub-quadratic long-context memory without accuracy loss, sample-efficient generalist control, gaming-proof evaluation, zero-shot physical generalization).
 - **Per-Basin & Per-Hypothesis Binding:** Every row of `emergent_basins.md` states which Grand Objective it serves, and every non-mundane hypothesis states `grand_objective_link`. If winning a test wouldn't matter to any Grand Objective of the field, kill it early!
-
-## 2. The 2×2 Hindsight-Obviousness Bar (Main & Workshop Orals)
-
-| | **Unnatural / Contrived in Hindsight** | **Natural & Inevitable in Hindsight (*"Of course!"*)** |
-| :--- | :--- | :--- |
-| **Obvious Ex Ante** | Boring patchwork — **KILL** | Trivial truism / local variation — **KILL** |
-| **Hard to See Ex Ante** | Baroque Rube Goldberg gimmick — **POSTER / KILL** | **SPOTLIGHT / ORAL SWEET SPOT** |
 
 - **No Bitter-Lesson Dogmatism:** Practical systems, architecture, optimization, and alignment breakthroughs (e.g., FlashAttention, LoRA, DPO, RoPE, CFG, Speculative Decoding, GQA, Muon) ARE top-tier NeurIPS/ICLR/ICML Orals. Record **`scaling_sensitivity_risk`** honestly rather than auto-killing every non-scale-only idea!
 - **Optional Cross-Disciplinary Bridges (Zero Quota):** Import distant-field invariants ONLY when they delete complexity or unlock a new capability (passing Metaphor-Strip, Complexity-Reduction/Unlock, and `donor_implied_prediction`). Never force decorative analogies to satisfy a checklist.

@@ -860,6 +860,13 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 _check_placeholders(f"problem_grounding.{pfld}", pval, errors)
                 if len(pval.split()) < 4:
                     warnings.append(f"problem_grounding.{pfld} is too terse (<4 words).")
+        if "taste_anchors" in pg and pg["taste_anchors"] is not None:
+            raw_ta = pg["taste_anchors"]
+            if not isinstance(raw_ta, list) or any(not isinstance(x, str) or not x.strip() for x in raw_ta):
+                errors.append("problem_grounding.taste_anchors must be a list of non-empty admired Oral/Spotlight anchor strings.")
+            else:
+                for x in raw_ta:
+                    _check_placeholders("problem_grounding.taste_anchors", x, errors)
         pg_blob = f"{_text(pg.get('concrete_unknown_or_failure'))} {_text(pg.get('closest_prior_attempts_and_limits'))}"
         for mpat, mlabel in PAPER_MASHUP_PATTERNS:
             if re.search(mpat, pg_blob, re.I):
@@ -1016,23 +1023,51 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                         else:
                             errors.append(f"{hid}.cross_domain_bridge must be a structured object or non-empty string.")
 
-                    # Distilled title <= 12 words
+                    # Distilled title <= 8-10 plain words (Oral simplicity bar)
                     dt = _scalar_str(dt_raw, f"{hid}.distilled_title", errors) if dt_raw is not None else ""
                     if not dt:
                         if has_experiment:
-                            errors.append(f"{hid}: missing 'distilled_title' (<=12 plain words).")
+                            errors.append(f"{hid}: missing 'distilled_title' (target <=8 plain words, max <=10).")
                         else:
-                            warnings.append(f"{hid}: missing 'distilled_title' (<=12 plain words).")
+                            warnings.append(f"{hid}: missing 'distilled_title' (target <=8 plain words, max <=10).")
                     else:
                         _check_placeholders(f"{hid}.distilled_title", dt, errors)
                         _check_falsified_overlap(f"{hid}.distilled_title", dt, falsified_names, falsified_token_sets, errors, allow_refutation_inversion=pivot_on_parent_ok)
-                        if len(dt.split()) > 12:
-                            warnings.append(f"{hid}: distilled_title has {len(dt.split())} words (>12); simplify to <=12 plain words.")
+                        if len(dt.split()) > 10:
+                            warnings.append(f"{hid}: distilled_title has {len(dt.split())} words (>10); strip to a memorable <=8-word Spotlight/Oral title.")
                         if len(_find_qualifier_compounds(dt)) >= 2:
                             warnings.append(f"{hid}: distilled_title contains stacked qualifiers; simplify.")
                         for pat in METAPHOR_SMELL_PATTERNS:
                             if re.search(pat, dt, re.I):
                                 warnings.append(f"{hid}: distilled_title matches metaphor-heavy pattern ({pat}).")
+
+                    # Scientific Taste & "Simple to Explain ('Anyone Could Have Done It'), Yet Hard" fields
+                    wb_exp = _text(h.get("whiteboard_explanation"))
+                    hard_why = _text(h.get("why_hard_despite_simplicity"))
+                    kfig = _text(h.get("killer_figure_sketch"))
+                    for tfld, tval, tmsg in (
+                        ("whiteboard_explanation", wb_exp, "30-second plain-language whiteboard explanation (<=3 sentences, <=65 words)"),
+                        ("why_hard_despite_simplicity", hard_why, "concrete conceptual/diagnostic/stabilization barrier explaining why the simple idea is hard rather than trivial"),
+                        ("killer_figure_sketch", kfig, "single unforgettable plot/table proving the hypothesis at a glance"),
+                    ):
+                        if not tval:
+                            msg_t = f"{hid}: missing '{tfld}' ({tmsg})."
+                            if has_experiment and track == "main_spotlight_oral":
+                                errors.append(msg_t)
+                            else:
+                                warnings.append(msg_t)
+                        else:
+                            _check_placeholders(f"{hid}.{tfld}", tval, errors)
+                            if len(tval.split()) < 6:
+                                warnings.append(f"{hid}.{tfld} is too terse (<6 words); make the taste & simplicity bar concrete.")
+                    if wb_exp and len(wb_exp.split()) > 65:
+                        warnings.append(
+                            f"{hid}.whiteboard_explanation has {len(wb_exp.split())} words (>65); strip complexity until a peer from another subfield gets it in 30 seconds."
+                        )
+                    if wb_exp and hard_why and _norm_key(wb_exp) == _norm_key(hard_why):
+                        warnings.append(
+                            f"{hid}.why_hard_despite_simplicity verbatim copies whiteboard_explanation; name the specific hidden barrier that made the simple idea hard."
+                        )
 
                     # Atomic first_principles_assumptions (2-5 items)
                     raw_fpa = h.get("first_principles_assumptions")
