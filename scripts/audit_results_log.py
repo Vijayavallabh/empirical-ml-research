@@ -1344,11 +1344,327 @@ def audit_rows(
     }
 
 
+def student_t_cdf(t_val: float, df: float) -> float:
+    if not math.isfinite(t_val) or not math.isfinite(df) or df <= 0.0:
+        return 0.5
+    p_two = student_t_two_sided_p(abs(t_val), df)
+    return (1.0 - 0.5 * p_two) if t_val >= 0.0 else (0.5 * p_two)
+
+
+def compute_power_mde(
+    unit: str,
+    sample_size: int,
+    expected_effect: float,
+    expected_sd: Optional[float] = None,
+    baseline_rate: float = 0.5,
+    num_treatment_arms: int = 1,
+    alpha: float = 0.05,
+    target_power: float = 0.80,
+) -> Dict[str, Any]:
+    """Pure-stdlib exact small-sample power and Minimum Detectable Effect (MDE) estimator."""
+    u = (unit or "").strip().lower()
+    if u not in {"seeds", "paired_items", "paired_binary", "kendall_pairs"}:
+        raise ValueError(f"Unsupported power unit '{unit}'; expected seeds | paired_items | paired_binary | kendall_pairs.")
+    if sample_size < 2:
+        raise ValueError(f"sample_size={sample_size} must be >= 2.")
+    if not math.isfinite(expected_effect) or expected_effect <= 0.0:
+        raise ValueError(f"expected_effect={expected_effect} must be > 0.")
+    if num_treatment_arms < 1:
+        raise ValueError(f"num_treatment_arms={num_treatment_arms} must be >= 1.")
+
+    eff_alpha = alpha / float(num_treatment_arms)
+
+    def _se_df(n: int) -> Tuple[float, float]:
+        if u == "seeds":
+            if expected_sd is None or not math.isfinite(expected_sd) or expected_sd <= 0.0:
+                raise ValueError("expected_sd (> 0) is required for unit='seeds'.")
+            return expected_sd * math.sqrt(2.0 / float(n)), float(max(1, 2 * (n - 1)))
+        if u == "paired_items":
+            if expected_sd is None or not math.isfinite(expected_sd) or expected_sd <= 0.0:
+                raise ValueError("expected_sd (> 0) is required for unit='paired_items'.")
+            return expected_sd / math.sqrt(float(n)), float(max(1, n - 1))
+        if u == "paired_binary":
+            if expected_sd is not None and math.isfinite(expected_sd) and expected_sd > 0.0:
+                sd_b = expected_sd
+            else:
+                p0 = min(max(float(baseline_rate), 0.01), 0.99)
+                # Conservative paired binary discordance SD upper bound under non-negative correlation
+                sd_b = math.sqrt(min(1.0, 2.0 * p0 * (1.0 - p0)))
+            return sd_b / math.sqrt(float(n)), float(max(1, n - 1))
+        # kendall_pairs: exact asymptotic Kendall tau variance bound 4(2N+5)/(9N(N-1))
+        var_k = (4.0 * (2.0 * n + 5.0)) / (9.0 * n * max(1.0, float(n - 1)))
+        return math.sqrt(var_k), float(max(1, n - 1))
+
+    se, df = _se_df(sample_size)
+    t_crit = student_t_crit_two_sided(df, eff_alpha)
+    t_pow = student_t_crit_two_sided(df, 2.0 * (1.0 - target_power))
+    mde = (t_crit + t_pow) * se
+    ncp = expected_effect / se if se > 0 else float("inf")
+    est_power = (1.0 - student_t_cdf(t_crit - ncp, df)) + student_t_cdf(-t_crit - ncp, df)
+    est_power = min(max(est_power, 0.0), 1.0)
+
+    min_n = sample_size
+    if est_power < target_power:
+        lo_n, hi_n = sample_size, max(sample_size * 2, 10)
+        while hi_n < 100000:
+            s_h, d_h = _se_df(hi_n)
+            tc_h = student_t_crit_two_sided(d_h, eff_alpha)
+            nc_h = expected_effect / s_h
+            pw_h = (1.0 - student_t_cdf(tc_h - nc_h, d_h)) + student_t_cdf(-tc_h - nc_h, d_h)
+            if pw_h >= target_power:
+                break
+            lo_n = hi_n
+            hi_n *= 2
+        while lo_n + 1 < hi_n:
+            mid_n = (lo_n + hi_n) // 2
+            s_m, d_m = _se_df(mid_n)
+            tc_m = student_t_crit_two_sided(d_m, eff_alpha)
+            nc_m = expected_effect / s_m
+            pw_m = (1.0 - student_t_cdf(tc_m - nc_m, d_m)) + student_t_cdf(-tc_m - nc_m, d_m)
+            if pw_m >= target_power:
+                hi_n = mid_n
+            else:
+                lo_n = mid_n
+        min_n = hi_n
+
+    return {
+        "unit": u,
+        "sample_size": sample_size,
+        "num_treatment_arms": num_treatment_arms,
+        "effective_alpha": round(eff_alpha, 6),
+        "df": round(df, 2),
+        "se": round(se, 6),
+        "t_crit": round(t_crit, 3),
+        "expected_effect": round(expected_effect, 6),
+        "mde_80": round(mde, 6),
+        "estimated_power": round(est_power, 4),
+        "underpowered": est_power < 0.70,
+        "min_n_for_80_power": min_n,
+    }
+
+
+def _spearman_rank_corr(xs: List[float], ys: List[float]) -> Optional[float]:
+    n = len(xs)
+    if n < 3 or n != len(ys):
+        return None
+
+    def _ranks(vals: List[float]) -> List[float]:
+        indexed = sorted(enumerate(vals), key=lambda kv: kv[1])
+        r = [0.0] * n
+        i = 0
+        while i < n:
+            j = i
+            while j + 1 < n and indexed[j + 1][1] == indexed[i][1]:
+                j += 1
+            avg_rank = 0.5 * (i + j) + 1.0
+            for k in range(i, j + 1):
+                r[indexed[k][0]] = avg_rank
+            i = j + 1
+        return r
+
+    rx, ry = _ranks(xs), _ranks(ys)
+    mx, my = statistics.mean(rx), statistics.mean(ry)
+    num = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
+    dx = math.sqrt(sum((a - mx) ** 2 for a in rx))
+    dy = math.sqrt(sum((b - my) ** 2 for b in ry))
+    if dx == 0.0 or dy == 0.0:
+        return None
+    return num / (dx * dy)
+
+
+def audit_scaling_extrapolation(
+    rows: List[Dict[str, Any]],
+    metric_col: str,
+    scale_col: str,
+    pred_col: str,
+    holdout_scale: float,
+    max_extrap_error: float,
+    status_col: str = "status",
+) -> Dict[str, Any]:
+    """Audit out-of-range scaling-law extrapolation: >=4 training scales + held-out prediction MAE <= bound."""
+    errors: List[str] = []
+    warnings: List[str] = []
+    if not rows:
+        return {"errors": ["No rows found in scaling log."], "warnings": [], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+    cols = set().union(*(r.keys() for r in rows))
+    for req in (metric_col, scale_col, pred_col):
+        if req not in cols:
+            errors.append(f"Scaling extrapolation requires column '{req}', not found in {sorted(cols)}.")
+    if errors:
+        return {"errors": errors, "warnings": warnings, "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+
+    train_scales: Set[float] = set()
+    holdout_abs_errs: List[float] = []
+    holdout_rel_errs: List[float] = []
+    holdout_scales_seen: Set[float] = set()
+    for r in rows:
+        st = str(r.get(status_col, "ok") or "ok").strip().lower()
+        if st in EXCLUDED_ERROR_STATUSES or st in EXCLUDED_DISCARD_STATUSES:
+            continue
+        sc = to_float(r.get(scale_col))
+        ac = to_float(r.get(metric_col))
+        pr = to_float(r.get(pred_col))
+        if sc is None or ac is None:
+            continue
+        if sc < holdout_scale:
+            train_scales.add(sc)
+        else:
+            holdout_scales_seen.add(sc)
+            if pr is None:
+                errors.append(f"Missing predicted value '{pred_col}' on held-out scale={sc}.")
+                continue
+            ae = abs(ac - pr)
+            holdout_abs_errs.append(ae)
+            if ac != 0.0:
+                holdout_rel_errs.append(ae / abs(ac))
+
+    if len(train_scales) < 4:
+        errors.append(
+            f"Scaling extrapolation requires >=4 distinct fit scale points below holdout_scale={holdout_scale}; found {len(train_scales)}."
+        )
+    if not holdout_abs_errs:
+        errors.append(f"No valid held-out extrapolation rows found at {scale_col} >= {holdout_scale}.")
+    if errors:
+        return {
+            "errors": errors,
+            "warnings": warnings,
+            "train_scale_count": len(train_scales),
+            "holdout_scale_count": len(holdout_scales_seen),
+            "iteration_branch": "BLOCKED_AUDIT_ERRORS",
+        }
+
+    mae = statistics.mean(holdout_abs_errs)
+    max_err = max(holdout_abs_errs)
+    mean_rel = statistics.mean(holdout_rel_errs) if holdout_rel_errs else None
+    passed = mae <= max_extrap_error
+    if not passed:
+        warnings.append(
+            f"Held-out scaling extrapolation MAE={mae:.6f} exceeds pre-registered --max-extrap-error={max_extrap_error:.6f}."
+        )
+    return {
+        "errors": errors,
+        "warnings": warnings,
+        "template": "scaling_extrapolation",
+        "train_scale_count": len(train_scales),
+        "holdout_scale_count": len(holdout_scales_seen),
+        "holdout_n": len(holdout_abs_errs),
+        "holdout_mae": round(mae, 6),
+        "holdout_max_error": round(max_err, 6),
+        "holdout_mean_rel_error": round(mean_rel, 6) if mean_rel is not None else None,
+        "max_extrap_error": max_extrap_error,
+        "iteration_branch": "STRONG_SUPPORT" if passed else "NULL_OR_NEGATIVE",
+    }
+
+
+def audit_mechanistic_intervention(
+    rows: List[Dict[str, Any]],
+    metric_col: str,
+    dose_col: str,
+    expected_monotonicity: str = "increasing",
+    min_spearman: float = 0.80,
+    group_col: str = "condition",
+    control_labels: Optional[List[str]] = None,
+    status_col: str = "status",
+) -> Dict[str, Any]:
+    """Audit causal mechanistic dose-response curves (>=3 intervention levels + negative control isolation)."""
+    errors: List[str] = []
+    warnings: List[str] = []
+    if not rows:
+        return {"errors": ["No rows found in mechanistic log."], "warnings": [], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+    cols = set().union(*(r.keys() for r in rows))
+    for req in (metric_col, dose_col):
+        if req not in cols:
+            errors.append(f"Mechanistic intervention requires column '{req}', not found in {sorted(cols)}.")
+    if errors:
+        return {"errors": errors, "warnings": warnings, "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+
+    ctrl_set = {c.strip().lower() for c in (control_labels or []) if c.strip()}
+    active_by_dose: Dict[float, List[float]] = defaultdict(list)
+    ctrl_by_dose: Dict[float, List[float]] = defaultdict(list)
+    for r in rows:
+        st = str(r.get(status_col, "ok") or "ok").strip().lower()
+        if st in EXCLUDED_ERROR_STATUSES or st in EXCLUDED_DISCARD_STATUSES:
+            continue
+        dv = to_float(r.get(dose_col))
+        mv = to_float(r.get(metric_col))
+        if dv is None or mv is None:
+            continue
+        cond = str(r.get(group_col, "intervention") or "intervention").strip().lower()
+        if cond in ctrl_set:
+            ctrl_by_dose[dv].append(mv)
+        else:
+            active_by_dose[dv].append(mv)
+
+    if len(active_by_dose) < 3:
+        errors.append(
+            f"Mechanistic intervention requires >=3 distinct '{dose_col}' levels; found {len(active_by_dose)}."
+        )
+        return {"errors": errors, "warnings": warnings, "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+
+    doses = sorted(active_by_dose.keys())
+    means = [statistics.mean(active_by_dose[d]) for d in doses]
+    rho = _spearman_rank_corr(doses, means)
+    signed_rho = (-rho if expected_monotonicity == "decreasing" else rho) if rho is not None else None
+
+    ctrl_rho = None
+    ctrl_failed = False
+    if ctrl_set:
+        if len(ctrl_by_dose) < 2:
+            warnings.append("Negative control intervention has <2 dose levels; cannot verify control flatness.")
+        else:
+            cdoses = sorted(ctrl_by_dose.keys())
+            cmeans = [statistics.mean(ctrl_by_dose[d]) for d in cdoses]
+            ctrl_rho = _spearman_rank_corr(cdoses, cmeans)
+            # Check if control shift amplitude is >= 50% of intervention amplitude in the same direction
+            int_span = abs(means[-1] - means[0])
+            ctrl_span = abs(cmeans[-1] - cmeans[0])
+            ctrl_dir_match = (cmeans[-1] - cmeans[0]) * (means[-1] - means[0]) > 0
+            if int_span > 0 and ctrl_dir_match and ctrl_span >= 0.5 * int_span:
+                ctrl_failed = True
+                warnings.append(
+                    f"Negative control intervention shifted by {ctrl_span:.6f} (>=50% of active span {int_span:.6f}) in the same direction — causal specificity falsified."
+                )
+
+    if ctrl_failed:
+        branch = "NULL_OR_NEGATIVE"
+    elif signed_rho is not None and signed_rho >= min_spearman:
+        branch = "STRONG_SUPPORT"
+    elif signed_rho is not None and signed_rho <= 0.0:
+        branch = "NULL_OR_NEGATIVE"
+        warnings.append(
+            f"Dose-response trend ({expected_monotonicity}) failed: Spearman rho={rho:.3f}."
+        )
+    else:
+        branch = "INCONCLUSIVE_LOW_POWER"
+        warnings.append(
+            f"Weak dose-response monotonicity: Spearman rho={rho} (required signed rho >= {min_spearman:.2f})."
+        )
+
+    return {
+        "errors": errors,
+        "warnings": warnings,
+        "template": "mechanistic_intervention",
+        "dose_levels": doses,
+        "dose_means": [round(m, 6) for m in means],
+        "spearman_rho": round(rho, 4) if rho is not None else None,
+        "control_spearman_rho": round(ctrl_rho, 4) if ctrl_rho is not None else None,
+        "iteration_branch": branch,
+    }
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Statistical auditor for empirical ML & AI-agent experiment logs.")
-    parser.add_argument("--input", required=True, help="Path to results.tsv, results.csv, or results.json.")
-    parser.add_argument("--metric", required=True, help="Primary metric column name (e.g. val_bpb, pass_at_1).")
-    parser.add_argument("--direction", choices=["lower", "higher"], required=True, help="Whether lower or higher metric is better.")
+    parser = argparse.ArgumentParser(description="Statistical auditor & power/MDE calculator for empirical ML & AI-agent experiment logs.")
+    parser.add_argument("--power-check", action="store_true", help="Run standalone pre-run power/MDE calculation instead of auditing a log file.")
+    parser.add_argument("--power-unit", choices=["seeds", "paired_items", "paired_binary", "kendall_pairs"], default="paired_binary")
+    parser.add_argument("--sample-size", type=int, default=None, help="Sample size (seeds per arm or paired items/pairs) for --power-check.")
+    parser.add_argument("--expected-effect", type=float, default=None, help="Target effect size for --power-check.")
+    parser.add_argument("--expected-sd", type=float, default=None, help="Expected std across seeds/items for --power-check.")
+    parser.add_argument("--baseline-rate", type=float, default=0.5, help="Baseline pass rate for paired_binary --power-check.")
+    parser.add_argument("--num-arms", type=int, default=1, help="Number of treatment arms (Holm/Bonferroni alpha=0.05/m) for --power-check.")
+    parser.add_argument("--template", choices=["paired_benchmark_ab", "pareto_efficiency_tost", "scaling_extrapolation", "mechanistic_intervention"], default="paired_benchmark_ab", help="Experiment audit template (default: paired_benchmark_ab).")
+    parser.add_argument("--input", default=None, help="Path to results.tsv, results.csv, or results.json.")
+    parser.add_argument("--metric", default=None, help="Primary metric column name (e.g. val_bpb, pass_at_1, latency_ms).")
+    parser.add_argument("--direction", choices=["lower", "higher"], default=None, help="Whether lower or higher metric is better.")
     parser.add_argument("--group-col", default=None, help="Grouping column name (default: 'condition', falls back to 'description').")
     parser.add_argument("--status-col", default=None, help="Status column name (default: 'status').")
     parser.add_argument("--baseline-label", default=None, help="Exact case-insensitive baseline label (default: 'baseline'; overrides is_baseline column when passed explicitly).")
@@ -1360,6 +1676,16 @@ def main() -> int:
     parser.add_argument("--guardrail-col", default=None, help="Optional guardrail metric column name.")
     parser.add_argument("--guardrail-direction", choices=["lower", "higher"], default=None, help="Better direction for guardrail metric.")
     parser.add_argument("--guardrail-max-regression", type=float, default=0.0, help="Allowed guardrail regression percent before warning.")
+    parser.add_argument("--quality-col", default=None, help="Quality metric column for --template pareto_efficiency_tost TOST non-inferiority gate.")
+    parser.add_argument("--quality-direction", choices=["lower", "higher"], default="higher", help="Better direction for --quality-col.")
+    parser.add_argument("--non-inferiority-margin", type=float, default=None, help="Allowed absolute quality drop margin for --template pareto_efficiency_tost.")
+    parser.add_argument("--scale-col", default=None, help="Scale column for --template scaling_extrapolation.")
+    parser.add_argument("--pred-col", default=None, help="Predicted metric column for --template scaling_extrapolation.")
+    parser.add_argument("--holdout-scale", type=float, default=None, help="Held-out minimum scale for --template scaling_extrapolation.")
+    parser.add_argument("--max-extrap-error", type=float, default=None, help="Pre-registered held-out MAE bound for --template scaling_extrapolation.")
+    parser.add_argument("--dose-col", default=None, help="Intervention strength/dose column for --template mechanistic_intervention.")
+    parser.add_argument("--expected-monotonicity", choices=["increasing", "decreasing"], default="increasing", help="Predicted dose-response direction for --template mechanistic_intervention.")
+    parser.add_argument("--min-spearman", type=float, default=0.80, help="Minimum signed Spearman rho for --template mechanistic_intervention.")
     parser.add_argument("--cost-col", default=None, help="Optional compute/API cost column (e.g. api_cost_usd, gpu_hours, tokens).")
     parser.add_argument("--cost-budget", type=float, default=None, help="Optional total cumulative spend cap for --cost-col.")
     parser.add_argument("--cost-parity-tol", type=float, default=0.10, help="Allowed treatment-over-baseline spend fraction (default: 0.10 = 10%%).")
@@ -1373,6 +1699,34 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="Output full report as JSON.")
     args = parser.parse_args()
 
+    if args.power_check:
+        if args.sample_size is None or args.expected_effect is None:
+            print("ERROR: --power-check requires --sample-size and --expected-effect.", file=sys.stderr)
+            return 2
+        try:
+            prep = compute_power_mde(
+                unit=args.power_unit,
+                sample_size=args.sample_size,
+                expected_effect=args.expected_effect,
+                expected_sd=args.expected_sd,
+                baseline_rate=args.baseline_rate,
+                num_treatment_arms=args.num_arms,
+            )
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(prep, indent=2))
+        else:
+            print(f"Power/MDE Check ({prep['unit']}, n={prep['sample_size']}, m={prep['num_treatment_arms']}, alpha={prep['effective_alpha']}):")
+            print(f"  SE={prep['se']} | df={prep['df']} | t_crit={prep['t_crit']} | MDE(80%)={prep['mde_80']}")
+            print(f"  Expected effect={prep['expected_effect']} | Estimated power={prep['estimated_power'] * 100:.1f}% | Min n for 80%={prep['min_n_for_80_power']}")
+        return 1 if prep["underpowered"] else 0
+
+    if not args.input or not args.metric:
+        print("ERROR: --input and --metric are required unless using --power-check.", file=sys.stderr)
+        return 2
+
     path = Path(args.input)
     if not path.exists():
         print(f"ERROR: file not found: {path}", file=sys.stderr)
@@ -1385,6 +1739,50 @@ def main() -> int:
         return 2
 
     ctrl_list = [c.strip() for c in args.control_labels.split(",") if c.strip()]
+
+    if args.template == "scaling_extrapolation":
+        if not args.scale_col or not args.pred_col or args.holdout_scale is None or args.max_extrap_error is None:
+            print("ERROR: --template scaling_extrapolation requires --scale-col, --pred-col, --holdout-scale, and --max-extrap-error.", file=sys.stderr)
+            return 2
+        srep = audit_scaling_extrapolation(
+            rows,
+            metric_col=args.metric,
+            scale_col=args.scale_col,
+            pred_col=args.pred_col,
+            holdout_scale=args.holdout_scale,
+            max_extrap_error=args.max_extrap_error,
+            status_col=args.status_col or "status",
+        )
+        if args.json:
+            print(json.dumps(srep, indent=2))
+        else:
+            print(f"Scaling Extrapolation Audit: {path} -> {srep['iteration_branch']} (holdout_mae={srep.get('holdout_mae')}, bound={args.max_extrap_error})")
+        return 1 if srep["errors"] else 0
+
+    if args.template == "mechanistic_intervention":
+        if not args.dose_col:
+            print("ERROR: --template mechanistic_intervention requires --dose-col.", file=sys.stderr)
+            return 2
+        mrep = audit_mechanistic_intervention(
+            rows,
+            metric_col=args.metric,
+            dose_col=args.dose_col,
+            expected_monotonicity=args.expected_monotonicity,
+            min_spearman=args.min_spearman,
+            group_col=args.group_col or "condition",
+            control_labels=ctrl_list,
+            status_col=args.status_col or "status",
+        )
+        if args.json:
+            print(json.dumps(mrep, indent=2))
+        else:
+            print(f"Mechanistic Intervention Audit: {path} -> {mrep['iteration_branch']} (Spearman rho={mrep.get('spearman_rho')})")
+        return 1 if mrep["errors"] else 0
+
+    if not args.direction:
+        print("ERROR: --direction (lower|higher) is required for paired_benchmark_ab and pareto_efficiency_tost.", file=sys.stderr)
+        return 2
+
     report = audit_rows(
         rows,
         metric_col=args.metric,
@@ -1414,6 +1812,59 @@ def main() -> int:
         paired_ci_lower=args.paired_ci_lower,
         include_discarded=args.include_discarded,
     )
+
+    if args.template == "pareto_efficiency_tost":
+        if not args.quality_col or args.non_inferiority_margin is None or args.non_inferiority_margin <= 0:
+            report["errors"].append(
+                "--template pareto_efficiency_tost requires --quality-col and positive --non-inferiority-margin."
+            )
+            report["iteration_branch"] = "BLOCKED_AUDIT_ERRORS"
+        elif not report["errors"] and report["best_condition"]:
+            # Quality non-inferiority: flip direction so "worse quality" = positive delta tested against non_superiority margin!
+            inv_dir = "lower" if args.quality_direction == "higher" else "higher"
+            qrep = audit_rows(
+                rows,
+                metric_col=args.quality_col,
+                direction=inv_dir,
+                group_col=args.group_col if args.group_col is not None else "condition",
+                group_col_explicit=args.group_col is not None,
+                status_col=args.status_col if args.status_col is not None else "status",
+                status_col_explicit=args.status_col is not None,
+                baseline_label=args.baseline_label if args.baseline_label is not None else "baseline",
+                baseline_label_explicit=args.baseline_label is not None,
+                baseline_regex=args.baseline_regex,
+                control_labels=ctrl_list,
+                target_arm=report["best_condition"],
+                item_col=args.item_col,
+                equivalence_margin=args.non_inferiority_margin,
+                expected_outcome="non_superiority",
+                fail_value=None,
+                deterministic_eval=args.deterministic_eval,
+                include_discarded=args.include_discarded,
+            )
+            report["quality_non_inferiority"] = {
+                "quality_col": args.quality_col,
+                "margin": args.non_inferiority_margin,
+                "tost_non_inferior": qrep["tost_equivalent"],
+                "branch": qrep["iteration_branch"],
+                "baseline_mean": qrep["baseline_mean"],
+                "best_mean": qrep["best_mean"],
+            }
+            if qrep["errors"]:
+                report["errors"].extend(qrep["errors"])
+                report["iteration_branch"] = "BLOCKED_AUDIT_ERRORS"
+            elif qrep["iteration_branch"] == "NULL_OR_NEGATIVE":
+                report["warnings"].append(
+                    f"Pareto efficiency quality violation: '{args.quality_col}' degraded beyond non-inferiority margin {args.non_inferiority_margin}."
+                )
+                if report["iteration_branch"] in ("STRONG_SUPPORT", "PARTIAL_OR_REGIME_SPECIFIC"):
+                    report["iteration_branch"] = "GUARDRAIL_OR_COST_REGRESSION"
+            elif qrep["iteration_branch"] != "STRONG_SUPPORT_EQUIVALENCE":
+                report["warnings"].append(
+                    f"Pareto efficiency quality non-inferiority underpowered/inconclusive on '{args.quality_col}' (margin={args.non_inferiority_margin})."
+                )
+                if report["iteration_branch"] == "STRONG_SUPPORT":
+                    report["iteration_branch"] = "INCONCLUSIVE_LOW_POWER"
 
     if args.json:
         print(json.dumps(report, indent=2))

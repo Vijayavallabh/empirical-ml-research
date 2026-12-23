@@ -1,73 +1,54 @@
-# Anti-Drift, First-Principles & Resource Reference Guide
+# Grand Objectives, SOTA Breakthroughs, Experiment Templates & Resources (v5.0.0)
 
 Treat user-stated compute, disk, API keys/USD caps, and timeline as ground truth. Shrink only the **apparatus**, never **question importance**.
 
-## 1. The 2×2 Hindsight-Obviousness Bar (Main & Workshop Orals)
+## 1. Grand Objectives Framework (Carried Across Every Stage, Turn & Basin)
+
+Before proposing any hypothesis, dynamically reconstruct (never pull from a preset menu!) the **glorious Grand Objectives** of the user's `interest_areas` and each emergent basin:
+- **`grand_objectives.historical_tried`:** The major north-star goals the field historically tried to achieve—what succeeded and compounded, and what hit a fundamental barrier or dead end.
+- **`grand_objectives.active_frontier`:** The ambitious north-star goals and SOTA ceilings researchers are trying to achieve *right now* (e.g., unbounded reliable test-time scaling, sub-quadratic long-context memory without accuracy loss, sample-efficient generalist control, gaming-proof evaluation, zero-shot physical generalization).
+- **Per-Basin & Per-Hypothesis Binding:** Every row of `emergent_basins.md` states which Grand Objective it serves, and every non-mundane hypothesis states `grand_objective_link`. If winning a test wouldn't matter to any Grand Objective of the field, kill it early!
+
+## 2. The 2×2 Hindsight-Obviousness Bar (Main & Workshop Orals)
 
 | | **Unnatural / Contrived in Hindsight** | **Natural & Inevitable in Hindsight (*"Of course!"*)** |
 | :--- | :--- | :--- |
 | **Obvious Ex Ante** | Boring patchwork — **KILL** | Trivial truism / local variation — **KILL** |
 | **Hard to See Ex Ante** | Baroque Rube Goldberg gimmick — **POSTER / KILL** | **SPOTLIGHT / ORAL SWEET SPOT** |
 
-- **Bisociation ≠ Frankenstein:** Reject same-subfield `"bolt X + Y"` remixes, 4-adjective stacks (`X-aware Y-gated Z`), and micro-percentile slices. Welcome structural bridges from unrelated fields that **delete** complexity (e.g., OS virtual-memory paging → PagedAttention; Psychometrics IRT → benchmark calibration; Control Lyapunov stability → generative policy rollouts).
-- **Niche Drift vs. Macro Question (Same Resources):** Don't tune *"entropy-gated reranking on bottom-10% medical QA"* when the same $150 API budget can test *"At equal API dollars, does multi-agent debate ever beat single-agent best-of-N without external verification?"*—or on a single 24 GB GPU, don't stack *"dual-stage cosine-weighted augmentation on one robotics sim"* when the same budget can test *"Does domain randomization fail strictly when contact dynamics cross a rigid-body friction discontinuity?"*
+- **No Bitter-Lesson Dogmatism:** Practical systems, architecture, optimization, and alignment breakthroughs (e.g., FlashAttention, LoRA, DPO, RoPE, CFG, Speculative Decoding, GQA, Muon) ARE top-tier NeurIPS/ICLR/ICML Orals. Record **`scaling_sensitivity_risk`** honestly rather than auto-killing every non-scale-only idea!
+- **Optional Cross-Disciplinary Bridges (Zero Quota):** Import distant-field invariants ONLY when they delete complexity or unlock a new capability (passing Metaphor-Strip, Complexity-Reduction/Unlock, and `donor_implied_prediction`). Never force decorative analogies to satisfy a checklist.
 
-## 2. Longitudinal Field Model (`field_model.md` vs `emergent_basins.md`), First-Principles & Concept-Space Search
+## 3. Contribution Archetypes (Including Unique SOTA Task Breakthroughs)
 
-Papers and blogs are **(1) instruments to reconstruct the field's deep physics and multi-era trajectory** and **(2) post-ideation reality, scoop, and historical dead-end anvils**—never raw ingredients to stitch into a 5-paper mashup. Before ideating, build two physically separate files across eras (`probe:trajectory`, `era_span >= 4` yrs): **`field_model.md`** (4 stripped conceptual layers ONLY — zero recent-paper citations or baselines) and **`emergent_basins.md`** (Emergent Basins & Citations/Baselines Table):
-1. **Core Problem Physics:** The domain-free mathematical/computational/physical object the field actually solves and its hard invariants/trade-offs.
-2. **Paradigm Arc (`Era 1 → Era 2 → Present`):** What wall broke each past paradigm, what crutch replaced it, and what is saturating/cracking now.
-3. **Scale & Bitter-Lesson Survival Ledger:** Which engineered heuristics died under 10× compute/data scaling vs. which general principles compounded.
-4. **Unspoken Era-1 Axioms:** Bedrock inherited premises so old that recent papers rarely state or question them.
-
-Classify every non-mundane hypothesis by its **`evolutionary_role`** (never a recent-paper remix):
-- **`natural_progression`:** Inevitable next structural step along the trajectory, or complete deletion of an obsolete Era-1/Era-2 crutch.
-- **`paradigm_shift`:** Breaks or reformulates an **`unspoken_era_axiom`** using first principles and a deep structural isomorphism from a completely unrelated discipline.
-- **`foundational_diagnostic`:** Decisive empirical falsification or measurement expose overturning a widely accepted consensus belief or benchmark foundation.
-
-Decompose field physics, debates, hypotheses, and results into **2–5 atomic assumptions** (`untested_linchpin` / `unspoken_era_axiom` must be atomic causal premises, never a `%` restatement of `H1`; `fragile_convention` states the inherited default with exact `if_false` polarity):
-- **`invariant`:** Hard math, physics, information-theoretic, or resource constraint.
-- **`verified`:** Directly backed by inspected full-text tables or audited runs.
-- **`untested_linchpin`:** Load-bearing premise in current debates whose test separates Spotlight/Oral from Poster.
-- **`fragile_convention`:** Inherited default/knob to **delete or invert**.
-- **`unspoken_era_axiom`:** Bedrock Era-1 premise taken for granted across recent papers—primary fuel for genuine paradigm shifts.
-
-**Title Distillation (`<=12` plain words):** Strip every `fragile_convention` and qualifier until only the core mechanism remains (e.g., *"Adaptive Multi-Persona Deliberation with Cost-Aware Reranking..."* → *"Multi-Agent Debate Fails Without External Verification"*; *"Hierarchical Physics-Aware Equivariant Graph Preconditioning..."* → *"Symmetry Constraints Hurt Surrogates Near Phase Boundaries"*).
-
-**Search in Concept Space, Not Buzzwords:** Strip method acronyms into domain-neutral `concept_primitive` + `target_assumption` probes before querying (e.g., `"offline RL conservative Q-learning"` → `out-of-support value extrapolation error under stationary behavioral coverage`, or `"multi-agent LLM debate"` → `correlated replica error amplification without external oracle`, catching both ML nulls and classical systems/control/statistics theorems).
-
-## 3. Multi-Source Grey-Lit Epistemic Guard (`--extra-sources`)
-
-| `source_type` | Scope (Domain-Agnostic — Active in User's `interest_areas`) | Epistemic Rule |
-| :--- | :--- | :--- |
-| `paper` | Venue proceedings, arXiv/preprints, cross-field classics | Mark `verified` only after reading full tables/limitations (`[FULL TEXT READ]`). |
-| `tech_report` | Frontier lab technical reports, model/system cards, institutional write-ups | Tag `[REPORT]`; mark `verified` only if methodology/splits are transparent, else `untested_linchpin`. |
-| `blog` | Researcher essays, engineering post-mortems, practitioner blogs | Tag `[BLOG / NON-PEER-REVIEWED]`; **NEVER mark `verified`** without independent empirical proof. |
-| `openreview` | OpenReview (or domain-equivalent review forums): reviews, rebuttals, rejected critiques, meta-reviews | Tag `[OPENREVIEW]`; prime fuel for critique balance and reviewer-objection anticipation. |
-| `repo_or_benchmark` | GitHub repos, benchmark issue trackers, contamination audits | Tag `[REPO]`; verify live commits, splits, and column schemas before locking `spec.json`. |
-
-## 4. Dynamic Bottom-Up Emergent Basins & Method-Blinded Ideation (Zero Static Taxonomies)
-
-**Never pre-invent basins or pull from preset domain tables before reading.**
-1. **Stage 1 (Longitudinal Unanchored Harvest):** Fan out parallel `FIELD_EVOLUTION_HISTORIAN` (`probe:trajectory`, `era_span >= 4` yrs) + `EXPLORATORY_LENS_SCOUT`s strictly by evidence lens (`probe:landscape`, `probe:bleeding_edge`, `probe:critique`, `probe:synonym`, `probe:reports_blogs`, `probe:openreview_repos`, plus `seed:<user_phrase>`).
-2. **Stage 2 (Bottom-Up Clustering + `field_model.md`):** Group the harvested corpus around empirical citation clusters, competing causal levers, and Pro-vs-Critique fault lines—situating each basin on the multi-era Paradigm Arc. Let **names and count emerge from the corpus**, tagging `"emergent_basins": [...]` on `>=70%` of sources (multi-label allowed) and verifying via `lit_harvest.py audit-corpus --input lit_clustered.json --mode emergent_basins`: **(1)** Distinct Causal Lever, **(2)** Independent Falsification, **(3)** Empirical Separation (`Jaccard < 0.7`, merge above `0.7`).
-3. **Stage 3 (Physical Method-Blinded Firewall):** Give `TRAJECTORY_EXTRAPOLATION_SYNTHESIS` and `PARADIGM_SHIFT_SYNTHESIS` ideators **ONLY stripped `field_model.md` (Layers 1–4) + verified distant-field invariants + `user_resources`**, physically withholding `emergent_basins.md`, `full_text_digests.md`, `lit_*.md`, and recent-paper method recipes so ideation cannot collapse into a 5-paper mashup.
-
-## 5. Contribution Archetypes, Resource Tiers & Track Bar
-
-Five universal claim shapes plus an optional agentic-systems archetype:
-
-| Archetype (Claim Shape) | Spotlight/Oral Signal | Fits Tight Budget? | Key Trap to Block |
+| Archetype | Spotlight/Oral Signal | Fits Tight Budget? | Key Trap to Block |
 | :--- | :--- | :--- | :--- |
-| `consensus_refutation` | Controlled falsification of a widely cited belief | Yes (CPU/API/1 GPU) | Untuned strawman baseline |
-| `evaluation_expose` | Counterfactual proof of metric/benchmark bias + fix | Yes (CPU/API/1 GPU) | Complaining without a validated fix |
+| **`sota_task_breakthrough`** | **Unique, clean capability setting SOTA on an important hard task serving a Grand Objective** | Small–Large | 5-paper patchwork, unmatched compute/data, or black-box number with no causal ablation |
 | `minimal_mechanism` | Drop-in simplification yielding large matched-compute gains | Medium (1 GPU) | Qualifier-stacked patchwork on 1 split |
-| `scaling_or_structural_law` | Predictable quantitative trade-off/phase transition | Small–Large | Noisy fit on `<4` scale points |
-| `cross_paradigm_unification` | One mechanism unifying separate subfields with predictions | Medium–Large | Verbal metaphor without predictions |
-| `agentic_systems_principle` *(optional — AI agents)* | Model-agnostic control/memory/budget law (`>=2` families) | Yes (API budget) | Unmatched API spend vs. best-of-N |
+| `scaling_or_structural_law` | Predictable out-of-range quantitative scaling law / phase transition | Small–Large | Fitting `<4` scale points or skipping held-out extrapolation |
+| `consensus_refutation` | Controlled falsification of a widely cited belief (incl. TOST nulls) | Yes (CPU/API/1 GPU) | Untuned strawman baseline |
+| `evaluation_expose` | Counterfactual proof of metric/benchmark bias + validated fix | Yes (CPU/API/1 GPU) | Complaining without a clean fix |
+| `cross_paradigm_unification` | One mechanism unifying separate subfields with concrete predictions | Medium–Large | Verbal metaphor without predictions |
+| `agentic_systems_principle` | Model-agnostic control/memory/budget law (`>=2` families) | Yes (API budget) | Unmatched API spend vs. best-of-N |
 
-- **CPU / API-only (`gpu_count=0`):** Forbid weight/gradient ops; check `arms * turns * tokens * tasks * seeds * 1.3_retry * price <= api_budget_usd`.
-- **Entry GPU (`<=8 GB`):** Compact scales (`<=100–350M`), scaling laws, eval audits, API-hybrids; forbid `>1B` fine-tuning or `>3B` unquantized inference.
-- **Consumer GPU (`12–24 GB`):** `10M–350M` from scratch, `<=1B` full FT, `<=7B` QLoRA.
-- **Datacenter (`>=40 GB` / multi-GPU):** All archetypes unlocked. **Tight disk (`<50 GB`):** stream datasets, keep single weights-only checkpoints (`fp16 ~2 GB/1B`, `AdamW ~16 GB/1B`).
-- **Track Bar:** `main_spotlight_oral` (default, top ~1–5% main track, full Stage-B generalization & failure boundaries) vs. `workshop_oral` (ONLY when explicitly targeting a workshop with `workshop_justification`, top ~5–15% workshop, same hindsight-obvious rigor).
+## 4. Four Native ML Experiment Templates (`experiment_template`)
+
+Pick the template that naturally fits the scientific claim (don't force scaling laws or systems speedups into an A/B accuracy mold!):
+
+| Template | When to Use | Required Spec Fields | Auditor Command (`audit_results_log.py`) |
+| :--- | :--- | :--- | :--- |
+| **`paired_benchmark_ab`** | SOTA task breakthroughs, agent loops, refutations, eval exposes | `strongest_baseline`, `key_control`, `popperian_implication_check`, `power_analysis` | Default (`--item-col`, `--control-labels`, `--equivalence-margin`) |
+| **`pareto_efficiency_tost`** | Systems/efficiency/inference speed/VRAM/cost breakthroughs (FlashAttention/LoRA/quantization) | `efficiency_metric`, `quality_guardrail_metric`, `non_inferiority_margin` | `--template pareto_efficiency_tost --metric <speed/cost> --direction lower --quality-col <acc> --non-inferiority-margin <m>` |
+| **`scaling_extrapolation`** | Scaling laws, compute-optimal frontiers, structural laws | `scale_points` (`>=4`), `extrapolation_target`, `extrapolation_error_bound` | `--template scaling_extrapolation --scale-col <N> --pred-col <pred> --holdout-scale <H> --max-extrap-error <e>` |
+| **`mechanistic_intervention`** | Toy-model causal circuits, activation patching, Grokking/Superposition | `causal_intervention`, `negative_control_intervention`, `dose_response_prediction` | `--template mechanistic_intervention --dose-col <alpha> --expected-monotonicity <inc/dec> --control-labels <ctrl>` |
+
+## 5. Pre-Run Power/MDE, Stage-A Proxy Validity & Resource Tiers
+
+- **Pre-Run Power / MDE (`power_analysis`):** Always check `audit_results_log.py --power-check` before running! `n = 3` stochastic training seeds with `m >= 2` arms (`Holm alpha = 0.025`, `Welch df = 2..4`) requires `t >= 3.5–6.2`, yielding `<30%` power for real `+2–4%` gains. Prefer **paired item-level designs (`--item-col`, `N >= 150–400`)** whenever evaluating benchmarks/agents, or increase seed count / target effect size until `estimated_power >= 70–80%`.
+- **Stage-A Proxy Validity (`proxy_validity_check`):** Explicitly justify why a mini-model (`gpt-4o-mini`, `100M` transformer) or subset won't trigger a false negative (emergence threshold not yet reached) or false positive (small-model quirk absent at frontier scale).
+- **Resource Tiers (Ground Truth):**
+  - **CPU / API-only (`gpu_count=0`):** Forbid weight/gradient ops; check `arms * items * seeds * 1.3_retry * price <= api_budget_usd`.
+  - **Entry GPU (`<=8 GB`):** Compact scales (`<=100–350M`), scaling laws, eval audits, mechanistic toy models; forbid `>1B` FT.
+  - **Consumer GPU (`12–24 GB`):** `10M–350M` from scratch, `<=1B` full FT, `<=7B` QLoRA.
+  - **Datacenter (`>=40 GB` / multi-GPU):** All archetypes & templates unlocked. **Tight disk (`<50 GB`):** stream datasets, keep single weights-only checkpoints (`fp16 ~2 GB/1B`, `AdamW ~16 GB/1B`).
+  - **Track Bar:** `main_spotlight_oral` (default, top ~1–5% main track) vs. `workshop_oral` (opt-in only with `workshop_justification`, top ~5–15% workshop).

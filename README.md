@@ -1,32 +1,33 @@
 # Empirical ML Spotlight Hypothesis Engine — Claude Code & Antigravity Plugin
 
-A focused, brutally honest, anti-drift **v4.1.0** plugin for **Claude Code** and **Google Antigravity** targeting **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** research (with `workshop_oral` strictly opt-in for workshops). You run experiments and write the paper yourself—the plugin builds a **longitudinal conceptual Field Model across eras, ideates method-blinded from first principles, trajectory, and diverse cross-disciplinary concepts (never recombining 5 recent papers), and runs closed-loop post-result learning**.
+A lean, brutally honest **v5.0.0** plugin for **Claude Code** and **Google Antigravity** targeting **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** research (with `workshop_oral` strictly opt-in for workshops). You run experiments and write the paper yourself—the plugin maps each field's **glorious Grand Objectives**, supports **unique SOTA task breakthroughs + 4 native ML experiment templates**, enforces **pre-run statistical power/MDE**, replaces correlated LLM-SAC vetoes with **1–2 DA Kill-Shot Memos + an explicit Human Decision Gate**, and runs **cause-typed post-result learning with 20–30 trace failure coding**.
 
-- **`ml-spotlight-hypothesis` (4 Stages + Recovery):** Starts from broad interest areas and stated ground-truth resources (no initial hypothesis, code, or pre-baked basin taxonomy). Uses multi-era papers + grey literature to reconstruct stripped **`field_model.md`** (*Core Problem Physics*, *Paradigm Arc*, *Bitter-Lesson Survivors*, *Unspoken Era-1 Axioms*) separately from **`emergent_basins.md`** (bottom-up emergent basins), deploys **method-blinded** trajectory/paradigm-shift + isolated ideators, stress-tests ideas on a recent-scoop + 5–10 yr historical dead-end anvil (`since_year: null` / `*:dead_end`), verifies live splits/repos/pricing before parallel DA + unanimous 2-chair SAC panels, and validates `spec.json`.
-- **`ml-result-iteration` (4 Steps):** Audits raw logs deterministically (exact Welch `df`/`p`, Holm-Bonferroni across arms and subgroups, negative controls, survivorship, paired bootstrap CIs, TOST equivalence, 10% spend parity), updates **`field_model.md`** (`trajectory_update`), atomic assumptions, and `distilled_title`, enforces a hard 2-round non-confirmed brake, and clears Round `k+1` `next_round_spec.json` on disjoint splits through parallel DA + unanimous SAC panels.
+- **`ml-spotlight-hypothesis` (Modes A & B, ~4–12 Calls):** Choose **Mode A** (*Broad-Interest Discovery* + optional Day-1 Data/Trace Probe) or **Mode B** (*Empirical-Anomaly / Hunch Fast-Track* skipping 40-paper waterfalls). Maps each field and emergent basin to its historical & active **Grand Objectives**, runs true tool-less **`ml-blinded-ideator` (`tools: []`)** alongside **`SOTA_BREAKTHROUGH_SYNTHESIS` / `ml-basin-ideator`**, checks recent scoops + 5–10 yr historical dead ends (`since_year: null` / `*:dead_end`) + live splits/pricing, verifies **Power/MDE** and **Stage-A proxy validity**, and delivers **1–2 DA Kill-Shot Memos** to your **Human Decision Gate**.
+- **`ml-result-iteration` (4 Steps + Mode C Fast-Path, ~3–6 Calls):** Audits raw logs across **4 native ML templates** (`paired_benchmark_ab`, `pareto_efficiency_tost`, `scaling_extrapolation`, `mechanistic_intervention`), enforces **20–30 trace failure coding** (`failure_trace_taxonomy` — fixing bugs first if `>=40%` `harness_bug`/`data_artifact`), tracks **Grand Objectives progress**, applies a **cause-typed anti-tunneling brake** (retiring basins on `>=2` mechanism falsifications or `>=40%` budget burn without punishing fixable engineering snags), and supports **Mode C Direct Stage-B Escalation** (~3–4 calls).
 
-## Core Anti-Drift Defenses
+## Core v5.0.0 Upgrades
 
-| Failure Mode | Built-In Defense |
+| Problem Solved | Built-In Design |
 | :--- | :--- |
-| Recent-paper mashups ("combine 5 latest papers") & snapshot blindness | **Longitudinal `field_model.md` + Method-Blinded Firewall:** Stage 1 includes `FIELD_EVOLUTION_HISTORIAN` (`probe:trajectory`, `era_span >= 4` yrs); Stage 2 builds *Core Problem Physics*, *Paradigm Arc*, *Bitter-Lesson Survivors*, and *Unspoken Era-1 Axioms*; Stage 3 runs `TRAJECTORY_EXTRAPOLATION` & `PARADIGM_SHIFT` ideators blind to recent-paper method recipes; Stage 4 runs historical dead-end + 5-Paper Mashup Kill Tests (`field_evolution_audit`, `evolutionary_role`). |
-| Pre-baked taxonomies & narrow buzzword search | **Zero-Taxonomy Dynamic Discovery (`scripts/lit_harvest.py`):** Stage 1 sweeps strictly by evidence lens (`probe:*`, `seed:*`) across multi-era papers + blogs/lab reports/OpenReview/repos (`--extra-sources`); Stage 2 clusters emergent basins bottom-up (`--mode emergent_basins`, Jaccard `< 0.7`) and probes unrelated disciplines unchained from stripped core-physics primitives. |
-| Single-thread simulated diversity & skimming | **4 Parallel Read-Only Subagent Roles (`agents/*.md`):** Dynamic parallel `ml-frontier-scout`s (historian / lenses / 2–3 full texts / distant disciplines / scoop+dead-end anvil / grounding), method-blinded & isolated `ml-basin-ideator`s (zero sibling visibility), 2–4 single-mission `ml-devils-advocate` panels, and 2-chair unanimous `ml-sac-reviewer` panels—audited in `subagent_coverage_audit`. |
-| Niche drift, bloated titles & Bitter-Lesson fragility | **First-Principles + 2×2 Hindsight-Obvious Bar:** Atomic `first_principles_assumptions` (incl. `unspoken_era_axiom`) bound via `target_assumption_ids`, `<=12`-word `distilled_title`, earned cross-disciplinary reformulations that delete complexity, and shrinking only *apparatus*—never *question importance*—within `Stage A + Stage B <= user_resources`. |
-| P-hacking, survivorship & same-basin tunneling | **Exact Stats + Hard 2-Round Brake (`scripts/audit_results_log.py`, `scripts/validate_hypothesis_spec.py`):** Unrounded Welch `df` (`t >= 2.78–4.30` at `n=3`), `m*k_sg` Holm-Bonferroni, `--fail-value` survivorship guards, disjoint `evaluation_split_id`, `trajectory_update`, and hard errors on `>=2` non-confirmed same-basin rounds or re-entering `abandoned_basins` / `abandoned_concept_primitives`. |
+| Aimless micro-gaps disconnected from what matters | **Grand Objectives Everywhere (`grand_objectives`):** Dynamically extracts historical & active north-star objectives per field and emergent basin; binds every hypothesis (`grand_objective_link`) and post-result round (`objective_progress_update`). |
+| Over-penalizing bold SOTA goals or systems/alignment wins | **`sota_task_breakthrough` + Lean `problem_grounding`:** First-class support for trying to be the best on a hard task (with fair parity + causal ablation) and honest `scaling_sensitivity_risk` (no Bitter-Lesson dogmatism killing FlashAttention/LoRA/DPO/Muon-class work). |
+| 40-subagent bureaucracy & correlated LLM-SAC paradox | **~4–12 Call Fleet + Human Decision Gate:** Cuts bloated subagent/schema tax in half, retires identical-LLM "SAC" vetoes, and delivers **1–2 surgical DA Kill-Shot Memos** (`ml-devils-advocate`) directly to `human_decision_gate`. |
+| Recent-paper mashups & honor-system blinding | **True Tool-Less `ml-blinded-ideator` (`tools: []`):** Receives ONLY an inline citation-free `problem_brief_blinded` with zero filesystem/web access and no forced basin tag. |
+| Underpowered `n=3` / `N=60` pilots & forced A/B mold | **Pure-Stdlib Power/MDE + 4 ML Templates:** Pre-run `--power-check` & `power_analysis` (`paired_binary`, `paired_items`, `seeds`, `kendall_pairs`), Stage-A `proxy_validity_check`, plus native `pareto_efficiency_tost`, `scaling_extrapolation`, and `mechanistic_intervention` auditing. |
+| Blind 2-round brake & hand-wavy error inspection | **Cause-Typed Brake + 20–30 Trace Coding:** Strikes increment only on mechanism falsifications (or `>=40%` burn without signal)—never on fixable engineering snags—paired with quantified `failure_trace_taxonomy`. |
 
 ## Layout
 
 ```text
 empirical-ml-research/
-├── .claude-plugin/          # Claude Code manifest & marketplace (v4.1.0)
-├── plugin.json              # Antigravity manifest (v4.1.0)
+├── .claude-plugin/          # Claude Code manifest & marketplace (v5.0.0)
+├── plugin.json              # Antigravity manifest (v5.0.0)
 ├── rules/AGENTS.md          # Always-on rules in Antigravity (<5 KB; mirrored in both SKILL.md files)
-├── agents/                  # 4 read-only roles: ml-frontier-scout, ml-basin-ideator, ml-devils-advocate, ml-sac-reviewer
+├── agents/                  # 4 lean roles: ml-frontier-scout, ml-blinded-ideator (tools: []), ml-basin-ideator, ml-devils-advocate
 ├── scripts/                 # Pure-stdlib tools: lit_harvest.py, validate_hypothesis_spec.py, audit_results_log.py
 ├── skills/
-│   ├── ml-spotlight-hypothesis/  # 4-Stage discovery + Recovery + references & spec-schema.json
-│   └── ml-result-iteration/      # 4-Step post-result learning + playbooks & next-round-spec-schema.json
+│   ├── ml-spotlight-hypothesis/  # Modes A & B + Recovery + references & lean spec-schema.json
+│   └── ml-result-iteration/      # 4-Step cause-typed learning + Mode C Stage-B + next-round-spec-schema.json
 └── tests/test_plugin.py     # Offline deterministic unit test suite
 ```
 
@@ -42,7 +43,7 @@ Update (separate commands work in both Bash and PowerShell):
 claude plugin marketplace update empirical-ml-research-marketplace
 claude plugin update empirical-ml-research@empirical-ml-research-marketplace
 ```
-Commands: `/empirical-ml-research:ml-spotlight-hypothesis`, `/empirical-ml-research:ml-result-iteration` | Agents: `empirical-ml-research:ml-frontier-scout`, `empirical-ml-research:ml-basin-ideator`, `empirical-ml-research:ml-devils-advocate`, `empirical-ml-research:ml-sac-reviewer`.
+Commands: `/empirical-ml-research:ml-spotlight-hypothesis`, `/empirical-ml-research:ml-result-iteration` | Agents: `empirical-ml-research:ml-frontier-scout`, `empirical-ml-research:ml-blinded-ideator`, `empirical-ml-research:ml-basin-ideator`, `empirical-ml-research:ml-devils-advocate`.
 
 **Google Antigravity:**
 ```bash
@@ -52,21 +53,23 @@ git clone https://github.com/Vijayavallabh/empirical-ml-research.git ~/.gemini/c
 # Windows PowerShell
 git clone https://github.com/Vijayavallabh/empirical-ml-research.git "$env:USERPROFILE\.gemini\config\plugins\empirical-ml-research"
 ```
-*(Antigravity loads `rules/AGENTS.md` always-on and spawns parallel subagents via `invoke_subagent`: `TypeName="self"` read-only+web for `ml-frontier-scout`, `TypeName="research"` for offline `ml-basin-ideator`, `ml-devils-advocate`, `ml-sac-reviewer`. Use `python` on Windows and `python3` on macOS/Linux.)*
 
 ## CLI & Validation (Bash & PowerShell Single-Line)
 
 ```bash
-# 1. Unanchored Stage-1 harvest (papers + grey-lit) & Stage-2 emergent basin audit
-python scripts/lit_harvest.py search --queries-file queries.json --extra-sources grey_lit.json --per-query 8 --snowball-top 4 --mode wide_scan --output lit_wide_scan.json --markdown-out lit_wide_scan.md
+# 1. Pre-run statistical Power/MDE check (pure stdlib)
+python scripts/audit_results_log.py --power-check --power-unit paired_binary --sample-size 250 --expected-effect 0.14 --baseline-rate 0.6 --num-arms 2
+
+# 2. Harvest multi-era papers + grey-lit (wide_scan, fast_track, emergent_basins, scoop_check)
+python scripts/lit_harvest.py search --queries-file queries.json --extra-sources grey_lit.json --per-query 6 --snowball-top 3 --mode wide_scan --output lit_wide_scan.json --markdown-out lit_wide_scan.md
 python scripts/lit_harvest.py audit-corpus --input lit_clustered.json --mode emergent_basins
 
-# 2. Validate specs & audit experiment logs
+# 3. Validate specs & audit logs across all 4 templates
 python scripts/validate_hypothesis_spec.py --input skills/ml-spotlight-hypothesis/references/spec-schema.json
 python scripts/validate_hypothesis_spec.py --input skills/ml-result-iteration/references/next-round-spec-schema.json
-python scripts/audit_results_log.py --input results.tsv --metric pass_at_1 --direction higher --control-labels dummy_control --subgroup-col domain --cost-col api_cost_usd --cost-budget 150 --fail-value 0.0
+python scripts/audit_results_log.py --template pareto_efficiency_tost --input results.csv --metric latency_ms --direction lower --quality-col accuracy --quality-direction higher --non-inferiority-margin 0.01
 
-# 3. Run test suite & strict Claude Code manifest validation
+# 4. Run full test suite & strict Claude Code manifest validation
 python -m unittest discover -s tests -v
 claude plugin validate --strict .
 claude plugin validate --strict .claude-plugin/plugin.json

@@ -1,31 +1,16 @@
 #!/usr/bin/env python3
-"""Deterministic validator for anti-drift Spotlight/Oral hypothesis & iteration specs.
+"""Lean, scientific validator (v5.0.0) for empirical ML & AI-agent hypothesis specs.
 
-Checks:
-1. Target track discipline ('main_spotlight_oral' default vs. explicit 'workshop_oral' requiring
-   'workshop_justification') + strict enums for grounding_mode, experiment_stage, and model_access.
-2. Spotlight/Oral caliber, Cross-Domain Synthesis & Hindsight-Obviousness checks:
-   - archetype, 1-sentence SAC significance pitch, concise hallway_pitch, optional structured or
-     substantive cross_domain_bridge (distinguishing bisociation from same-subfield mashups).
-   - Multi-basin & cross-domain diversity checks on Stage-3 ideation portfolios.
-   - Qualifier-stacking / patchwork / hyper-niche smell detector + anti-metaphor-salad check.
-   - Mandatory anti_niche_audit (including why_natural_in_hindsight) on test specs.
-3. Same-Test Prediction Rule: strict {up, down, flat} normalization, duplicate/empty-key rejection,
-   pairwise comparison over shared keys (all-pairs >=2 shared keys on test specs; same-basin +
-   mundane-baseline discrimination on orthogonal multi-basin Stage-3 ideation portfolios).
-4. Researcher-stated ground-truth resources ('user_resources'): validates types/non-negativity,
-   VRAM, GPU-hours, timeline_days wall-clock feasibility, disk space, API dollar cap, Stage A budget
-   share (respecting experiment_stage), declared APIs, and cumulative Stage A + Stage B spend (without
-   double-counting when experiment_stage == 'stage_b').
-5. Mandatory Literature Review, Stage-4 Scoop-Check, Fresh Parallel DA/SAC Panels, Subagent Coverage Audit
-   & Disjoint Split audits ('lit_review_audit', 'devils_advocate_audit', 'sac_review_audit',
-   'subagent_coverage_audit', 'evaluation_split_id').
-6. Hard Anti-Tunneling checks in 'iteration_context' (Rounds >= 2):
-   - Slug-normalized + fuzzy overlap checks against abandoned_basins, parent_basin, and
-     falsified_hypotheses (across hypothesis names, hallway_pitch, and one_sentence_hypothesis).
-   - Supports consecutive_non_confirmed_same_basin_rounds (resetting on Stage-A wins) and restricts
-     consensus_refutation_pivot strictly to parent_basin (never re-entering older abandoned_basins).
-7. Black-box vs. white-box access consistency with accurate local negation handling.
+Pure Python 3 stdlib (zero external dependencies). Enforces:
+- Ground-truth user_resources arithmetic (Stage A + Stage B <= limits; zero Stage-B double-count)
+- Pre-run exact small-sample power & MDE calculation (paired_binary, paired_items, seeds, kendall_pairs)
+- 4 native ML experiment templates (paired_benchmark_ab, scaling_extrapolation, pareto_efficiency_tost, mechanistic_intervention)
+- Grand Objectives & lean problem_grounding (historical_tried, active_frontier, 5-line baseline, scaling sensitivity)
+- Unique SOTA task breakthroughs (sota_task_breakthrough) + 6 core archetypes
+- Stage-A proxy_validity_check, black-box vs. white-box hardware contradictions, Same-Test {up, down, flat} matrix
+- Fresh DA Kill-Shot Memo audit (1-2 DAs) + explicit Human Decision Gate (replacing correlated LLM-SAC veto)
+- Cause-typed anti-tunneling brake (consecutive_mechanism_falsifications >= 2 OR >=40% budget burn),
+  structured failure_trace_taxonomy (20-30 coded traces), disjoint splits, and retired basin/concept guards.
 """
 
 import argparse
@@ -37,33 +22,51 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 VALID_TRACKS = {"main_spotlight_oral", "workshop_oral"}
-VALID_GROUNDING_MODES = {"full_text", "abstract_only"}
+VALID_ENTRY_MODES = {"broad_discovery", "fast_track_hunch", "stage_b_escalation", "post_result_iteration"}
+VALID_MODEL_ACCESS = {"black-box", "blackbox", "black_box", "open-weights", "open_weights", "openweights", "hybrid"}
+VALID_GROUNDING_MODES = {"full_text", "abstract_only", "user_provided", "day1_probe"}
 VALID_EXPERIMENT_STAGES = {"stage_a", "stage_b"}
-BLACK_BOX_ACCESS = {"black-box", "black_box", "blackbox", "api", "api-only", "api_only", "closed"}
-WHITE_BOX_ACCESS = {"white-box", "white_box", "whitebox", "open-weights", "open_weights", "open", "hybrid"}
-VALID_MODEL_ACCESS = BLACK_BOX_ACCESS | WHITE_BOX_ACCESS
-
+VALID_EXPERIMENT_TEMPLATES = {
+    "paired_benchmark_ab",
+    "scaling_extrapolation",
+    "pareto_efficiency_tost",
+    "mechanistic_intervention",
+}
 VALID_ARCHETYPES = {
+    "sota_task_breakthrough",
     "consensus_refutation",
+    "evaluation_expose",
     "minimal_mechanism",
     "scaling_or_structural_law",
-    "evaluation_expose",
     "cross_paradigm_unification",
     "agentic_systems_principle",
 }
-
 VALID_ASSUMPTION_KINDS = {
     "invariant",
     "verified",
     "untested_linchpin",
     "fragile_convention",
-    "unspoken_era_axiom",
+    "unspoken_axiom",
+    "unspoken_era_axiom",  # accepted legacy alias
 }
+TESTABLE_ASSUMPTION_KINDS = {"untested_linchpin", "fragile_convention", "unspoken_axiom", "unspoken_era_axiom"}
+VALID_HUMAN_DECISIONS = {"approved", "revise", "kill"}
+VALID_ROOT_CAUSE_TYPES = {"harness_bug", "data_artifact", "baseline_confound", "core_mechanism_failure"}
+VALID_ITERATION_OUTCOMES = {
+    "strong_support",
+    "strong_support_equivalence",
+    "partial_or_regime_specific",
+    "null_or_negative",
+    "inconclusive_low_power",
+    "guardrail_or_cost_regression",
+}
+CONFIRMED_OUTCOMES = {"strong_support", "strong_support_equivalence"}
+EMPTY_SENTINELS = {"none", "n/a", "na", "null", "nil", "tba", "-", "--", "unknown"}
 
-VALID_EVOLUTIONARY_ROLES = {
-    "natural_progression",
-    "paradigm_shift",
-    "foundational_diagnostic",
+PROBE_OR_META_BASIN_PREFIXES = {
+    "probe", "lens", "sweep", "seed", "channel",
+    "general", "unspecified", "critique", "negative", "synonym", "synonyms", "baseline",
+    "bridge", "cross_domain", "cross_domain_bridge", "distant_bridge", "distant_field", "analogy",
 }
 
 PAPER_MASHUP_PATTERNS = [
@@ -89,30 +92,6 @@ PAPER_MASHUP_PATTERNS = [
     ),
 ]
 
-VALID_ITERATION_OUTCOMES = {
-    "strong_support",
-    "strong_support_equivalence",
-    "partial_or_regime_specific",
-    "null_or_negative",
-    "inconclusive_low_power",
-    "guardrail_or_cost_regression",
-}
-
-CONFIRMED_OUTCOMES = {"strong_support", "strong_support_equivalence"}
-
-EMPTY_SENTINELS = {"none", "n/a", "na", "null", "nil", "tba", "-", "--", "unknown"}
-
-PROBE_OR_META_BASIN_PREFIXES = {
-    "probe", "lens", "sweep", "seed", "channel",
-    "general", "unspecified", "critique", "negative", "synonym", "synonyms", "baseline",
-    "bridge", "cross_domain", "cross_domain_bridge", "distant_bridge", "distant_field", "analogy",
-}
-
-SAC_NEGATION_RE = re.compile(
-    r"\b(?:not|no|reject(?:ed)?|revise|poster[\s-]?ceiling|niche[\s-]?local[\s-]?minimum|kill|fail(?:ed|s)?|hold|abandon)\b",
-    re.I,
-)
-
 REFUTATION_POLARITY_RE = re.compile(
     r"\b(?:fails?\s+to|does\s+not|do\s+not|no\s+better\s+than|no\s+(?:significant\s+)?gain|falsif\w*|refut\w*|disprov\w*|equivalent\s+to|matches|null\s+effect)\b",
     re.I,
@@ -137,12 +116,7 @@ WHITE_BOX_SOFT_PATTERNS = [
     (r"\bfine[\s-]?tun(e|ing)\b", "fine-tuning (verify API fine-tuning endpoint or open-weights model)"),
 ]
 
-# Pure AI-hype metaphors (avoiding literal scientific/critique terms like mirage/resonance/diffraction)
-METAPHOR_SMELL_PATTERNS = [
-    r"\bconstellation\b",
-    r"\bholographic\b",
-    r"\bfog injection\b",
-]
+METAPHOR_SMELL_PATTERNS = [r"\bconstellation\b", r"\bholographic\b", r"\bfog injection\b"]
 
 INCREMENTAL_PITCH_PATTERNS = [
     r"\bcombin(e|es|ing)\b.{0,40}\band\b",
@@ -162,49 +136,19 @@ NICHE_PATCHWORK_PATTERNS = [
 QUALIFIER_PREFIX_EXCLUDE = {
     "is", "are", "was", "were", "be", "been", "being", "not", "never",
     "well", "poorly", "highly", "strongly", "weakly", "mostly", "often", "usually",
-    "data", "physics", "l1", "l2",
+    "data", "physics", "l1", "l2", "execution", "test", "verifier",
 }
 QUALIFIER_SUFFIX_RE = re.compile(
     r"\b([a-z0-9]+)[\s-](aware|guided|gated|driven|conditioned|isolated|enhanced|regularized|informed|modulated)\b",
     re.I,
 )
 
-PLACEHOLDER_PATTERNS = [
-    r"\bTBD\b",
-    r"\bTODO\b",
-    r"\bFIXME\b",
-    r"\bXXX\b",
-    r"\[INSERT[^\]]*\]",
-    r"\[PLACEHOLDER[^\]]*\]",
-]
+PLACEHOLDER_PATTERNS = [r"\bTBD\b", r"\bTODO\b", r"\bFIXME\b", r"\bXXX\b", r"\[INSERT[^\]]*\]", r"\[PLACEHOLDER[^\]]*\]"]
 
 DIRECTION_MAP = {
-    "+": "up",
-    "up": "up",
-    "increase": "up",
-    "increases": "up",
-    "higher": "up",
-    "improve": "up",
-    "improves": "up",
-    "positive": "up",
-    "gain": "up",
-    "-": "down",
-    "down": "down",
-    "decrease": "down",
-    "decreases": "down",
-    "lower": "down",
-    "degrade": "down",
-    "degrades": "down",
-    "negative": "down",
-    "drop": "down",
-    "0": "flat",
-    "flat": "flat",
-    "null": "flat",
-    "none": "flat",
-    "unchanged": "flat",
-    "no change": "flat",
-    "no_change": "flat",
-    "neutral": "flat",
+    "+": "up", "up": "up", "increase": "up", "increases": "up", "higher": "up", "improve": "up", "improves": "up", "positive": "up", "gain": "up",
+    "-": "down", "down": "down", "decrease": "down", "decreases": "down", "lower": "down", "degrade": "down", "degrades": "down", "negative": "down", "drop": "down",
+    "0": "flat", "flat": "flat", "null": "flat", "none": "flat", "unchanged": "flat", "no change": "flat", "no_change": "flat", "neutral": "flat",
 }
 
 NEGATION_WORDS = re.compile(
@@ -221,34 +165,179 @@ NEGATION_BRIDGE_WORDS = {
 }
 PRONOUN_SUBJECT_BREAK_WORDS = {"we", "i", "it", "they", "this", "that"}
 NOUN_SUBJECT_BREAK_WORDS = {"model", "models", "method", "agent", "agents", "system"}
-
 STOPWORDS = {
     "a", "an", "the", "of", "for", "on", "in", "to", "with", "by", "and", "or",
     "is", "are", "via", "using", "across", "only", "that", "from", "into",
 }
 
 
+# --- Pure-stdlib exact Student-t CDF / inverse-t & Pre-Run Power/MDE ---
+
+def _betacf(a: float, b: float, x: float) -> float:
+    fpmin = 1.0e-300
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    d = 1.0 / (fpmin if abs(d) < fpmin else d)
+    h = d
+    for m in range(1, 201):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        d = 1.0 / (fpmin if abs(d) < fpmin else d)
+        c = 1.0 + aa / c
+        c = fpmin if abs(c) < fpmin else c
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        d = 1.0 / (fpmin if abs(d) < fpmin else d)
+        c = 1.0 + aa / c
+        c = fpmin if abs(c) < fpmin else c
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 3.0e-12:
+            break
+    return h
+
+
+def _betainc(a: float, b: float, x: float) -> float:
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    bt = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1.0 - x))
+    if x < (a + 1.0) / (a + b + 2.0):
+        return bt * _betacf(a, b, x) / a
+    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+
+
+def _student_t_two_sided_p(t_abs: float, df: float) -> float:
+    if not math.isfinite(t_abs) or not math.isfinite(df) or df <= 0.0:
+        return 1.0
+    t_abs = abs(t_abs)
+    if t_abs == 0.0:
+        return 1.0
+    if df > 1e5:
+        return math.erfc(t_abs / math.sqrt(2.0))
+    return min(max(_betainc(0.5 * df, 0.5, df / (df + t_abs * t_abs)), 0.0), 1.0)
+
+
+def _student_t_cdf(t_val: float, df: float) -> float:
+    p_two = _student_t_two_sided_p(abs(t_val), df)
+    return (1.0 - 0.5 * p_two) if t_val >= 0.0 else (0.5 * p_two)
+
+
+def _student_t_crit(df: float, alpha: float = 0.05) -> float:
+    lo, hi = 0.0, 2.0
+    while _student_t_two_sided_p(hi, df) > alpha and hi < 1e12:
+        hi *= 2.0
+    for _ in range(70):
+        mid = 0.5 * (lo + hi)
+        if _student_t_two_sided_p(mid, df) > alpha:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def compute_power_mde(cfg: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], List[str]]:
+    errs: List[str] = []
+    unit = _scalar_str(cfg.get("unit"), "first_experiment.power_analysis.unit", errs).lower()
+    if unit not in {"seeds", "paired_items", "paired_binary", "kendall_pairs"}:
+        errs.append("first_experiment.power_analysis.unit must be one of ['kendall_pairs', 'paired_binary', 'paired_items', 'seeds'].")
+    n = cfg.get("sample_size")
+    if type(n) is not int or n < 2:
+        errs.append(f"first_experiment.power_analysis.sample_size={n!r}; expected integer >= 2.")
+    eff = _num(cfg.get("expected_effect"))
+    if eff is None or eff <= 0.0:
+        errs.append(f"first_experiment.power_analysis.expected_effect={cfg.get('expected_effect')!r}; expected positive number.")
+    sd = _num(cfg.get("expected_sd")) if cfg.get("expected_sd") is not None else None
+    if unit in {"seeds", "paired_items"} and (sd is None or sd <= 0.0):
+        errs.append(f"first_experiment.power_analysis.expected_sd (> 0) is required for unit='{unit}'.")
+    p0 = _num(cfg.get("baseline_rate")) if cfg.get("baseline_rate") is not None else 0.5
+    if p0 is None or not (0.0 < p0 < 1.0):
+        errs.append(f"first_experiment.power_analysis.baseline_rate={cfg.get('baseline_rate')!r}; expected number in (0, 1).")
+    m_arms = cfg.get("num_treatment_arms", 1)
+    if type(m_arms) is not int or m_arms < 1:
+        errs.append(f"first_experiment.power_analysis.num_treatment_arms={m_arms!r}; expected positive integer.")
+    if errs:
+        return None, errs
+
+    assert isinstance(n, int) and eff is not None and p0 is not None and isinstance(m_arms, int)
+    eff_alpha = 0.05 / float(m_arms)
+
+    def _se_df(sz: int) -> Tuple[float, float]:
+        if unit == "seeds":
+            assert sd is not None
+            return sd * math.sqrt(2.0 / float(sz)), float(max(1, 2 * (sz - 1)))
+        if unit == "paired_items":
+            assert sd is not None
+            return sd / math.sqrt(float(sz)), float(max(1, sz - 1))
+        if unit == "paired_binary":
+            sd_b = sd if (sd is not None and sd > 0.0) else math.sqrt(min(1.0, 2.0 * p0 * (1.0 - p0)))
+            return sd_b / math.sqrt(float(sz)), float(max(1, sz - 1))
+        var_k = (4.0 * (2.0 * sz + 5.0)) / (9.0 * sz * max(1.0, float(sz - 1)))
+        return math.sqrt(var_k), float(max(1, sz - 1))
+
+    se, df = _se_df(n)
+    t_crit = _student_t_crit(df, eff_alpha)
+    t_pow = _student_t_crit(df, 0.40)  # one-sided 0.20 -> 80% power
+    mde_80 = (t_crit + t_pow) * se
+    ncp = eff / se if se > 0 else float("inf")
+    est_power = min(max((1.0 - _student_t_cdf(t_crit - ncp, df)) + _student_t_cdf(-t_crit - ncp, df), 0.0), 1.0)
+
+    min_n = n
+    if est_power < 0.80:
+        lo_n, hi_n = n, max(n * 2, 10)
+        while hi_n < 100000:
+            s_h, d_h = _se_df(hi_n)
+            tc_h = _student_t_crit(d_h, eff_alpha)
+            nc_h = eff / s_h
+            if (1.0 - _student_t_cdf(tc_h - nc_h, d_h)) + _student_t_cdf(-tc_h - nc_h, d_h) >= 0.80:
+                break
+            lo_n, hi_n = hi_n, hi_n * 2
+        while lo_n + 1 < hi_n:
+            mid_n = (lo_n + hi_n) // 2
+            s_m, d_m = _se_df(mid_n)
+            tc_m = _student_t_crit(d_m, eff_alpha)
+            nc_m = eff / s_m
+            if (1.0 - _student_t_cdf(tc_m - nc_m, d_m)) + _student_t_cdf(-tc_m - nc_m, d_m) >= 0.80:
+                hi_n = mid_n
+            else:
+                lo_n = mid_n
+        min_n = hi_n
+
+    return {
+        "unit": unit,
+        "sample_size": n,
+        "num_treatment_arms": m_arms,
+        "effective_alpha": round(eff_alpha, 6),
+        "se": round(se, 6),
+        "expected_effect": round(eff, 6),
+        "mde_80": round(mde_80, 6),
+        "estimated_power": round(est_power, 4),
+        "min_n_for_80_power": min_n,
+    }, []
+
+
+# --- Helpers ---
+
 def _text(val: Any) -> str:
-    """Extract clean prose text; rejects raw booleans/numbers so numeric values cannot pass prose fields."""
     if val is None or isinstance(val, (bool, int, float)):
         return ""
     if isinstance(val, str):
         return val.strip()
     if isinstance(val, list):
         parts = [_text(x) for x in val]
-        parts = [p for p in parts if p]
-        return "; ".join(parts)
+        return "; ".join(p for p in parts if p)
     if isinstance(val, dict):
         parts = [_text(v) for v in val.values()]
-        parts = [p for p in parts if p]
-        return "; ".join(parts)
+        return "; ".join(p for p in parts if p)
     return ""
 
 
 def _num(val: Any) -> Optional[float]:
-    if val is None or isinstance(val, bool):
-        return None
-    if not isinstance(val, (int, float)):
+    if val is None or isinstance(val, bool) or not isinstance(val, (int, float)):
         return None
     f = float(val)
     return f if math.isfinite(f) else None
@@ -267,9 +356,11 @@ def _content_tokens(text: str) -> Set[str]:
 
 
 def _jaccard(a: Set[str], b: Set[str]) -> float:
-    if not a or not b:
-        return 0.0
-    return len(a & b) / len(a | b)
+    return (len(a & b) / len(a | b)) if (a and b) else 0.0
+
+
+def _overlap_coeff(a: Set[str], b: Set[str]) -> float:
+    return (len(a & b) / min(len(a), len(b))) if (a and b) else 0.0
 
 
 def _scalar_str(val: Any, field_label: str, errors: List[str]) -> str:
@@ -279,12 +370,6 @@ def _scalar_str(val: Any, field_label: str, errors: List[str]) -> str:
         errors.append(f"{field_label} must be a string, got {type(val).__name__}.")
         return ""
     return val.strip()
-
-
-def _overlap_coeff(a: Set[str], b: Set[str]) -> float:
-    if not a or not b:
-        return 0.0
-    return len(a & b) / min(len(a), len(b))
 
 
 def _check_placeholders(field_label: str, text: str, errors: List[str], reject_sentinels: bool = True) -> None:
@@ -301,10 +386,8 @@ def _check_placeholders(field_label: str, text: str, errors: List[str], reject_s
 def _find_qualifier_compounds(text: str) -> Set[str]:
     found: Set[str] = set()
     for m in QUALIFIER_SUFFIX_RE.finditer(text or ""):
-        prefix = m.group(1).lower()
-        if prefix in QUALIFIER_PREFIX_EXCLUDE:
-            continue
-        found.add(m.group(0).lower())
+        if m.group(1).lower() not in QUALIFIER_PREFIX_EXCLUDE:
+            found.add(m.group(0).lower())
     return found
 
 
@@ -333,7 +416,6 @@ def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> Lis
                                 has_subject_break = True
                                 break
                     if not has_subject_break:
-                        # Action verb stays negated if directly after negation, bridge words, or coordinated via 'or'/'and'
                         unnegated_action = False
                         seen_non_bridge_noun = False
                         for i, tok in enumerate(after_tokens):
@@ -359,9 +441,7 @@ def _is_probe_or_meta_basin(raw: str) -> bool:
     s = (raw or "").strip().lower()
     if not s:
         return False
-    prefix = _norm_slug(s.split(":", 1)[0])
-    full_slug = _norm_slug(s)
-    return prefix in PROBE_OR_META_BASIN_PREFIXES or full_slug in PROBE_OR_META_BASIN_PREFIXES
+    return _norm_slug(s.split(":", 1)[0]) in PROBE_OR_META_BASIN_PREFIXES or _norm_slug(s) in PROBE_OR_META_BASIN_PREFIXES
 
 
 def _validate_user_resources(user_resources: Any, errors: List[str], warnings: List[str]) -> Optional[Dict[str, Any]]:
@@ -370,7 +450,6 @@ def _validate_user_resources(user_resources: Any, errors: List[str], warnings: L
     if not isinstance(user_resources, dict):
         errors.append("'user_resources' must be a JSON object containing researcher-stated resource limits.")
         return None
-
     gc = user_resources.get("gpu_count")
     if gc is not None and (type(gc) is not int or gc < 0):
         errors.append(f"user_resources.gpu_count={gc!r}; expected non-negative integer.")
@@ -402,938 +481,689 @@ def _check_resource_estimate(
         errors.append(f"{label}.resource_estimate must be a JSON object.")
         return None
 
-    min_vram = _num(est.get("min_vram_gb"))
-    gpu_hrs = _num(est.get("gpu_hours"))
-    disk_gb = _num(est.get("disk_gb"))
-    api_usd = _num(est.get("api_cost_usd"))
-    req_apis = est.get("required_apis", [])
+    parsed: Dict[str, Optional[float]] = {k: None for k in ("min_vram_gb", "gpu_hours", "disk_gb", "api_cost_usd")}
+    for k in ("min_vram_gb", "gpu_hours", "disk_gb", "api_cost_usd"):
+        if k in est and est[k] is not None:
+            v = _num(est[k])
+            if v is None or v < 0:
+                errors.append(f"{label}.resource_estimate.{k} must be a non-negative finite number, got {est[k]!r}.")
+            else:
+                parsed[k] = v
 
-    for fname, fval in [
-        ("min_vram_gb", min_vram),
-        ("gpu_hours", gpu_hrs),
-        ("disk_gb", disk_gb),
-        ("api_cost_usd", api_usd),
-    ]:
-        if est.get(fname) is not None and (fval is None or fval < 0):
-            errors.append(f"{label}.resource_estimate.{fname} must be a non-negative finite number.")
-
-    clean_req_apis: List[str] = []
+    req_apis = est.get("required_apis")
     if req_apis is not None:
-        if not isinstance(req_apis, list):
-            errors.append(f"{label}.resource_estimate.required_apis must be a list of API names.")
-        else:
-            for item in req_apis:
-                if not isinstance(item, str) or not item.strip():
-                    errors.append(f"{label}.resource_estimate.required_apis contains non-string or empty entry ({item!r}).")
-                else:
-                    clean_req_apis.append(item.strip().upper())
+        if not isinstance(req_apis, list) or any(not isinstance(a, str) or not a.strip() for a in req_apis):
+            errors.append(f"{label}.resource_estimate.required_apis must be a list of non-empty API name strings.")
+            req_apis = None
 
-    parsed = {"min_vram_gb": min_vram, "gpu_hours": gpu_hrs, "disk_gb": disk_gb, "api_cost_usd": api_usd}
-    if not isinstance(user_resources, dict):
+    if not user_resources:
         return parsed
 
-    gpu_count_raw = user_resources.get("gpu_count")
-    gpu_count = gpu_count_raw if type(gpu_count_raw) is int else None
-    avail_vram = _num(user_resources.get("max_vram_gb"))
-    gpu_hrs_budget = _num(user_resources.get("gpu_hours_budget"))
-    disk_budget_gb = _num(user_resources.get("disk_budget_gb"))
-    api_budget = _num(user_resources.get("api_budget_usd"))
+    gpu_count = user_resources.get("gpu_count")
+    max_vram = _num(user_resources.get("max_vram_gb"))
+    gpu_hours_cap = _num(user_resources.get("gpu_hours_budget"))
+    disk_cap = _num(user_resources.get("disk_budget_gb"))
+    api_cap = _num(user_resources.get("api_budget_usd"))
     timeline_days = _num(user_resources.get("timeline_days"))
     avail_apis_raw = user_resources.get("available_apis")
-    avail_apis: Optional[Set[str]] = (
-        {a.strip().upper() for a in avail_apis_raw if isinstance(a, str) and a.strip()}
-        if isinstance(avail_apis_raw, list)
-        else None
-    )
+    avail_apis = {a.strip().upper() for a in avail_apis_raw} if isinstance(avail_apis_raw, list) else None
 
-    if min_vram is not None and min_vram > 0:
-        if gpu_count is not None and gpu_count <= 0:
-            errors.append(
-                f"Compute feasibility violation ({label}): requires {min_vram} GB VRAM, but user_resources has gpu_count=0."
-            )
-        elif avail_vram is None:
-            warnings.append(f"Unspecified VRAM limit ({label}): requires {min_vram} GB VRAM, but user_resources.max_vram_gb is unset.")
-        elif min_vram > avail_vram:
-            errors.append(
-                f"Compute feasibility violation ({label}): requires {min_vram} GB VRAM, exceeding stated max_vram_gb={avail_vram}."
-            )
-
-    if gpu_hrs is not None and gpu_hrs > 0:
-        if gpu_count is not None and gpu_count <= 0:
-            errors.append(
-                f"Compute feasibility violation ({label}): requires {gpu_hrs} GPU-hours, but user_resources has gpu_count=0."
-            )
-        else:
-            if gpu_hrs_budget is None:
-                warnings.append(f"Unspecified GPU-hours budget ({label}): requires {gpu_hrs} GPU-hours, but user_resources.gpu_hours_budget is unset.")
-            elif gpu_hrs > gpu_hrs_budget:
+    if parsed["min_vram_gb"] is not None and parsed["min_vram_gb"] > 0:
+        if gpu_count == 0:
+            errors.append(f"Resource violation ({label}): requires {parsed['min_vram_gb']} GB VRAM, but user_resources.gpu_count == 0.")
+        elif max_vram is not None and parsed["min_vram_gb"] > max_vram:
+            errors.append(f"Resource violation ({label}): min_vram_gb={parsed['min_vram_gb']} exceeds user_resources.max_vram_gb={max_vram}.")
+    if parsed["gpu_hours"] is not None and parsed["gpu_hours"] > 0:
+        if gpu_count == 0:
+            errors.append(f"Resource violation ({label}): requires {parsed['gpu_hours']} GPU-hours, but user_resources.gpu_count == 0.")
+        elif gpu_hours_cap is not None and parsed["gpu_hours"] > gpu_hours_cap:
+            errors.append(f"Resource violation ({label}): gpu_hours={parsed['gpu_hours']} exceeds user_resources.gpu_hours_budget={gpu_hours_cap}.")
+        if isinstance(gpu_count, int) and gpu_count > 0 and timeline_days is not None and timeline_days > 0:
+            max_wall = gpu_count * timeline_days * 24.0
+            if parsed["gpu_hours"] > max_wall:
                 errors.append(
-                    f"Compute budget violation ({label}): requires {gpu_hrs} GPU-hours, exceeding stated gpu_hours_budget={gpu_hrs_budget}."
+                    f"Timeline infeasibility ({label}): gpu_hours={parsed['gpu_hours']} exceeds wall-clock capacity ({max_wall:.1f} GPU-hours)."
                 )
-            elif is_stage_a and gpu_hrs_budget > 0 and gpu_hrs > 0.25 * gpu_hrs_budget:
-                warnings.append(
-                    f"Oversized Stage A kill test ({label}): uses {gpu_hrs}/{gpu_hrs_budget} GPU-hours (>25% of budget); shrink Stage A to <=10-15%."
-                )
-            if gpu_count is not None and gpu_count > 0 and timeline_days is not None and timeline_days >= 0:
-                max_wall_gpu_hrs = gpu_count * timeline_days * 24.0
-                if gpu_hrs > max_wall_gpu_hrs:
-                    errors.append(
-                        f"Timeline infeasibility ({label}): {gpu_hrs} GPU-hours exceeds physical wall-clock capacity ({gpu_count} GPU(s) x {timeline_days} days x 24h = {max_wall_gpu_hrs:.1f} GPU-hours)."
-                    )
-
-    if disk_gb is not None and disk_gb > 0:
-        if disk_budget_gb is None:
-            warnings.append(f"Unspecified disk budget ({label}): estimates {disk_gb} GB, but user_resources.disk_budget_gb is unset.")
-        elif disk_gb > disk_budget_gb:
-            errors.append(
-                f"Disk space violation ({label}): estimated {disk_gb} GB exceeds stated disk_budget_gb={disk_budget_gb} GB."
-            )
-
-    if api_usd is not None and api_usd > 0:
-        if api_budget is None:
+    if parsed["disk_gb"] is not None and disk_cap is not None and parsed["disk_gb"] > disk_cap:
+        errors.append(f"Resource violation ({label}): disk_gb={parsed['disk_gb']} exceeds user_resources.disk_budget_gb={disk_cap}.")
+    if parsed["api_cost_usd"] is not None:
+        if api_cap is not None and parsed["api_cost_usd"] > api_cap:
+            errors.append(f"Resource violation ({label}): api_cost_usd=${parsed['api_cost_usd']:.2f} exceeds user_resources.api_budget_usd=${api_cap:.2f}.")
+        elif is_stage_a and api_cap is not None and api_cap > 0 and parsed["api_cost_usd"] > 0.25 * api_cap:
             warnings.append(
-                f"Unspecified API budget ({label}): spec estimates ${api_usd:.2f}, but user_resources.api_budget_usd is unset."
+                f"Stage A pilot API cost (${parsed['api_cost_usd']:.2f}) exceeds 25% of api_budget_usd (${api_cap:.2f}); keep Stage A <= 10-15%."
             )
-        elif api_usd > api_budget:
-            errors.append(
-                f"API budget violation ({label}): estimated ${api_usd:.2f} exceeds stated api_budget_usd=${api_budget:.2f}."
-            )
-        elif is_stage_a and api_budget > 0 and api_usd > 0.25 * api_budget:
-            warnings.append(
-                f"Oversized Stage A API spend ({label}): uses ${api_usd:.2f}/${api_budget:.2f} (>25% of API budget); shrink Stage A kill test."
-            )
-
-    if clean_req_apis:
-        if avail_apis is None:
-            warnings.append(
-                f"Unverified API keys ({label}): requires {clean_req_apis}, but user_resources.available_apis is unset."
-            )
-        else:
-            missing = [a for a in clean_req_apis if a not in avail_apis]
-            if missing:
-                errors.append(
-                    f"Missing API key(s) ({label}): requires {missing}, not listed in user_resources.available_apis."
-                )
-
+    if is_stage_a and parsed["gpu_hours"] is not None and gpu_hours_cap is not None and gpu_hours_cap > 0 and parsed["gpu_hours"] > 0.25 * gpu_hours_cap:
+        warnings.append(f"Stage A pilot GPU-hours ({parsed['gpu_hours']}) exceeds 25% of gpu_hours_budget ({gpu_hours_cap}); keep Stage A <= 10-15%.")
+    if req_apis and avail_apis is not None:
+        missing = sorted({a.strip().upper() for a in req_apis} - avail_apis)
+        if missing:
+            errors.append(f"Missing API credentials ({label}): requires {missing}, not in user_resources.available_apis.")
     return parsed
 
 
 def _check_falsified_overlap(
     field_label: str,
-    text: str,
+    claim_text: str,
     falsified_names: Set[str],
     falsified_token_sets: List[Tuple[str, Set[str]]],
     errors: List[str],
     allow_refutation_inversion: bool = False,
 ) -> None:
-    if not text:
+    if not claim_text or (not falsified_names and not falsified_token_sets):
         return
-    nk = _norm_key(text)
-    if nk in falsified_names:
-        errors.append(
-            f"{field_label}: repeats previously falsified hypothesis '{text}' from iteration_context.falsified_hypotheses."
-        )
+    if allow_refutation_inversion and REFUTATION_POLARITY_RE.search(claim_text):
         return
-    toks = _content_tokens(text)
-    new_is_refut = bool(REFUTATION_POLARITY_RE.search(text))
-    for old_name, old_toks in falsified_token_sets:
-        jacc = _jaccard(toks, old_toks)
-        if (len(toks) >= 3 and jacc >= 0.65) or (len(toks) >= 2 and jacc >= 0.75):
-            old_is_refut = bool(REFUTATION_POLARITY_RE.search(old_name))
-            if allow_refutation_inversion and (new_is_refut != old_is_refut):
-                continue
-            errors.append(
-                f"{field_label}: '{text}' closely repeats falsified hypothesis '{old_name}' (high token overlap={jacc:.2f}); pivot substantially."
-            )
+    norm = _norm_key(claim_text)
+    if norm in falsified_names:
+        errors.append(f"{field_label} repeats previously falsified hypothesis '{claim_text}'.")
+        return
+    toks = _content_tokens(claim_text)
+    if len(toks) < 3:
+        return
+    for raw_f, f_toks in falsified_token_sets:
+        if len(f_toks) >= 3 and (_jaccard(toks, f_toks) >= 0.65 or _overlap_coeff(toks, f_toks) >= 0.80):
+            errors.append(f"{field_label} closely repeats previously falsified hypothesis '{raw_f}'.")
             return
 
 
-def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
+def validate_spec(spec: Any) -> Dict[str, Any]:
     errors: List[str] = []
     warnings: List[str] = []
+    power_report: Optional[Dict[str, Any]] = None
 
     if not isinstance(spec, dict):
-        return ["Top-level spec must be a JSON object."], []
+        return {"errors": ["Spec root must be a JSON object."], "warnings": [], "power_report": None}
 
     has_hypotheses = "hypotheses" in spec and spec["hypotheses"] is not None
     has_experiment = "first_experiment" in spec and spec["first_experiment"] is not None
     if not has_hypotheses and not has_experiment:
-        errors.append("Spec is empty: provide 'hypotheses' (Stage 3) and/or 'first_experiment' (Stage 4 / Iteration Step 3).")
-        return errors, warnings
-
+        errors.append("Spec must contain at least 'hypotheses' (Stage-3 candidates) or 'first_experiment' (Stage-4/Iteration test spec).")
     if has_experiment and not has_hypotheses:
-        errors.append("Test spec with 'first_experiment' must also include 'hypotheses' (with competing/mundane baselines and Same-Test Prediction Matrix).")
+        errors.append("Test spec with 'first_experiment' must also include 'hypotheses' (at least 1 substantive hypothesis + 1 mundane baseline).")
 
-    # 0. Track discipline & interest_areas
+    # Target track
     raw_track = spec.get("target_track")
     if raw_track is None:
         track = "main_spotlight_oral"
-        warnings.append(
-            "target_track not specified; defaulting to 'main_spotlight_oral' (set explicitly to 'main_spotlight_oral' or 'workshop_oral')."
-        )
+        warnings.append("target_track not specified; defaulting to 'main_spotlight_oral'.")
     else:
         track = _scalar_str(raw_track, "target_track", errors).lower()
-        if isinstance(raw_track, str) and not track:
-            errors.append("target_track cannot be empty; expected 'main_spotlight_oral' or 'workshop_oral'.")
+        if not track:
+            errors.append(f"target_track cannot be empty; expected one of {sorted(VALID_TRACKS)}.")
             track = "main_spotlight_oral"
-        elif track and track not in VALID_TRACKS:
-            errors.append(
-                f"Invalid target_track='{raw_track}': must be 'main_spotlight_oral' (default) or 'workshop_oral' (strictly for workshop submissions)."
-            )
-            track = "main_spotlight_oral"
-        elif not track:
-            track = "main_spotlight_oral"
-
+        elif track not in VALID_TRACKS:
+            errors.append(f"Invalid target_track='{track}'; expected one of {sorted(VALID_TRACKS)}.")
     if track == "workshop_oral":
         wj = _text(spec.get("workshop_justification"))
         if not wj:
-            errors.append(
-                "target_track='workshop_oral' requires non-empty 'workshop_justification' (confirming an explicit workshop target; never silently downgrade a main-track goal)."
-            )
+            errors.append("target_track='workshop_oral' requires non-empty 'workshop_justification'.")
         else:
             _check_placeholders("workshop_justification", wj, errors)
 
-    if "interest_areas" in spec and spec["interest_areas"] is not None:
-        ia = spec["interest_areas"]
-        if not isinstance(ia, list) or not ia or any(not isinstance(x, str) or not x.strip() for x in ia):
-            errors.append("'interest_areas' must be a non-empty list of strings.")
-        else:
-            for x in ia:
-                _check_placeholders("interest_areas", x, errors)
-    elif has_experiment:
-        warnings.append("'interest_areas' is missing; declare researcher interest areas to anchor corpus-emergent discovery.")
+    # Entry mode
+    raw_em = spec.get("entry_mode")
+    entry_mode = "broad_discovery"
+    if raw_em is not None:
+        entry_mode = _scalar_str(raw_em, "entry_mode", errors).lower()
+        if entry_mode not in VALID_ENTRY_MODES:
+            errors.append(f"Invalid entry_mode='{entry_mode}'; expected one of {sorted(VALID_ENTRY_MODES)}.")
+            entry_mode = "broad_discovery"
 
-    # 0b. Researcher-stated ground-truth resources
+    # Model access & grounding mode
+    raw_ma = spec.get("model_access")
+    model_access = ""
+    if raw_ma is not None:
+        model_access = _scalar_str(raw_ma, "model_access", errors).lower()
+        if not model_access or model_access not in VALID_MODEL_ACCESS:
+            errors.append(f"Invalid model_access='{model_access}'; expected one of ['black-box', 'open-weights', 'hybrid'].")
+    is_black_box = model_access in {"black-box", "blackbox", "black_box"}
+
+    raw_gm = spec.get("grounding_mode")
+    grounding_mode = ""
+    if raw_gm is not None:
+        grounding_mode = _scalar_str(raw_gm, "grounding_mode", errors).lower()
+        if not grounding_mode or grounding_mode not in VALID_GROUNDING_MODES:
+            errors.append(f"Invalid grounding_mode='{grounding_mode}'; expected one of {sorted(VALID_GROUNDING_MODES)}.")
+        elif grounding_mode == "abstract_only":
+            warnings.append("grounding_mode='abstract_only': confirm full-text tables/baselines/splits before launching experiments.")
+
     user_resources = _validate_user_resources(spec.get("user_resources"), errors, warnings)
     if has_experiment and user_resources is None:
-        errors.append("'user_resources' is required on test specs; declare researcher-stated ground-truth compute/disk/API/timeline caps.")
-    elif has_experiment and isinstance(user_resources, dict) and not user_resources:
-        warnings.append("'user_resources' is empty {}; declare concrete compute/disk/API/timeline caps.")
+        warnings.append("user_resources missing; include researcher-stated GPU/VRAM, disk, API budget, and timeline.")
 
-    # 0c. Optional iteration context (Rounds >= 2) & Anti-Tunneling
+    # Iteration context (cause-typed anti-tunneling brake + failure_trace_taxonomy)
+    iter_ctx = spec.get("iteration_context")
     falsified_names: Set[str] = set()
     falsified_token_sets: List[Tuple[str, Set[str]]] = []
     abandoned_basins: Set[str] = set()
     abandoned_basin_tokens: List[Tuple[str, Set[str]]] = []
     abandoned_concepts: List[Tuple[str, Set[str]]] = []
     falsified_assumptions: List[Tuple[str, Set[str]]] = []
+    used_splits: Set[str] = set()
     parent_basin = ""
-    parent_basin_tokens: Set[str] = set()
-    iter_outcome = ""
-    iter_round: Optional[int] = None
     tunneling_brake_active = False
     refutation_pivot_allowed = False
-    used_splits: Set[str] = set()
+    iter_round: Optional[int] = None
 
-    iter_ctx = spec.get("iteration_context")
     if iter_ctx is not None:
         if not isinstance(iter_ctx, dict):
             errors.append("'iteration_context' must be a JSON object.")
         else:
             rnd = iter_ctx.get("round")
             if type(rnd) is not int or rnd < 2:
-                errors.append(f"iteration_context.round={rnd!r}; expected integer >= 2 for post-result iterations.")
-                rnd = None
-            iter_round = rnd
+                errors.append(f"iteration_context.round={rnd!r}; expected integer >= 2.")
+            else:
+                iter_round = rnd
             iter_outcome = _scalar_str(iter_ctx.get("observed_outcome"), "iteration_context.observed_outcome", errors).lower()
-            if iter_outcome and iter_outcome not in VALID_ITERATION_OUTCOMES:
-                errors.append(
-                    f"iteration_context.observed_outcome='{iter_outcome}' invalid; expected one of {sorted(VALID_ITERATION_OUTCOMES)}."
-                )
-            elif not iter_outcome:
-                errors.append(f"iteration_context.observed_outcome is missing; expected one of {sorted(VALID_ITERATION_OUTCOMES)}.")
+            if iter_outcome not in VALID_ITERATION_OUTCOMES:
+                errors.append(f"iteration_context.observed_outcome='{iter_outcome}' invalid; expected one of {sorted(VALID_ITERATION_OUTCOMES)}.")
             lesson = _text(iter_ctx.get("key_lesson"))
             if not lesson:
-                errors.append("iteration_context.key_lesson is missing or empty; state what the previous round proved or ruled out.")
+                errors.append("iteration_context.key_lesson is missing or empty.")
             else:
                 _check_placeholders("iteration_context.key_lesson", lesson, errors)
 
-            if "trajectory_update" in iter_ctx:
-                raw_tu = iter_ctx.get("trajectory_update")
-                if raw_tu is None:
-                    errors.append("iteration_context.trajectory_update cannot be null; state how Round k updated field_model.md.")
+            # Grand Objective progress update (or legacy trajectory_update)
+            prog_key = "objective_progress_update" if "objective_progress_update" in iter_ctx else ("trajectory_update" if "trajectory_update" in iter_ctx else None)
+            if prog_key:
+                raw_pu = iter_ctx.get(prog_key)
+                if raw_pu is None:
+                    errors.append(f"iteration_context.{prog_key} cannot be null.")
                 else:
-                    tu = _scalar_str(raw_tu, "iteration_context.trajectory_update", errors)
-                    if isinstance(raw_tu, str) and not tu:
-                        errors.append("iteration_context.trajectory_update cannot be empty; state how Round k updated field_model.md.")
-                    elif tu:
-                        _check_placeholders("iteration_context.trajectory_update", tu, errors)
-                        if len(tu.split()) < 4:
-                            warnings.append("iteration_context.trajectory_update is too terse (<4 words); document how this outcome shifts the field trajectory or Era-1 axioms.")
-                        if lesson and _norm_key(tu) == _norm_key(lesson):
-                            warnings.append("iteration_context.trajectory_update verbatim copies key_lesson; state specifically how field_model.md evolved.")
-            elif has_experiment and rnd is not None and rnd >= 2:
-                warnings.append(
-                    "iteration_context.trajectory_update is missing; record how Round k's empirical outcome updates field_model.md (Core Problem Physics, Bitter-Lesson ledger, or Era-1 axioms)."
-                )
+                    pu = _scalar_str(raw_pu, f"iteration_context.{prog_key}", errors)
+                    if isinstance(raw_pu, str) and not pu:
+                        errors.append(f"iteration_context.{prog_key} cannot be empty.")
+                    elif pu:
+                        _check_placeholders(f"iteration_context.{prog_key}", pu, errors)
+                        if lesson and _norm_key(pu) == _norm_key(lesson):
+                            warnings.append(f"iteration_context.{prog_key} verbatim copies key_lesson; explain how progress toward the field's Grand Objective changed.")
+            elif has_experiment and iter_round is not None:
+                warnings.append("iteration_context.objective_progress_update is missing; note how Round k shifted progress toward the field's Grand Objectives.")
 
-            if "parent_hypothesis" in iter_ctx and iter_ctx["parent_hypothesis"] is not None:
-                ph = _text(iter_ctx.get("parent_hypothesis"))
-                if not ph:
-                    errors.append("iteration_context.parent_hypothesis must be a non-empty string.")
+            # Structured qualitative failure-trace taxonomy (20-30 coded failing trajectories)
+            raw_ftt = iter_ctx.get("failure_trace_taxonomy")
+            if raw_ftt is not None:
+                if not isinstance(raw_ftt, list) or not raw_ftt:
+                    errors.append("iteration_context.failure_trace_taxonomy must be a non-empty list of coded failure category objects.")
                 else:
-                    _check_placeholders("iteration_context.parent_hypothesis", ph, errors)
+                    total_share = 0.0
+                    bug_share = 0.0
+                    for fi, fitem in enumerate(raw_ftt):
+                        if not isinstance(fitem, dict):
+                            errors.append(f"iteration_context.failure_trace_taxonomy[{fi}] must be an object.")
+                            continue
+                        fcat = _text(fitem.get("category"))
+                        if not fcat:
+                            errors.append(f"iteration_context.failure_trace_taxonomy[{fi}].category is required.")
+                        else:
+                            _check_placeholders(f"failure_trace_taxonomy[{fi}].category", fcat, errors)
+                        fcnt = fitem.get("count")
+                        if type(fcnt) is not int or fcnt < 0:
+                            errors.append(f"iteration_context.failure_trace_taxonomy[{fi}].count must be a non-negative integer.")
+                        fsh = _num(fitem.get("share_pct"))
+                        if fsh is None or fsh < 0.0 or fsh > 100.0:
+                            errors.append(f"iteration_context.failure_trace_taxonomy[{fi}].share_pct must be in [0, 100].")
+                        else:
+                            total_share += fsh
+                        rct = _scalar_str(fitem.get("root_cause_type"), f"failure_trace_taxonomy[{fi}].root_cause_type", errors).lower()
+                        if rct not in VALID_ROOT_CAUSE_TYPES:
+                            errors.append(f"failure_trace_taxonomy[{fi}].root_cause_type='{rct}' invalid; expected one of {sorted(VALID_ROOT_CAUSE_TYPES)}.")
+                        elif rct in {"harness_bug", "data_artifact"} and fsh is not None:
+                            bug_share += fsh
+                    if total_share > 0 and not (95.0 <= total_share <= 105.0):
+                        errors.append(f"iteration_context.failure_trace_taxonomy share_pct sums to {total_share:.1f}% (expected ~100%).")
+                    if bug_share >= 40.0:
+                        warnings.append(
+                            f"Failure-trace taxonomy shows {bug_share:.1f}% harness_bug/data_artifact failures (>=40%); fix harness/data bugs before inventing a new ML theory."
+                        )
+            elif iter_outcome and iter_outcome not in CONFIRMED_OUTCOMES:
+                warnings.append("iteration_context.failure_trace_taxonomy missing on non-confirmed outcome; code 20-30 failing traces before pivoting.")
 
-            f_list = iter_ctx.get("falsified_hypotheses", [])
-            if not isinstance(f_list, list) or any(not isinstance(x, str) or not x.strip() for x in f_list):
-                errors.append("iteration_context.falsified_hypotheses must be a list of non-empty strings.")
-            else:
-                for x in f_list:
-                    _check_placeholders("iteration_context.falsified_hypotheses", x, errors)
-                    falsified_names.add(_norm_key(x))
-                    falsified_token_sets.append((x.strip(), _content_tokens(x)))
-                if iter_outcome == "null_or_negative" and not f_list:
-                    warnings.append("iteration_context.observed_outcome='null_or_negative' but falsified_hypotheses is empty; record the falsified claim.")
-
-            ab_list = iter_ctx.get("abandoned_basins", [])
-            if not isinstance(ab_list, list) or any(not isinstance(x, str) or not x.strip() for x in ab_list):
-                errors.append("iteration_context.abandoned_basins must be a list of non-empty retired basin strings.")
-            else:
-                for x in ab_list:
-                    _check_placeholders("iteration_context.abandoned_basins", x, errors)
-                    slug = _norm_slug(x)
-                    if slug:
-                        abandoned_basins.add(slug)
-                        abandoned_basin_tokens.append((x.strip(), _content_tokens(x.replace("_", " ").replace("-", " "))))
-
-            acp_list = iter_ctx.get("abandoned_concept_primitives")
-            if acp_list is not None:
-                if not isinstance(acp_list, list) or any(not isinstance(x, str) or not x.strip() for x in acp_list):
-                    errors.append("iteration_context.abandoned_concept_primitives must be a list of non-empty strings.")
-                else:
-                    for x in acp_list:
-                        _check_placeholders("iteration_context.abandoned_concept_primitives", x, errors)
+            # Lists: falsified_hypotheses, abandoned_basins, abandoned_concept_primitives, falsified_assumptions
+            for list_field, dest_mode in (
+                ("falsified_hypotheses", "fh"),
+                ("abandoned_basins", "ab"),
+                ("abandoned_concept_primitives", "acp"),
+                ("falsified_assumptions", "fa"),
+            ):
+                raw_l = iter_ctx.get(list_field, [] if dest_mode in ("fh", "ab") else None)
+                if raw_l is None:
+                    continue
+                if not isinstance(raw_l, list) or any(not isinstance(x, str) or not x.strip() for x in raw_l):
+                    errors.append(f"iteration_context.{list_field} must be a list of non-empty strings.")
+                    continue
+                for x in raw_l:
+                    _check_placeholders(f"iteration_context.{list_field}", x, errors)
+                    if dest_mode == "fh":
+                        falsified_names.add(_norm_key(x))
+                        falsified_token_sets.append((x.strip(), _content_tokens(x)))
+                    elif dest_mode == "ab":
+                        slug = _norm_slug(x)
+                        if slug:
+                            abandoned_basins.add(slug)
+                            abandoned_basin_tokens.append((x.strip(), _content_tokens(x.replace("_", " ").replace("-", " "))))
+                    elif dest_mode == "acp":
                         abandoned_concepts.append((x.strip(), _content_tokens(x)))
-
-            fa_list = iter_ctx.get("falsified_assumptions")
-            if fa_list is not None:
-                if not isinstance(fa_list, list) or any(not isinstance(x, str) or not x.strip() for x in fa_list):
-                    errors.append("iteration_context.falsified_assumptions must be a list of non-empty strings.")
-                else:
-                    for x in fa_list:
-                        _check_placeholders("iteration_context.falsified_assumptions", x, errors)
+                    elif dest_mode == "fa":
                         falsified_assumptions.append((x.strip(), _content_tokens(x)))
+                if dest_mode == "fh" and iter_outcome == "null_or_negative" and not raw_l:
+                    warnings.append("iteration_context.observed_outcome='null_or_negative' but falsified_hypotheses is empty.")
 
             raw_pb = iter_ctx.get("parent_basin")
             if raw_pb is not None and not isinstance(raw_pb, str):
                 errors.append(f"iteration_context.parent_basin must be a string, got {type(raw_pb).__name__}.")
-                parent_basin = ""
             else:
                 if isinstance(raw_pb, str) and raw_pb.strip():
                     _check_placeholders("iteration_context.parent_basin", raw_pb, errors)
                 parent_basin = _norm_slug(raw_pb or "")
-                parent_basin_tokens = _content_tokens((raw_pb or "").replace("_", " ").replace("-", " "))
+            if iter_round is not None and not parent_basin:
+                errors.append("iteration_context.parent_basin is required for round >= 2.")
 
-            # Support both new explicit name and legacy consecutive_same_basin_rounds
-            if "consecutive_non_confirmed_same_basin_rounds" in iter_ctx:
-                consec = iter_ctx.get("consecutive_non_confirmed_same_basin_rounds")
-                consec_field = "consecutive_non_confirmed_same_basin_rounds"
+            # Cause-typed anti-tunneling brake: strikes on mechanism falsifications OR >=40% budget burn without signal!
+            if "consecutive_mechanism_falsifications" in iter_ctx:
+                strikes = iter_ctx.get("consecutive_mechanism_falsifications")
+                strike_field = "consecutive_mechanism_falsifications"
+            elif "consecutive_non_confirmed_same_basin_rounds" in iter_ctx:
+                strikes = iter_ctx.get("consecutive_non_confirmed_same_basin_rounds")
+                strike_field = "consecutive_non_confirmed_same_basin_rounds"
             else:
-                consec = iter_ctx.get("consecutive_same_basin_rounds")
-                consec_field = "consecutive_same_basin_rounds"
+                strikes = None
+                strike_field = "consecutive_mechanism_falsifications"
+
+            burn_pct = _num(iter_ctx.get("cumulative_budget_burned_pct")) if "cumulative_budget_burned_pct" in iter_ctx else None
+            if "cumulative_budget_burned_pct" in iter_ctx and (burn_pct is None or burn_pct < 0.0 or burn_pct > 100.0):
+                errors.append(f"iteration_context.cumulative_budget_burned_pct={iter_ctx.get('cumulative_budget_burned_pct')!r}; expected 0..100.")
 
             raw_pivot = iter_ctx.get("consensus_refutation_pivot")
             if raw_pivot is not None and not isinstance(raw_pivot, bool):
-                errors.append(f"iteration_context.consensus_refutation_pivot must be a boolean, got {raw_pivot!r}.")
+                errors.append(f"iteration_context.consensus_refutation_pivot must be boolean, got {raw_pivot!r}.")
             elif raw_pivot is True and iter_outcome != "null_or_negative":
-                errors.append(
-                    f"iteration_context.consensus_refutation_pivot=true is only valid when observed_outcome='null_or_negative' (got '{iter_outcome}')."
-                )
-
+                errors.append(f"iteration_context.consensus_refutation_pivot=true requires observed_outcome='null_or_negative'.")
             refutation_pivot_allowed = (
                 raw_pivot is True
                 and iter_outcome == "null_or_negative"
-                and (type(consec) is not int or consec < 3)
+                and (type(strikes) is not int or strikes < 3)
             )
-            if raw_pivot is True and type(consec) is int and consec >= 3:
-                errors.append(
-                    f"iteration_context.consensus_refutation_pivot=true cannot extend same-basin tunneling past {consec} consecutive non-confirmed rounds; retire '{parent_basin}' and jump."
-                )
+            if raw_pivot is True and type(strikes) is int and strikes >= 3:
+                errors.append(f"iteration_context.consensus_refutation_pivot=true cannot extend past {strikes} mechanism falsifications; retire '{parent_basin}'.")
 
-            if rnd is not None and rnd >= 2 and not parent_basin:
-                errors.append("iteration_context.parent_basin is required for round >= 2.")
-            if rnd is not None and rnd >= 3 and consec is None:
-                errors.append(f"iteration_context.{consec_field} is required for round >= 3 to enforce the anti-tunneling brake.")
-
-            if consec is not None:
-                if type(consec) is not int or consec < 0:
-                    errors.append(f"iteration_context.{consec_field}={consec!r}; expected non-negative integer.")
+            if iter_round is not None and iter_round >= 3 and strikes is None:
+                errors.append(f"iteration_context.{strike_field} is required on round >= 3 to enforce the cause-typed anti-tunneling brake.")
+            if strikes is not None:
+                if type(strikes) is not int or strikes < 0:
+                    errors.append(f"iteration_context.{strike_field}={strikes!r}; expected non-negative integer.")
                 else:
-                    if rnd is not None and consec > rnd - 1:
-                        errors.append(
-                            f"iteration_context.{consec_field}={consec} exceeds previous rounds completed ({rnd - 1})."
-                        )
-                    if iter_outcome and iter_outcome not in CONFIRMED_OUTCOMES and consec == 0:
-                        errors.append(
-                            f"iteration_context.{consec_field}=0 contradicts non-confirmed observed_outcome='{iter_outcome}'; increment streak to >= 1."
-                        )
-                    if consec >= 2 and iter_outcome not in CONFIRMED_OUTCOMES:
-                        tunneling_brake_active = True
-                        if not parent_basin:
-                            errors.append(
-                                f"Local-minimum tunneling violation: {consec_field} >= 2 without strong_support; "
-                                "declare parent_basin, retire it in abandoned_basins, and jump to an orthogonal basin."
-                            )
-                        elif not refutation_pivot_allowed and parent_basin not in abandoned_basins:
-                            errors.append(
-                                f"Local-minimum tunneling violation: {consec_field}={consec} without strong_support requires retiring parent_basin '{parent_basin}' into abandoned_basins (or setting consensus_refutation_pivot=true on a clean null)."
-                            )
+                    if iter_round is not None and strikes > iter_round - 1:
+                        errors.append(f"iteration_context.{strike_field}={strikes} exceeds completed rounds ({iter_round - 1}).")
+                    if iter_outcome == "null_or_negative" and strikes == 0:
+                        errors.append(f"iteration_context.{strike_field}=0 contradicts observed_outcome='null_or_negative'; increment mechanism falsification strike to >= 1.")
+
+            brake_by_strikes = type(strikes) is int and strikes >= 2 and iter_outcome not in CONFIRMED_OUTCOMES
+            brake_by_burn = burn_pct is not None and burn_pct >= 40.0 and iter_outcome not in CONFIRMED_OUTCOMES
+            if brake_by_strikes or brake_by_burn:
+                tunneling_brake_active = True
+                reason = f"{strike_field}={strikes}" if brake_by_strikes else f"cumulative_budget_burned_pct={burn_pct:.1f}% >= 40%"
+                if parent_basin and not refutation_pivot_allowed and parent_basin not in abandoned_basins:
+                    errors.append(
+                        f"Cause-typed anti-tunneling brake ({reason}) without confirmed support requires retiring parent_basin '{parent_basin}' into abandoned_basins (or 1-time consensus_refutation_pivot=true on a clean null)."
+                    )
 
             if "used_splits" in iter_ctx:
-                raw_used_splits = iter_ctx.get("used_splits")
-                if not isinstance(raw_used_splits, list) or any(not isinstance(s, str) or not s.strip() for s in raw_used_splits):
+                raw_us = iter_ctx.get("used_splits")
+                if not isinstance(raw_us, list) or any(not isinstance(s, str) or not s.strip() for s in raw_us):
                     errors.append("iteration_context.used_splits must be a list of non-empty split ID strings.")
                 else:
-                    for s in raw_used_splits:
+                    for s in raw_us:
                         _check_placeholders("iteration_context.used_splits", s, errors)
-                    used_splits.update(_norm_slug(s) for s in raw_used_splits if _norm_slug(s))
-                    if rnd is not None and rnd >= 2 and not raw_used_splits:
+                    used_splits.update(_norm_slug(s) for s in raw_us if _norm_slug(s))
+                    if iter_round is not None and not raw_us:
                         errors.append("iteration_context.used_splits must list all prior evaluation/discovery splits on round >= 2.")
-            elif rnd is not None and rnd >= 2:
-                errors.append("iteration_context.used_splits is required on round >= 2 to enforce disjoint split hygiene.")
+            elif iter_round is not None:
+                errors.append("iteration_context.used_splits is required on round >= 2.")
 
-    # 1. Validate hypotheses, Anti-Niche / Basin Diversity, Cross-Domain Synthesis, and Same-Test Prediction Matrix
+    # 1. Lean problem_grounding & Grand Objectives (replaces bloated 5-field field_evolution_audit)
+    pg = spec.get("problem_grounding")
+    if pg is None:
+        if has_experiment:
+            msg_pg = "problem_grounding is required on test specs (grand_objectives [historical_tried + active_frontier], concrete_unknown_or_failure, closest_prior_attempts_and_limits, simplest_5line_baseline, scaling_sensitivity_risk)."
+            if track == "main_spotlight_oral":
+                errors.append(msg_pg)
+            else:
+                warnings.append(msg_pg)
+    elif not isinstance(pg, dict):
+        errors.append("'problem_grounding' must be a JSON object.")
+    else:
+        go = pg.get("grand_objectives")
+        if not isinstance(go, dict):
+            errors.append("problem_grounding.grand_objectives must be an object with 'historical_tried' and 'active_frontier' lists.")
+        else:
+            for gkey in ("historical_tried", "active_frontier"):
+                glist = go.get(gkey)
+                if not isinstance(glist, list) or not glist or any(not isinstance(x, str) or not x.strip() for x in glist):
+                    errors.append(f"problem_grounding.grand_objectives.{gkey} must be a non-empty list of concrete Grand Objective strings.")
+                else:
+                    seen_g: Set[str] = set()
+                    for gitem in glist:
+                        _check_placeholders(f"problem_grounding.grand_objectives.{gkey}", gitem, errors)
+                        gk = _norm_key(gitem)
+                        if gk in seen_g:
+                            warnings.append(f"problem_grounding.grand_objectives.{gkey} contains duplicate entries.")
+                        seen_g.add(gk)
+                        if len(gitem.split()) < 4:
+                            warnings.append(f"problem_grounding.grand_objectives.{gkey} entry is too terse (<4 words); state the glorious objective clearly.")
+        for pfld in ("concrete_unknown_or_failure", "closest_prior_attempts_and_limits", "simplest_5line_baseline", "scaling_sensitivity_risk"):
+            pval = _text(pg.get(pfld))
+            if not pval:
+                errors.append(f"problem_grounding.{pfld} is missing or empty.")
+            else:
+                _check_placeholders(f"problem_grounding.{pfld}", pval, errors)
+                if len(pval.split()) < 4:
+                    warnings.append(f"problem_grounding.{pfld} is too terse (<4 words).")
+        pg_blob = f"{_text(pg.get('concrete_unknown_or_failure'))} {_text(pg.get('closest_prior_attempts_and_limits'))}"
+        for mpat, mlabel in PAPER_MASHUP_PATTERNS:
+            if re.search(mpat, pg_blob, re.I):
+                warnings.append(f"problem_grounding shows {mlabel} smell; ground in Grand Objectives or a concrete empirical failure rather than recombining recent papers.")
+                break
+
+    # 2. Hypotheses, Grand Objective links, SOTA breakthroughs, atomic assumptions & Same-Test matrix
     non_mundane_basins: List[str] = []
     all_testable_assumption_ids: Set[str] = set()
     any_hypothesis_has_assumptions = False
     any_pivot_on_parent_ok = False
     if has_hypotheses:
         hypotheses = spec["hypotheses"]
-        if not isinstance(hypotheses, list) or len(hypotheses) == 0:
-            errors.append("'hypotheses' must be a non-empty JSON list of hypothesis objects.")
+        if not isinstance(hypotheses, list) or not hypotheses:
+            errors.append("'hypotheses' must be a non-empty JSON list.")
         else:
             if len(hypotheses) < 2:
-                warnings.append(
-                    "Fewer than 2 competing hypotheses provided; add at least one mundane/simpler alternative."
-                )
-
+                warnings.append("Fewer than 2 competing hypotheses provided; add at least one mundane/simpler alternative.")
             valid_hyps: List[Tuple[str, Dict[str, Any], Dict[str, str]]] = []
             all_test_keys: Set[str] = set()
             seen_hids: Set[str] = set()
             has_mundane = False
             non_mundane_count = 0
-            cross_domain_count = 0
-            evolutionary_roles_seen: List[str] = []
 
             for idx, h in enumerate(hypotheses, start=1):
                 if not isinstance(h, dict):
-                    errors.append(f"hypotheses[{idx - 1}]: expected JSON object, got {type(h).__name__}.")
+                    errors.append(f"hypotheses[{idx - 1}] must be a JSON object.")
                     continue
-                raw_hid = h.get("id")
-                hid = _scalar_str(raw_hid, f"hypotheses[{idx - 1}].id", errors) if raw_hid is not None else f"H{idx}"
-                if not hid:
-                    hid = f"H{idx}"
-                hid_key = hid.lower()
-                if hid_key in seen_hids:
-                    errors.append(f"Duplicate hypothesis id '{hid}'; each competing hypothesis must have a unique id.")
-                seen_hids.add(hid_key)
+                hid = _scalar_str(h.get("id"), f"hypotheses[{idx - 1}].id", errors) if h.get("id") is not None else f"H{idx}"
+                hid = hid or f"H{idx}"
+                if hid.lower() in seen_hids:
+                    errors.append(f"Duplicate hypothesis id '{hid}'.")
+                seen_hids.add(hid.lower())
 
-                raw_dt_for_fallback = h.get("distilled_title")
-                dt_fallback = raw_dt_for_fallback.strip() if isinstance(raw_dt_for_fallback, str) else ""
+                dt_raw = h.get("distilled_title")
+                dt_fb = dt_raw.strip() if isinstance(dt_raw, str) else ""
                 explicit_name = _text(h.get("name"))
-                name_is_fallback = not explicit_name and bool(dt_fallback)
-                name = explicit_name or dt_fallback
+                name_is_fallback = not explicit_name and bool(dt_fb)
+                name = explicit_name or dt_fb
                 mech = _text(h.get("mechanism"))
                 preds = h.get("predictions")
 
-                raw_mundane = h.get("is_mundane_baseline")
-                if raw_mundane is not None and not isinstance(raw_mundane, bool):
-                    errors.append(f"{hid}.is_mundane_baseline must be a boolean (true/false), got {raw_mundane!r}.")
-                is_mundane = raw_mundane is True
-
-                if h.get("name") is not None:
-                    _check_placeholders(f"{hid}.name", _text(h.get("name")), errors)
-                _check_placeholders(f"{hid}.mechanism", mech, errors)
-
+                raw_m = h.get("is_mundane_baseline")
+                if raw_m is not None and not isinstance(raw_m, bool):
+                    errors.append(f"{hid}.is_mundane_baseline must be boolean.")
+                is_mundane = raw_m is True
                 if is_mundane:
                     has_mundane = True
-                    if h.get("evolutionary_role") is not None:
-                        m_evo = _scalar_str(h.get("evolutionary_role"), f"{hid}.evolutionary_role", errors).lower()
-                        if m_evo and m_evo not in VALID_EVOLUTIONARY_ROLES:
-                            errors.append(f"{hid}.evolutionary_role='{h.get('evolutionary_role')}' invalid; expected one of {sorted(VALID_EVOLUTIONARY_ROLES)}.")
-                    if h.get("era_axiom_or_bottleneck") is not None:
-                        _check_placeholders(f"{hid}.era_axiom_or_bottleneck", _text(h.get("era_axiom_or_bottleneck")), errors)
                 else:
                     non_mundane_count += 1
-                    if not name:
-                        errors.append(f"{hid}: missing non-empty 'name' (or 'distilled_title') on non-mundane hypothesis.")
+
+                if not name:
+                    errors.append(f"{hid}: missing 'name' or 'distilled_title'.")
+                else:
+                    _check_placeholders(f"{hid}.name", name, errors)
                 if not mech:
-                    errors.append(f"{hid}: missing mechanistic explanation ('mechanism').")
+                    errors.append(f"{hid}: missing 'mechanism'.")
+                else:
+                    _check_placeholders(f"{hid}.mechanism", mech, errors)
+                    if is_black_box:
+                        wb = _find_non_negated_matches(mech, WHITE_BOX_HARD_PATTERNS)
+                        if wb:
+                            errors.append(f"Model-access contradiction ({hid}.mechanism): black-box model references white-box ops: {wb}.")
 
-                pivot_on_parent_ok = False
-                evo_role = ""
                 if not is_mundane:
-                    arch = _text(h.get("archetype")).lower()
-                    if not arch:
-                        warnings.append(f"{hid}: missing 'archetype' (choose from {sorted(VALID_ARCHETYPES)}).")
-                    elif arch not in VALID_ARCHETYPES:
-                        warnings.append(f"{hid}: unrecognized archetype '{arch}'; expected one of {sorted(VALID_ARCHETYPES)}.")
-
-                    raw_evo = h.get("evolutionary_role")
-                    if raw_evo is None:
-                        if has_experiment:
-                            errors.append(
-                                f"{hid}: missing 'evolutionary_role'; classify as one of {sorted(VALID_EVOLUTIONARY_ROLES)} grounded in field_model.md (never a recent-paper mashup)."
-                            )
-                        else:
-                            warnings.append(
-                                f"{hid}: missing 'evolutionary_role' ({sorted(VALID_EVOLUTIONARY_ROLES)})."
-                            )
-                    else:
-                        evo_role = _scalar_str(raw_evo, f"{hid}.evolutionary_role", errors).lower()
-                        if isinstance(raw_evo, str) and not evo_role:
-                            errors.append(f"{hid}.evolutionary_role cannot be empty; expected one of {sorted(VALID_EVOLUTIONARY_ROLES)}.")
-                        elif evo_role and evo_role not in VALID_EVOLUTIONARY_ROLES:
-                            errors.append(f"{hid}.evolutionary_role='{raw_evo}' invalid; expected one of {sorted(VALID_EVOLUTIONARY_ROLES)}.")
-                        elif evo_role:
-                            evolutionary_roles_seen.append(evo_role)
-
-                    raw_era_ax = h.get("era_axiom_or_bottleneck")
-                    if raw_era_ax is None:
-                        if has_experiment:
-                            errors.append(
-                                f"{hid}: missing 'era_axiom_or_bottleneck'; name the specific historical trajectory bottleneck, Bitter-Lesson crutch, or unspoken Era-1 axiom this hypothesis resolves."
-                            )
-                        else:
-                            warnings.append(
-                                f"{hid}: missing 'era_axiom_or_bottleneck' tying the candidate to field_model.md."
-                            )
-                    else:
-                        era_ax = _scalar_str(raw_era_ax, f"{hid}.era_axiom_or_bottleneck", errors)
-                        if isinstance(raw_era_ax, str) and not era_ax:
-                            errors.append(f"{hid}.era_axiom_or_bottleneck cannot be empty.")
-                        elif era_ax:
-                            _check_placeholders(f"{hid}.era_axiom_or_bottleneck", era_ax, errors)
-                            if len(era_ax.split()) < 4:
-                                warnings.append(f"{hid}.era_axiom_or_bottleneck is too terse (<4 words); state the exact historical bottleneck or unspoken Era-1 axiom.")
-                            for mpat, mlabel in PAPER_MASHUP_PATTERNS:
-                                if re.search(mpat, era_ax, re.I):
-                                    warnings.append(
-                                        f"{hid}.era_axiom_or_bottleneck shows {mlabel} smell; ground in field trajectory or Era-1 axioms rather than recombining recent papers."
-                                    )
-                                    break
-
                     raw_basin = h.get("basin")
                     if raw_basin is not None and not isinstance(raw_basin, str):
-                        errors.append(f"{hid}.basin must be a string, got {type(raw_basin).__name__}.")
+                        errors.append(f"{hid}.basin must be a string.")
                         basin = ""
                     else:
-                        if isinstance(raw_basin, str) and raw_basin.strip():
-                            _check_placeholders(f"{hid}.basin", raw_basin, errors)
                         basin = _norm_slug(raw_basin or "")
-
                     if not basin:
-                        if tunneling_brake_active or abandoned_basins:
-                            errors.append(
-                                f"{hid}: missing 'basin' is forbidden while anti-tunneling or abandoned_basins is active."
-                            )
-                        else:
-                            warnings.append(
-                                f"{hid}: missing 'basin' tag (assign a concise corpus-emergent orthogonal basin label)."
-                            )
+                        if has_experiment:
+                            errors.append(f"{hid}: missing 'basin' slug.")
                     else:
                         if _is_probe_or_meta_basin(raw_basin or ""):
-                            msg_pb = f"{hid}.basin='{raw_basin}' is a Stage-1 retrieval probe or meta-axis, not a corpus-emergent orthogonal basin."
-                            if has_experiment:
-                                errors.append(msg_pb)
-                            else:
-                                warnings.append(msg_pb)
-                        non_mundane_basins.append(basin)
-                        # Restrict consensus_refutation_pivot strictly to parent_basin (never re-entering OTHER abandoned_basins!)
-                        pivot_on_parent_ok = (
-                            refutation_pivot_allowed
-                            and basin == parent_basin
-                            and arch in ("consensus_refutation", "evaluation_expose")
-                        )
-                        if pivot_on_parent_ok:
-                            any_pivot_on_parent_ok = True
-                        if basin in abandoned_basins and not pivot_on_parent_ok:
-                            errors.append(
-                                f"{hid}: re-entered abandoned local-minimum basin '{basin}' (listed in iteration_context.abandoned_basins)."
-                            )
-                        if tunneling_brake_active and parent_basin and basin == parent_basin and not pivot_on_parent_ok:
-                            errors.append(
-                                f"{hid}: local-minimum tunneling violation — stayed in '{parent_basin}' after >=2 consecutive non-confirmed rounds; jump to an orthogonal basin."
-                            )
-                        # Fuzzy basin-rename detection against abandoned_basins AND active parent_basin_tokens
+                            errors.append(f"{hid}.basin='{raw_basin}' is a Stage-1 probe/meta-axis; use a causal basin slug.")
+                        else:
+                            non_mundane_basins.append(basin)
+
+                    raw_arch = h.get("archetype")
+                    arch = _scalar_str(raw_arch, f"{hid}.archetype", errors).lower() if raw_arch is not None else ""
+                    if not arch:
+                        if has_experiment:
+                            errors.append(f"{hid}: missing 'archetype' (one of {sorted(VALID_ARCHETYPES)}).")
+                    elif arch not in VALID_ARCHETYPES:
+                        errors.append(f"{hid}: invalid archetype '{arch}'; expected one of {sorted(VALID_ARCHETYPES)}.")
+
+                    pivot_on_parent_ok = bool(
+                        refutation_pivot_allowed and parent_basin and basin == parent_basin and arch in {"consensus_refutation", "evaluation_expose"}
+                    )
+                    if pivot_on_parent_ok:
+                        any_pivot_on_parent_ok = True
+
+                    if basin and basin in abandoned_basins and not pivot_on_parent_ok:
+                        errors.append(f"Anti-tunneling violation: {hid} re-entered abandoned basin '{basin}'.")
+                    elif basin and abandoned_basin_tokens and not pivot_on_parent_ok:
                         b_toks = _content_tokens((raw_basin or "").replace("_", " ").replace("-", " "))
-                        if len(b_toks) >= 2 and not pivot_on_parent_ok:
-                            for ab_raw, ab_toks in abandoned_basin_tokens:
-                                if _norm_slug(ab_raw) != basin and (
-                                    _jaccard(b_toks, ab_toks) >= 0.5 or _overlap_coeff(b_toks, ab_toks) >= 0.8
-                                ):
-                                    warnings.append(
-                                        f"{hid}: basin '{basin}' closely resembles abandoned basin '{ab_raw}'; verify this is a genuinely distinct causal lever."
-                                    )
-                                    break
-                            if (
-                                tunneling_brake_active
-                                and parent_basin
-                                and basin != parent_basin
-                                and parent_basin_tokens
-                                and (_jaccard(b_toks, parent_basin_tokens) >= 0.5 or _overlap_coeff(b_toks, parent_basin_tokens) >= 0.8)
-                            ):
-                                warnings.append(
-                                    f"{hid}: basin '{basin}' closely resembles retired parent_basin '{parent_basin}'; avoid basin-slug laundering."
-                                )
-
-                    if name and not name_is_fallback:
-                        _check_falsified_overlap(
-                            hid, name, falsified_names, falsified_token_sets, errors,
-                            allow_refutation_inversion=pivot_on_parent_ok,
+                        for ab_raw, ab_toks in abandoned_basin_tokens:
+                            if b_toks and ab_toks and (_jaccard(b_toks, ab_toks) >= 0.5 or _overlap_coeff(b_toks, ab_toks) >= 0.8):
+                                warnings.append(f"Potential basin-rename tunneling: {hid}.basin='{basin}' resembles abandoned basin '{ab_raw}'.")
+                                break
+                    if tunneling_brake_active and parent_basin and basin == parent_basin and not pivot_on_parent_ok:
+                        errors.append(
+                            f"Cause-typed anti-tunneling violation: {hid} stays in parent_basin '{parent_basin}' after brake triggered; jump to a new basin (or use 1-time consensus_refutation_pivot=true on a clean null)."
                         )
 
-                    # Optional hypothesis-level concept_primitive check against abandoned_concept_primitives
-                    raw_hcp = h.get("concept_primitive")
-                    if raw_hcp is not None:
-                        hcp = _scalar_str(raw_hcp, f"{hid}.concept_primitive", errors)
-                        if isinstance(raw_hcp, str) and not hcp:
-                            errors.append(f"{hid}.concept_primitive cannot be empty.")
-                        elif hcp:
-                            _check_placeholders(f"{hid}.concept_primitive", hcp, errors)
-                            hcp_toks = _content_tokens(hcp)
-                            for acp_raw, acp_toks in abandoned_concepts:
-                                if not pivot_on_parent_ok and (
-                                    _norm_key(hcp) == _norm_key(acp_raw)
-                                    or (len(hcp_toks) >= 2 and (_jaccard(hcp_toks, acp_toks) >= 0.65 or _overlap_coeff(hcp_toks, acp_toks) >= 0.8))
-                                ):
-                                    errors.append(
-                                        f"{hid}.concept_primitive '{hcp}' re-enters abandoned concept primitive '{acp_raw}'; jump to a genuinely new first-principles mechanism."
-                                    )
-                                    break
+                    _check_falsified_overlap(f"{hid}.name", name, falsified_names, falsified_token_sets, errors, allow_refutation_inversion=pivot_on_parent_ok)
 
-                    # Cross-domain structural synthesis bridge validation
+                    # Concept primitive anti-tunneling
+                    raw_cp = h.get("concept_primitive")
+                    if raw_cp is not None:
+                        cp = _scalar_str(raw_cp, f"{hid}.concept_primitive", errors)
+                        if not cp:
+                            errors.append(f"{hid}.concept_primitive cannot be empty.")
+                        else:
+                            _check_placeholders(f"{hid}.concept_primitive", cp, errors)
+                            if abandoned_concepts and not pivot_on_parent_ok:
+                                cp_toks = _content_tokens(cp)
+                                for ac_raw, ac_toks in abandoned_concepts:
+                                    if _norm_key(cp) == _norm_key(ac_raw) or (len(cp_toks) >= 2 and _jaccard(cp_toks, ac_toks) >= 0.65):
+                                        errors.append(f"Anti-tunneling violation: {hid}.concept_primitive re-enters abandoned primitive '{ac_raw}'.")
+                                        break
+
+                    # Grand Objective link (mandatory on test specs, warn on Stage-3 candidates)
+                    gol = _text(h.get("grand_objective_link"))
+                    if not gol:
+                        msg_gol = f"{hid}: missing 'grand_objective_link' stating which historical or active Grand Objective this advances."
+                        if has_experiment:
+                            errors.append(msg_gol)
+                        else:
+                            warnings.append(msg_gol)
+                    else:
+                        _check_placeholders(f"{hid}.grand_objective_link", gol, errors)
+                        if len(gol.split()) < 4:
+                            warnings.append(f"{hid}.grand_objective_link is too terse (<4 words).")
+
+                    # Optional cross_domain_bridge (zero mandatory quota; strict check when supplied)
                     has_substantive_bridge = False
                     if "cross_domain_bridge" in h and h["cross_domain_bridge"] is not None:
-                        raw_bridge = h["cross_domain_bridge"]
-                        if isinstance(raw_bridge, str):
-                            b_str = raw_bridge.strip()
-                            if not b_str or b_str.lower() in EMPTY_SENTINELS:
-                                errors.append(f"{hid}.cross_domain_bridge must be a substantive donor-field bridge description (not empty or '{b_str}').")
+                        br = h["cross_domain_bridge"]
+                        if isinstance(br, dict):
+                            missing_bf = [f for f in ("donor_field", "imported_invariant", "deleted_complexity", "donor_implied_prediction") if not _text(br.get(f))]
+                            if missing_bf:
+                                errors.append(f"{hid}.cross_domain_bridge missing required field(s): {missing_bf}.")
                             else:
-                                _check_placeholders(f"{hid}.cross_domain_bridge", b_str, errors)
-                                if len(b_str.split()) >= 4:
-                                    has_substantive_bridge = True
-                                else:
-                                    warnings.append(f"{hid}.cross_domain_bridge is too terse ('{b_str}'); name the donor field, imported invariant, and simplified bottleneck.")
-                        elif isinstance(raw_bridge, dict):
-                            req_b = ("donor_field", "imported_invariant", "deleted_complexity")
-                            missing_b = [k for k in req_b if not _text(raw_bridge.get(k)) or _text(raw_bridge.get(k)).lower() in EMPTY_SENTINELS]
-                            if missing_b:
-                                errors.append(f"{hid}.cross_domain_bridge object missing substantive field(s): {missing_b}.")
-                            else:
-                                for k in req_b:
-                                    _check_placeholders(f"{hid}.cross_domain_bridge.{k}", _text(raw_bridge.get(k)), errors)
-                                if "donor_implied_prediction" in raw_bridge and raw_bridge["donor_implied_prediction"] is not None:
-                                    dip = _text(raw_bridge.get("donor_implied_prediction"))
-                                    if not dip:
-                                        errors.append(f"{hid}.cross_domain_bridge.donor_implied_prediction is empty.")
-                                    else:
-                                        _check_placeholders(f"{hid}.cross_domain_bridge.donor_implied_prediction", dip, errors)
+                                for f in ("donor_field", "imported_invariant", "deleted_complexity", "donor_implied_prediction"):
+                                    _check_placeholders(f"{hid}.cross_domain_bridge.{f}", _text(br.get(f)), errors)
+                                has_substantive_bridge = True
+                        elif isinstance(br, str) and br.strip():
+                            _check_placeholders(f"{hid}.cross_domain_bridge", br.strip(), errors)
+                            if br.strip().lower() not in EMPTY_SENTINELS:
                                 has_substantive_bridge = True
                         else:
-                            errors.append(f"{hid}.cross_domain_bridge must be a descriptive string or object {{donor_field, imported_invariant, deleted_complexity}}, got {type(raw_bridge).__name__}.")
+                            errors.append(f"{hid}.cross_domain_bridge must be a structured object or non-empty string.")
 
-                    if has_substantive_bridge or arch == "cross_paradigm_unification":
-                        cross_domain_count += 1
-
-                    # First-principles title distillation check (reject empty/whitespace strings too!)
-                    raw_dt = h.get("distilled_title")
-                    dt = _scalar_str(raw_dt, f"{hid}.distilled_title", errors) if raw_dt is not None else ""
+                    # Distilled title <= 12 words
+                    dt = _scalar_str(dt_raw, f"{hid}.distilled_title", errors) if dt_raw is not None else ""
                     if not dt:
-                        if raw_dt is None or isinstance(raw_dt, str):
-                            if has_experiment:
-                                errors.append(
-                                    f"{hid}: missing 'distilled_title' (distill the core mechanism from first principles into a simple, clear <=12-word Spotlight/Oral title)."
-                                )
-                            else:
-                                warnings.append(
-                                    f"{hid}: missing 'distilled_title' (<=12 plain words stripped to the first-principles core)."
-                                )
+                        if has_experiment:
+                            errors.append(f"{hid}: missing 'distilled_title' (<=12 plain words).")
+                        else:
+                            warnings.append(f"{hid}: missing 'distilled_title' (<=12 plain words).")
                     else:
                         _check_placeholders(f"{hid}.distilled_title", dt, errors)
-                        _check_falsified_overlap(
-                            f"{hid}.distilled_title", dt, falsified_names, falsified_token_sets, errors,
-                            allow_refutation_inversion=pivot_on_parent_ok,
-                        )
-                        dt_words = dt.split()
-                        if len(dt_words) < 2:
-                            warnings.append(f"{hid}: distilled_title '{dt}' is too terse (<2 words); state the core mechanism/finding clearly.")
-                        elif len(dt_words) > 12:
-                            warnings.append(
-                                f"{hid}: distilled_title has {len(dt_words)} words (>12); strip qualifiers from first principles into a simpler, clearer <=12-word Spotlight/Oral title."
-                            )
-                        dt_quals = _find_qualifier_compounds(dt)
-                        if len(dt_quals) >= 2:
-                            warnings.append(
-                                f"{hid}: distilled_title contains stacked qualifiers ({sorted(dt_quals)}); simplify into a cleaner first-principles title."
-                            )
+                        _check_falsified_overlap(f"{hid}.distilled_title", dt, falsified_names, falsified_token_sets, errors, allow_refutation_inversion=pivot_on_parent_ok)
+                        if len(dt.split()) > 12:
+                            warnings.append(f"{hid}: distilled_title has {len(dt.split())} words (>12); simplify to <=12 plain words.")
+                        if len(_find_qualifier_compounds(dt)) >= 2:
+                            warnings.append(f"{hid}: distilled_title contains stacked qualifiers; simplify.")
                         for pat in METAPHOR_SMELL_PATTERNS:
                             if re.search(pat, dt, re.I):
-                                warnings.append(
-                                    f"{hid}: distilled_title '{dt}' matches metaphor-heavy pattern ({pat}); use crisp plain language."
-                                )
+                                warnings.append(f"{hid}: distilled_title matches metaphor-heavy pattern ({pat}).")
 
-                    # First-principles atomic assumption decomposition check
+                    # Atomic first_principles_assumptions (2-5 items)
                     raw_fpa = h.get("first_principles_assumptions")
                     if raw_fpa is None:
                         if has_experiment:
-                            errors.append(
-                                f"{hid}: missing 'first_principles_assumptions' (>=2 structured atomic assumptions with id, assumption, kind, and if_false to expose the load-bearing Spotlight/Oral gap)."
-                            )
+                            errors.append(f"{hid}: missing 'first_principles_assumptions' (>=2 atomic assumptions).")
                         else:
-                            warnings.append(
-                                f"{hid}: missing 'first_principles_assumptions' (>=2 atomic assumptions with kind in {sorted(VALID_ASSUMPTION_KINDS)})."
-                            )
+                            warnings.append(f"{hid}: missing 'first_principles_assumptions' (>=2 atomic assumptions).")
                     elif not isinstance(raw_fpa, list):
-                        errors.append(f"{hid}.first_principles_assumptions must be a list of atomic assumption objects.")
+                        errors.append(f"{hid}.first_principles_assumptions must be a list.")
                     else:
                         any_hypothesis_has_assumptions = True
                         if len(raw_fpa) < 2:
-                            msg = f"{hid}.first_principles_assumptions has only {len(raw_fpa)} item(s); break the hypothesis down into >=2 atomic assumptions."
-                            if has_experiment:
-                                errors.append(msg)
-                            else:
-                                warnings.append(msg)
-                        valid_kinds_seen: List[str] = []
+                            (errors if has_experiment else warnings).append(f"{hid}.first_principles_assumptions has only {len(raw_fpa)} item(s); provide >=2.")
+                        valid_kinds: List[str] = []
                         seen_aids: Set[str] = set()
-                        seen_atexts: Set[str] = set()
-                        for a_idx, a_item in enumerate(raw_fpa, start=1):
+                        seen_atxts: Set[str] = set()
+                        for ai, a_item in enumerate(raw_fpa, start=1):
                             if not isinstance(a_item, dict):
-                                errors.append(
-                                    f"{hid}.first_principles_assumptions[{a_idx - 1}] must be an object {{id, assumption, kind, if_false}}."
-                                )
+                                errors.append(f"{hid}.first_principles_assumptions[{ai - 1}] must be an object.")
                                 continue
-                            raw_aid = a_item.get("id")
-                            if raw_aid is None:
-                                aid = f"A{a_idx}"
-                                seen_aids.add(aid.lower())
+                            aid = _scalar_str(a_item.get("id"), f"{hid}.first_principles_assumptions[{ai - 1}].id", errors) if a_item.get("id") is not None else ""
+                            if not aid:
                                 if has_experiment:
-                                    errors.append(f"{hid}.first_principles_assumptions[{a_idx - 1}].id is missing; assign unique assumption IDs (e.g., A1, A2).")
+                                    errors.append(f"{hid}.first_principles_assumptions[{ai - 1}].id is missing.")
+                                aid = f"A{ai}"
+                            elif aid.lower() in seen_aids:
+                                errors.append(f"{hid}.first_principles_assumptions duplicates id '{aid}'.")
+                            seen_aids.add(aid.lower())
+                            atxt = _text(a_item.get("assumption"))
+                            akind = _scalar_str(a_item.get("kind"), f"{hid}.first_principles_assumptions[{ai - 1}].kind", errors).lower() if a_item.get("kind") is not None else ""
+                            aif = _text(a_item.get("if_false"))
+                            if not atxt:
+                                errors.append(f"{hid}.first_principles_assumptions[{ai - 1}].assumption is empty.")
                             else:
-                                aid = _scalar_str(raw_aid, f"{hid}.first_principles_assumptions[{a_idx - 1}].id", errors)
-                                if not aid:
-                                    errors.append(f"{hid}.first_principles_assumptions[{a_idx - 1}].id is empty.")
-                                else:
-                                    _check_placeholders(f"{hid}.first_principles_assumptions[{a_idx - 1}].id", aid, errors)
-                                    if aid.lower() in seen_aids:
-                                        errors.append(f"{hid}.first_principles_assumptions contains duplicate id '{aid}'.")
-                                    seen_aids.add(aid.lower())
-                            a_text = _text(a_item.get("assumption"))
-                            a_kind = _scalar_str(a_item.get("kind"), f"{hid}.first_principles_assumptions[{a_idx - 1}].kind", errors).lower() if a_item.get("kind") is not None else ""
-                            a_if = _text(a_item.get("if_false"))
-                            if not a_text:
-                                errors.append(f"{hid}.first_principles_assumptions[{a_idx - 1}].assumption is missing or empty.")
+                                _check_placeholders(f"{hid}.first_principles_assumptions[{ai - 1}].assumption", atxt, errors)
+                                if _norm_key(atxt) in seen_atxts:
+                                    errors.append(f"{hid}.first_principles_assumptions[{ai - 1}] duplicates an earlier assumption.")
+                                seen_atxts.add(_norm_key(atxt))
+                            if akind not in VALID_ASSUMPTION_KINDS:
+                                errors.append(f"{hid}.first_principles_assumptions[{ai - 1}].kind='{akind}' invalid; expected one of {sorted(VALID_ASSUMPTION_KINDS)}.")
                             else:
-                                _check_placeholders(f"{hid}.first_principles_assumptions[{a_idx - 1}].assumption", a_text, errors)
-                                nk_a = _norm_key(a_text)
-                                if nk_a in seen_atexts:
-                                    errors.append(f"{hid}.first_principles_assumptions[{a_idx - 1}] duplicates an earlier assumption.")
-                                seen_atexts.add(nk_a)
-                                if len(a_text.split()) < 3:
-                                    warnings.append(f"{hid}.first_principles_assumptions[{a_idx - 1}].assumption is too terse (<3 words); state an atomic falsifiable premise.")
-                            if a_kind not in VALID_ASSUMPTION_KINDS:
-                                errors.append(
-                                    f"{hid}.first_principles_assumptions[{a_idx - 1}].kind='{a_kind}' invalid; expected one of {sorted(VALID_ASSUMPTION_KINDS)}."
-                                )
-                            else:
-                                valid_kinds_seen.append(a_kind)
-                                if a_kind in ("untested_linchpin", "fragile_convention", "unspoken_era_axiom") and aid:
+                                valid_kinds.append(akind)
+                                if akind in TESTABLE_ASSUMPTION_KINDS and aid:
                                     all_testable_assumption_ids.add(aid.lower())
-                                if a_kind in VALID_ASSUMPTION_KINDS and a_text and falsified_assumptions and not pivot_on_parent_ok:
-                                    a_toks = _content_tokens(a_text)
+                                if atxt and falsified_assumptions and not pivot_on_parent_ok:
+                                    atoks = _content_tokens(atxt)
                                     for fa_raw, fa_toks in falsified_assumptions:
-                                        jacc_fa = _jaccard(a_toks, fa_toks)
-                                        if (
-                                            _norm_key(a_text) == _norm_key(fa_raw)
-                                            or (len(a_toks) >= 3 and jacc_fa >= 0.65)
-                                            or (len(a_toks) >= 2 and jacc_fa >= 0.75)
-                                        ):
-                                            errors.append(
-                                                f"{hid}.first_principles_assumptions[{a_idx - 1}] marks previously falsified assumption '{fa_raw}' as '{a_kind}'."
-                                            )
+                                        jacc = _jaccard(atoks, fa_toks)
+                                        if _norm_key(atxt) == _norm_key(fa_raw) or (len(atoks) >= 3 and jacc >= 0.65) or (len(atoks) >= 2 and jacc >= 0.75):
+                                            errors.append(f"{hid}.first_principles_assumptions[{ai - 1}] re-uses previously falsified assumption '{fa_raw}' as '{akind}'.")
                                             break
-                            if not a_if:
-                                errors.append(f"{hid}.first_principles_assumptions[{a_idx - 1}].if_false is missing or empty.")
+                            if not aif:
+                                errors.append(f"{hid}.first_principles_assumptions[{ai - 1}].if_false is empty.")
                             else:
-                                _check_placeholders(f"{hid}.first_principles_assumptions[{a_idx - 1}].if_false", a_if, errors)
-                        if len(valid_kinds_seen) >= 2 and not any(k in ("untested_linchpin", "fragile_convention", "unspoken_era_axiom") for k in valid_kinds_seen):
-                            msg_linch = (
-                                f"{hid}.first_principles_assumptions marks every assumption as invariant/verified; identify the explicit 'untested_linchpin', 'fragile_convention', or 'unspoken_era_axiom' whose test exposes a Spotlight/Oral gap."
-                            )
-                            if has_experiment:
-                                errors.append(msg_linch)
-                            else:
-                                warnings.append(msg_linch)
-                        if has_experiment and evo_role == "paradigm_shift" and "unspoken_era_axiom" not in valid_kinds_seen:
-                            warnings.append(
-                                f"{hid}: evolutionary_role='paradigm_shift' lists 0 'unspoken_era_axiom' entries in first_principles_assumptions; identify the inherited Era-1 axiom being inverted or reclassify as 'natural_progression'/'foundational_diagnostic'."
+                                _check_placeholders(f"{hid}.first_principles_assumptions[{ai - 1}].if_false", aif, errors)
+                        if len(valid_kinds) >= 2 and not any(k in TESTABLE_ASSUMPTION_KINDS for k in valid_kinds):
+                            (errors if has_experiment else warnings).append(
+                                f"{hid}.first_principles_assumptions marks every assumption as invariant/verified; identify >=1 testable linchpin, fragile convention, or unspoken axiom."
                             )
 
+                    # Hallway pitch, significance pitch & anti-mashup/anti-niche smell checks
                     pitch = _text(h.get("sac_significance_pitch"))
-                    _check_placeholders(f"{hid}.sac_significance_pitch", pitch, errors)
-                    is_refuting_pitch = bool(re.search(r"\b(?:refut\w*|falsif\w*|disprov\w*|fails?\s+to|overturn\w*)\b", pitch, re.I))
-                    if not pitch:
-                        if track == "main_spotlight_oral":
-                            errors.append(
-                                f"{hid}: missing 'sac_significance_pitch' required for main_spotlight_oral caliber."
-                            )
-                        else:
-                            warnings.append(
-                                f"{hid}: missing 'sac_significance_pitch' explaining why this deserves a Workshop Oral."
-                            )
-                    else:
-                        is_cross_domain_unif = (
-                            arch == "cross_paradigm_unification"
-                            or has_substantive_bridge
-                            or bool(re.search(r"\b(?:unif\w*|cross[\s-]?(?:domain|paradigm|field)|seemingly\s+unrelated|bridg\w*|isomorph\w*)\b", pitch, re.I))
-                        )
-                        for ipat in INCREMENTAL_PITCH_PATTERNS:
-                            if is_refuting_pitch:
-                                continue
-                            if ipat.startswith(r"\bcombin") and is_cross_domain_unif:
-                                continue
-                            if re.search(ipat, pitch, re.I):
-                                warnings.append(
-                                    f"{hid}: sac_significance_pitch sounds incremental/poster-ceiling ({ipat}); elevate framing or pivot to cross-domain synthesis."
-                                )
-                                break
-
                     hallway = _text(h.get("hallway_pitch"))
+                    _check_placeholders(f"{hid}.sac_significance_pitch", pitch, errors)
                     _check_placeholders(f"{hid}.hallway_pitch", hallway, errors)
                     if hallway:
-                        _check_falsified_overlap(
-                            f"{hid}.hallway_pitch", hallway, falsified_names, falsified_token_sets, errors,
-                            allow_refutation_inversion=pivot_on_parent_ok,
-                        )
-                    if not hallway:
-                        warnings.append(
-                            f"{hid}: missing 'hallway_pitch' (<=20 plain words for the 3-second human sniff test)."
-                        )
-                    elif len(hallway.split()) > 25:
-                        warnings.append(
-                            f"{hid}: hallway_pitch has {len(hallway.split())} words (>25); tighten to a crisp <=20-word claim for the 3-second human sniff test."
-                        )
-                    era_ax_val = _text(h.get("era_axiom_or_bottleneck"))
-                    if era_ax_val and _norm_key(era_ax_val) in {k for k in (_norm_key(dt), _norm_key(name), _norm_key(hallway)) if k}:
-                        warnings.append(
-                            f"{hid}.era_axiom_or_bottleneck verbatim copies title/hallway_pitch; state the specific historical bottleneck or unspoken Era-1 axiom from field_model.md."
-                        )
+                        _check_falsified_overlap(f"{hid}.hallway_pitch", hallway, falsified_names, falsified_token_sets, errors, allow_refutation_inversion=pivot_on_parent_ok)
+                        if len(hallway.split()) > 25:
+                            warnings.append(f"{hid}: hallway_pitch has {len(hallway.split())} words (>25); tighten to <=20 words.")
+                    if pitch:
+                        is_refuting = bool(re.search(r"\b(?:refut\w*|falsif\w*|disprov\w*|fails?\s+to|overturn\w*)\b", pitch, re.I))
+                        is_unif = arch == "cross_paradigm_unification" or has_substantive_bridge or bool(re.search(r"\b(?:unif\w*|cross[\s-]?(?:domain|paradigm|field)|bridg\w*|isomorph\w*)\b", pitch, re.I))
+                        for ipat in INCREMENTAL_PITCH_PATTERNS:
+                            if is_refuting or (ipat.startswith(r"\bcombin") and is_unif):
+                                continue
+                            if re.search(ipat, pitch, re.I):
+                                warnings.append(f"{hid}: sac_significance_pitch sounds incremental ({ipat}); sharpen core claim.")
+                                break
+                    is_ref_all = bool(re.search(r"\b(?:refut\w*|falsif\w*|disprov\w*|fails?\s+to|overturn\w*)\b", f"{pitch} {hallway}", re.I))
+                    if not is_ref_all:
+                        if len(_find_qualifier_compounds("" if name_is_fallback else name)) >= 2:
+                            warnings.append(f"{hid}: qualifier-stacking niche-drift smell; simplify to a clean core mechanism.")
+                        for npat, nlbl in NICHE_PATCHWORK_PATTERNS:
+                            if re.search(npat, f"{name} {pitch}", re.I):
+                                warnings.append(f"{hid}: niche/patchwork local-minimum smell ({nlbl}).")
+                                break
+                        for mpat, mlbl in PAPER_MASHUP_PATTERNS:
+                            if re.search(mpat, f"{name} {hallway} {pitch} {mech}", re.I):
+                                warnings.append(f"{hid}: recent-paper mashup smell ({mlbl}).")
+                                break
 
-                    # Qualifier-stacking & hyper-niche patchwork smell detector (skip refuting pitches & avoid double-warning on fallback name)
-                    name_quals = _find_qualifier_compounds("" if name_is_fallback else name)
-                    both_quals = _find_qualifier_compounds(f"{'' if name_is_fallback else name} {pitch}")
-                    if not is_refuting_pitch and (len(name_quals) >= 2 or len(both_quals) >= 3):
-                        warnings.append(
-                            f"{hid}: qualifier-stacking niche-drift smell ({sorted(both_quals)}); simplify to a clean macro question."
-                        )
-                    for npat, nlabel in NICHE_PATCHWORK_PATTERNS:
-                        if not is_refuting_pitch and re.search(npat, f"{name} {pitch}", re.I):
-                            warnings.append(
-                                f"{hid}: niche/patchwork local-minimum smell ({nlabel}); check whether a human researcher would dismiss this as overly niche."
-                            )
-                            break
-                    for mpat, mlabel in PAPER_MASHUP_PATTERNS:
-                        if not is_refuting_pitch and re.search(mpat, f"{name} {hallway} {pitch} {mech}", re.I):
-                            warnings.append(
-                                f"{hid}: recent-paper mashup smell ({mlabel}); derive from field_model.md trajectory or unspoken Era-1 axioms rather than combining recent papers."
-                            )
-                            break
-
+                # Directional Same-Test predictions
                 if not isinstance(preds, dict) or not preds:
-                    errors.append(
-                        f"{hid}: missing 'predictions' dict mapping shared test names to directional outcomes."
-                    )
+                    errors.append(f"{hid}: missing 'predictions' dict mapping shared tests to up/down/flat.")
                 else:
                     norm_preds: Dict[str, str] = {}
                     for k, v in preds.items():
                         ks = _norm_key(k)
-                        if not ks:
-                            errors.append(f"{hid}: predictions contains an empty test key.")
+                        if not ks or ks in norm_preds:
+                            errors.append(f"{hid}: empty or duplicate prediction key '{k}'.")
                             continue
-                        if ks in norm_preds:
-                            errors.append(f"{hid}: predictions contains duplicate/case-colliding test key '{k}'.")
+                        if not isinstance(v, str) or not v.strip() or DIRECTION_MAP.get(_norm_key(v)) is None:
+                            errors.append(f"{hid}: invalid direction '{v}' for '{ks}'; use up/down/flat.")
                             continue
-                        if v is None or isinstance(v, bool) or not isinstance(v, str) or not v.strip():
-                            errors.append(f"{hid}: prediction for '{ks}' must be a non-empty directional string (up/down/flat), got {v!r}.")
-                            continue
-                        nv = DIRECTION_MAP.get(_norm_key(v))
-                        if nv is None:
-                            errors.append(
-                                f"{hid}: unrecognized direction '{v}' for test '{ks}'; use standard directional values (up/down/flat or synonyms)."
-                            )
-                            continue
-                        norm_preds[ks] = nv
-                    if not norm_preds:
-                        errors.append(f"{hid}: 'predictions' has no valid directional entries.")
-                    else:
+                        norm_preds[ks] = DIRECTION_MAP[_norm_key(v)]
+                    if norm_preds:
                         all_test_keys.update(norm_preds.keys())
                         valid_hyps.append((hid, h, norm_preds))
 
-                if not name_is_fallback:
-                    for pat in METAPHOR_SMELL_PATTERNS:
-                        if re.search(pat, name, re.I):
-                            warnings.append(
-                                f"{hid}: title '{name}' matches metaphor-heavy pattern ({pat}); verify it is not surface-only hype."
-                            )
-
                 if "resource_estimate" in h and h["resource_estimate"] is None:
-                    errors.append(f"{hid}.resource_estimate must be a JSON object (not null).")
+                    errors.append(f"{hid}.resource_estimate must be an object (not null).")
                 else:
                     _check_resource_estimate(hid, h.get("resource_estimate"), user_resources, errors, warnings)
 
             if non_mundane_count < 1:
-                errors.append(
-                    "Spec has 0 non-mundane hypotheses (all marked is_mundane_baseline=true); include at least one substantive hypothesis."
-                )
-
-            # Close consensus_refutation_pivot jump-away loophole: if no hypothesis pivots inside parent_basin, parent_basin MUST be retired
+                errors.append("Spec has 0 non-mundane hypotheses; include at least one substantive hypothesis.")
             if refutation_pivot_allowed and tunneling_brake_active and parent_basin and not any_pivot_on_parent_ok and parent_basin not in abandoned_basins:
                 errors.append(
-                    f"iteration_context.consensus_refutation_pivot=true skipped retiring '{parent_basin}', but no hypothesis stays in '{parent_basin}' as consensus_refutation/evaluation_expose; retire '{parent_basin}' into abandoned_basins and set consensus_refutation_pivot=false."
+                    f"iteration_context.consensus_refutation_pivot=true skipped retiring '{parent_basin}', but no hypothesis pivots inside '{parent_basin}'; retire '{parent_basin}' and set consensus_refutation_pivot=false."
                 )
 
-            # Multi-basin & cross-domain diversity checks for Stage-3 ideation portfolios (before locking first_experiment)
             multi_basin_ideation = (not has_experiment) and (len(set(non_mundane_basins)) >= 2)
-            if not has_experiment and non_mundane_count >= 2:
-                if len(non_mundane_basins) >= 2 and len(set(non_mundane_basins)) < 2:
-                    warnings.append(
-                        f"Local-minimum / basin-collapse risk: all {len(non_mundane_basins)} tagged non-mundane candidates sit in a single basin "
-                        f"('{non_mundane_basins[0]}'). Diverge across >=2 corpus-emergent orthogonal basins before converging."
-                    )
-                if non_mundane_count >= 3 and cross_domain_count == 0:
-                    warnings.append(
-                        "Variation lock-in risk: Stage-3 portfolio has 0 cross-domain synthesis candidates (cross_domain_bridge or cross_paradigm_unification); consider importing a verified donor-field mechanism from Stage-2 bridge harvest if one transfers cleanly."
-                    )
-                if evolutionary_roles_seen and not any(r in ("natural_progression", "paradigm_shift") for r in evolutionary_roles_seen):
-                    warnings.append(
-                        "Field-trajectory risk: Stage-3 portfolio has 0 'natural_progression' or 'paradigm_shift' candidates; include method-blinded TRAJECTORY_EXTRAPOLATION / PARADIGM_SHIFT ideation from field_model.md."
-                    )
-
+            if not has_experiment and len(non_mundane_basins) >= 2 and len(set(non_mundane_basins)) < 2:
+                warnings.append(f"Basin-collapse risk: all non-mundane Stage-3 candidates sit in '{non_mundane_basins[0]}'; explore >=2 orthogonal basins.")
             if valid_hyps and not has_mundane:
-                if has_experiment:
-                    errors.append(
-                        "Test spec missing mundane/confounder baseline: mark at least one competing hypothesis with is_mundane_baseline=true."
-                    )
-                else:
-                    warnings.append(
-                        "No hypothesis marked is_mundane_baseline=true; include a simpler/confounder explanation."
-                    )
+                (errors if has_experiment else warnings).append("Missing mundane baseline: mark >=1 competing hypothesis with is_mundane_baseline=true.")
 
             if len(valid_hyps) >= 2:
                 if has_experiment and len(all_test_keys) < 2:
-                    errors.append(
-                        "Same-Test Prediction Matrix has fewer than 2 shared test keys; add >=2 shared tests (including a control/ablation) to prevent a 1-cell tautology."
-                    )
-                if not multi_basin_ideation:
-                    for hid, _, norm_preds in valid_hyps:
-                        missing = sorted(all_test_keys - set(norm_preds.keys()))
-                        if missing:
-                            warnings.append(
-                                f"{hid}: missing predictions for shared test(s) {missing}; fill all cells of the matrix."
-                            )
-
-                mundane_hyps = [(hid, h, np) for hid, h, np in valid_hyps if h.get("is_mundane_baseline") is True]
+                    errors.append("Same-Test Prediction Matrix needs >=2 shared test keys to avoid a 1-cell tautology.")
                 for i in range(len(valid_hyps)):
                     hid_i, h_i, preds_i = valid_hyps[i]
                     mi = h_i.get("is_mundane_baseline") is True
@@ -1342,844 +1172,337 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                         hid_j, h_j, preds_j = valid_hyps[j]
                         mj = h_j.get("is_mundane_baseline") is True
                         bj = _norm_slug(h_j.get("basin") or "") if isinstance(h_j.get("basin"), str) else ""
-                        shared = sorted(set(preds_i.keys()) & set(preds_j.keys()))
-                        if not shared:
-                            # On multi-basin Stage-3 ideation portfolios, orthogonal basins pass Independent Falsification and do NOT need to share test keys with each other!
-                            if multi_basin_ideation and (
-                                (not mi and not mj and bi and bj and bi != bj)
-                                or (mi != mj and len(mundane_hyps) > 1)
-                                or (mi and mj)
-                            ):
-                                continue
-                            errors.append(
-                                f"Same-Test Prediction Rule violation: {hid_i} and {hid_j} share no common test keys "
-                                f"({sorted(preds_i.keys())} vs. {sorted(preds_j.keys())}). Evaluate all hypotheses on the same tests."
-                            )
-                        elif has_experiment and len(shared) < 2:
-                            errors.append(
-                                f"Same-Test Prediction Rule violation: {hid_i} and {hid_j} share only {len(shared)} common test key ({shared}); require >=2 shared tests on test specs."
-                            )
-                        elif all(preds_i[k] == preds_j[k] for k in shared):
-                            sig = {k: preds_i[k] for k in shared}
-                            errors.append(
-                                f"Same-Test Prediction Rule violation: {hid_i} and {hid_j} predict identical outcomes "
-                                f"on shared tests ({sig}). Merge as variants or add a discriminating test."
-                            )
-
-                if multi_basin_ideation and mundane_hyps:
-                    for hid_i, h_i, preds_i in valid_hyps:
-                        if h_i.get("is_mundane_baseline") is True:
+                        if multi_basin_ideation and ((mi and mj) or (not mi and not mj and bi and bj and bi != bj)):
                             continue
-                        matched_any_mundane = any(set(preds_i.keys()) & set(mp.keys()) for _, _, mp in mundane_hyps)
-                        if not matched_any_mundane:
-                            warnings.append(
-                                f"{hid_i}: shares no test keys with any mundane baseline in this multi-basin Stage-3 portfolio; pair it with a mundane baseline prediction before Stage 4."
-                            )
+                        common = sorted(set(preds_i.keys()) & set(preds_j.keys()))
+                        if not common:
+                            errors.append(f"Same-Test failure: {hid_i} and {hid_j} share no common test keys.")
+                            continue
+                        if len(common) < 2 and (has_experiment or (not mi and not mj)):
+                            errors.append(f"Same-Test weakness: {hid_i} and {hid_j} share only {len(common)} test key(s) ({common}); require >=2.")
+                        if all(preds_i[k] == preds_j[k] for k in common):
+                            errors.append(f"Same-Test failure: {hid_i} and {hid_j} predict identical outcomes across {common}.")
 
-    # 2. Validate Stage A / Stage B ('first_experiment') test design + anti_niche_audit + disjoint split
+    # 3. Validate first_experiment (4 templates, Power/MDE, proxy_validity_check, split hygiene, hardware)
     stage_a_est: Optional[Dict[str, Optional[float]]] = None
-    stage_b_est: Optional[Dict[str, Optional[float]]] = None
     exp_stage = "stage_a"
-
     if has_experiment:
         exp = spec["first_experiment"]
         if not isinstance(exp, dict):
             errors.append("'first_experiment' must be a JSON object.")
         else:
-            required_fields = [
-                "one_sentence_hypothesis",
-                "conditions",
-                "strongest_baseline",
-                "baseline_compute_parity",
-                "primary_metric",
-                "guardrail_metric",
-                "key_control",
-                "popperian_implication_check",
-                "pilot_kill_test",
-                "falsification_criterion",
-                "null_result_rules_out",
-                "null_result_does_not_rule_out",
-                "bug_vs_null_diagnostic",
+            raw_es = exp.get("experiment_stage")
+            if raw_es is not None:
+                exp_stage = _scalar_str(raw_es, "first_experiment.experiment_stage", errors).lower()
+                if exp_stage not in VALID_EXPERIMENT_STAGES:
+                    errors.append(f"first_experiment.experiment_stage='{exp_stage}' invalid; expected stage_a | stage_b.")
+                    exp_stage = "stage_a"
+
+            raw_tmpl = exp.get("experiment_template")
+            tmpl = "paired_benchmark_ab"
+            if raw_tmpl is not None:
+                tmpl = _scalar_str(raw_tmpl, "first_experiment.experiment_template", errors).lower()
+                if tmpl not in VALID_EXPERIMENT_TEMPLATES:
+                    errors.append(f"first_experiment.experiment_template='{tmpl}' invalid; expected one of {sorted(VALID_EXPERIMENT_TEMPLATES)}.")
+                    tmpl = "paired_benchmark_ab"
+
+            base_req = [
+                "one_sentence_hypothesis", "conditions", "strongest_baseline", "baseline_compute_parity",
+                "primary_metric", "falsification_criterion", "null_result_rules_out",
+                "null_result_does_not_rule_out", "bug_vs_null_diagnostic",
             ]
-            for field in required_fields:
-                val = _text(exp.get(field))
+            if tmpl == "paired_benchmark_ab":
+                base_req.extend(["key_control", "popperian_implication_check"])
+            for rf in base_req:
+                val = _text(exp.get(rf))
                 if not val:
-                    errors.append(f"first_experiment.{field} is missing or empty.")
+                    errors.append(f"first_experiment.{rf} is missing or empty.")
                 else:
-                    _check_placeholders(f"first_experiment.{field}", val, errors)
+                    _check_placeholders(f"first_experiment.{rf}", val, errors)
 
-            one_sent = _text(exp.get("one_sentence_hypothesis"))
-            if one_sent:
-                _check_falsified_overlap(
-                    "first_experiment.one_sentence_hypothesis", one_sent, falsified_names, falsified_token_sets, errors,
-                    allow_refutation_inversion=any_pivot_on_parent_ok,
-                )
-
-            # Bind first_experiment explicitly to >=1 untested_linchpin / fragile_convention / unspoken_era_axiom assumption ID
-            raw_tids = exp.get("target_assumption_ids")
-            if raw_tids is None:
-                if any_hypothesis_has_assumptions:
-                    errors.append(
-                        "first_experiment.target_assumption_ids is required: list the exact untested_linchpin, fragile_convention, or unspoken_era_axiom ID(s) (e.g., ['A2']) this test directly falsifies."
-                    )
-            elif not isinstance(raw_tids, list) or not raw_tids or any(not isinstance(t, str) or not t.strip() for t in raw_tids):
-                errors.append("first_experiment.target_assumption_ids must be a non-empty list of assumption ID strings.")
-            else:
-                seen_tids: Set[str] = set()
-                for tid in raw_tids:
-                    _check_placeholders("first_experiment.target_assumption_ids", tid, errors)
-                    t_low = tid.strip().lower()
-                    if t_low in seen_tids:
-                        warnings.append(f"first_experiment.target_assumption_ids contains duplicate assumption ID '{tid}'.")
-                    seen_tids.add(t_low)
-                    if any_hypothesis_has_assumptions and t_low not in all_testable_assumption_ids:
-                        errors.append(
-                            f"first_experiment.target_assumption_ids references '{tid}', which is not an untested_linchpin, fragile_convention, or unspoken_era_axiom ID in hypotheses[*].first_principles_assumptions ({sorted(all_testable_assumption_ids)})."
-                        )
-
-            # Disjoint split hygiene check (evaluation_split_id is REQUIRED on test specs; reject empty/punctuation-only!)
-            raw_eval_split = exp.get("evaluation_split_id")
-            eval_split_str = _scalar_str(raw_eval_split, "first_experiment.evaluation_split_id", errors) if raw_eval_split is not None else ""
-            eval_split = _norm_slug(eval_split_str)
-            if not eval_split_str:
-                if raw_eval_split is None or isinstance(raw_eval_split, str):
-                    errors.append(
-                        "first_experiment.evaluation_split_id is required on test specs to enforce disjoint split hygiene."
-                    )
-            else:
-                _check_placeholders("first_experiment.evaluation_split_id", eval_split_str, errors)
-                if not eval_split:
-                    errors.append(
-                        f"first_experiment.evaluation_split_id='{eval_split_str}' contains no alphanumeric identifier."
-                    )
-
-            if "previously_used_splits" in exp:
-                raw_prev_splits = exp.get("previously_used_splits")
-                if not isinstance(raw_prev_splits, list) or any(not isinstance(s, str) or not s.strip() for s in raw_prev_splits):
-                    errors.append("first_experiment.previously_used_splits must be a list of non-empty split ID strings.")
-                else:
-                    for s in raw_prev_splits:
-                        _check_placeholders("first_experiment.previously_used_splits", s, errors)
-                    used_splits.update(_norm_slug(s) for s in raw_prev_splits if _norm_slug(s))
-            if eval_split and eval_split in used_splits:
-                errors.append(
-                    f"Split-snooping violation: first_experiment.evaluation_split_id='{eval_split}' overlaps previously used split(s) {sorted(used_splits)}; evaluate on a disjoint split."
-                )
-
-            # Anti-niche & hindsight-obviousness audit (Main Track AND Workshop Orals)
-            anti_niche = exp.get("anti_niche_audit")
-            if anti_niche is None:
-                errors.append(
-                    f"first_experiment.anti_niche_audit is required for {track} (add who_cares_outside_subniche, why_not_obvious_to_human, why_natural_in_hindsight, why_not_narrow_patch)."
-                )
-            elif not isinstance(anti_niche, dict):
-                errors.append("first_experiment.anti_niche_audit must be a JSON object.")
-            else:
-                for afield in ("who_cares_outside_subniche", "why_not_obvious_to_human", "why_natural_in_hindsight", "why_not_narrow_patch"):
-                    aval = _text(anti_niche.get(afield))
-                    if not aval:
-                        errors.append(f"first_experiment.anti_niche_audit.{afield} is missing or empty.")
+            # Template-specific scientific requirements
+            if tmpl == "scaling_extrapolation":
+                sp = exp.get("scale_points")
+                sp_ok = (type(sp) is int and sp >= 4) or (isinstance(sp, list) and len(sp) >= 4)
+                if not sp_ok:
+                    errors.append("scaling_extrapolation requires first_experiment.scale_points >= 4 (integer or list of >=4 scales).")
+                for sf in ("extrapolation_target", "extrapolation_error_bound"):
+                    sv = exp.get(sf)
+                    if sv is None or (isinstance(sv, str) and not sv.strip()):
+                        errors.append(f"scaling_extrapolation requires first_experiment.{sf}.")
+                    elif isinstance(sv, str):
+                        _check_placeholders(f"first_experiment.{sf}", sv, errors)
+            elif tmpl == "pareto_efficiency_tost":
+                for pf in ("efficiency_metric", "quality_guardrail_metric"):
+                    pv = _text(exp.get(pf))
+                    if not pv:
+                        errors.append(f"pareto_efficiency_tost requires first_experiment.{pf}.")
                     else:
-                        _check_placeholders(f"first_experiment.anti_niche_audit.{afield}", aval, errors)
+                        _check_placeholders(f"first_experiment.{pf}", pv, errors)
+                nim = exp.get("non_inferiority_margin")
+                if nim is None or (isinstance(nim, (int, float)) and (isinstance(nim, bool) or nim <= 0)) or (isinstance(nim, str) and not nim.strip()):
+                    errors.append("pareto_efficiency_tost requires positive first_experiment.non_inferiority_margin.")
+            elif tmpl == "mechanistic_intervention":
+                for mf in ("causal_intervention", "negative_control_intervention", "dose_response_prediction"):
+                    mv = _text(exp.get(mf))
+                    if not mv:
+                        errors.append(f"mechanistic_intervention requires first_experiment.{mf}.")
+                    else:
+                        _check_placeholders(f"first_experiment.{mf}", mv, errors)
 
-            raw_det = exp.get("deterministic_eval")
-            if raw_det is not None and not isinstance(raw_det, bool):
-                errors.append(f"first_experiment.deterministic_eval must be a boolean, got {raw_det!r}.")
-            deterministic_eval = raw_det is True
+            # Stage-A proxy validity check
+            if exp_stage == "stage_a":
+                pvc = _text(exp.get("proxy_validity_check"))
+                if not pvc:
+                    msg_pvc = "first_experiment.proxy_validity_check is required on stage_a specs (justify why proxy scale/model avoids false negatives or mini-model quirks)."
+                    if track == "main_spotlight_oral":
+                        errors.append(msg_pvc)
+                    else:
+                        warnings.append(msg_pvc)
+                else:
+                    _check_placeholders("first_experiment.proxy_validity_check", pvc, errors)
 
-            seeds = exp.get("num_seeds")
-            is_valid_int = type(seeds) is int and seeds >= 1
-            if not is_valid_int:
-                errors.append(
-                    f"first_experiment.num_seeds={seeds!r}; specify a positive integer seed count (>= 1)."
-                )
-            elif seeds < 3 and not deterministic_eval:
-                warnings.append(
-                    f"first_experiment.num_seeds={seeds}; recommend >= 3 seeds (or set deterministic_eval=true with paired/bootstrap CI)."
-                )
-
-            falsif = _text(exp.get("falsification_criterion"))
-            if falsif and not re.search(
-                r"\d|%|<|>|<=|>=|±|\+/-|p\s*<|drop|worse|no gain|fail(s)? to", falsif, re.I
-            ):
-                warnings.append(
-                    "first_experiment.falsification_criterion lacks a concrete numerical or directional threshold."
-                )
-
-            raw_stage = exp.get("experiment_stage")
-            if raw_stage is None:
-                exp_stage = "stage_a"
-            else:
-                exp_stage = _scalar_str(raw_stage, "first_experiment.experiment_stage", errors).lower()
-                if isinstance(raw_stage, str) and not exp_stage:
-                    errors.append("first_experiment.experiment_stage cannot be empty; expected 'stage_a' or 'stage_b'.")
-                    exp_stage = "stage_a"
-                elif exp_stage and exp_stage not in VALID_EXPERIMENT_STAGES:
-                    errors.append(
-                        f"first_experiment.experiment_stage='{raw_stage}' invalid; expected 'stage_a' or 'stage_b'."
+            # Pre-run Power & MDE check
+            raw_pa = exp.get("power_analysis")
+            num_seeds = exp.get("num_seeds")
+            det_eval = exp.get("deterministic_eval", False)
+            if raw_pa is not None:
+                if not isinstance(raw_pa, dict):
+                    errors.append("first_experiment.power_analysis must be a JSON object.")
+                else:
+                    prep, perrs = compute_power_mde(raw_pa)
+                    errors.extend(perrs)
+                    if prep is not None:
+                        power_report = prep
+                        if prep["estimated_power"] < 0.70 or prep["mde_80"] > prep["expected_effect"]:
+                            warnings.append(
+                                f"Underpowered pre-run design ({prep['unit']}, n={prep['sample_size']}, m={prep['num_treatment_arms']}): "
+                                f"estimated power={prep['estimated_power'] * 100:.1f}% (<70%) and MDE(80%)={prep['mde_80']} > expected_effect={prep['expected_effect']}; "
+                                f"increase sample_size to >= {prep['min_n_for_80_power']} or switch to paired item-level design."
+                            )
+            elif tmpl == "paired_benchmark_ab":
+                if not det_eval and (num_seeds is None or (isinstance(num_seeds, int) and num_seeds <= 3)):
+                    warnings.append(
+                        "No first_experiment.power_analysis provided on small-seed stochastic run (n<=3); under Holm m>=2, n=3 needs t>=3.5-6.2 and often has <30% power—add power_analysis or use paired items (--item-col)."
                     )
-                    exp_stage = "stage_a"
-                elif not exp_stage:
-                    exp_stage = "stage_a"
 
-            is_stage_a = exp_stage != "stage_b"
+            # target_assumption_ids binding
+            raw_taids = exp.get("target_assumption_ids")
+            if raw_taids is not None:
+                if not isinstance(raw_taids, list) or not raw_taids or any(not isinstance(x, str) or not x.strip() for x in raw_taids):
+                    errors.append("first_experiment.target_assumption_ids must be a non-empty list of assumption ID strings.")
+                else:
+                    norm_ta = [x.strip().lower() for x in raw_taids]
+                    if len(set(norm_ta)) < len(norm_ta):
+                        warnings.append("first_experiment.target_assumption_ids contains duplicates.")
+                    if any_hypothesis_has_assumptions:
+                        unmatched = [x for x in raw_taids if x.strip().lower() not in all_testable_assumption_ids]
+                        if unmatched:
+                            errors.append(f"first_experiment.target_assumption_ids {unmatched} do not match any testable assumption ID.")
+            elif any_hypothesis_has_assumptions:
+                errors.append("first_experiment.target_assumption_ids is required to bind the test to specific untested assumptions.")
+
+            # Disjoint split hygiene
+            if "previously_used_splits" in exp:
+                raw_prev = exp.get("previously_used_splits")
+                if not isinstance(raw_prev, list) or any(not isinstance(s, str) or not s.strip() for s in raw_prev):
+                    errors.append("first_experiment.previously_used_splits must be a list of non-empty strings.")
+                else:
+                    used_splits.update(_norm_slug(s) for s in raw_prev if _norm_slug(s))
+            raw_esid = exp.get("evaluation_split_id")
+            if raw_esid is None:
+                errors.append("first_experiment.evaluation_split_id is required to enforce disjoint split hygiene.")
+            else:
+                esid_s = _scalar_str(raw_esid, "first_experiment.evaluation_split_id", errors)
+                _check_placeholders("first_experiment.evaluation_split_id", esid_s, errors)
+                esid_slug = _norm_slug(esid_s)
+                if not esid_slug:
+                    errors.append("first_experiment.evaluation_split_id contains no alphanumeric identifier.")
+                elif esid_slug in used_splits:
+                    errors.append(f"Split-snooping violation: evaluation_split_id='{esid_s}' was already used.")
+
+            if "num_seeds" in exp and num_seeds is not None:
+                if type(num_seeds) is not int or num_seeds < 1:
+                    errors.append(f"first_experiment.num_seeds={num_seeds!r}; expected positive integer.")
+                elif num_seeds < 3 and not det_eval and tmpl == "paired_benchmark_ab":
+                    warnings.append(f"first_experiment.num_seeds={num_seeds} (<3) without deterministic_eval=true.")
+
+            # Black-box check across experiment fields
+            exp_blob = " ".join(_text(exp.get(f)) for f in ("one_sentence_hypothesis", "conditions", "strongest_baseline", "key_control", "primary_metric"))
+            if is_black_box:
+                wb = _find_non_negated_matches(exp_blob, WHITE_BOX_HARD_PATTERNS)
+                if wb:
+                    errors.append(f"Model-access contradiction (first_experiment): black-box model references white-box ops: {wb}.")
+                soft = _find_non_negated_matches(exp_blob, WHITE_BOX_SOFT_PATTERNS)
+                if soft:
+                    warnings.append(f"Black-box API caveat: spec mentions {soft}.")
+
+            _check_falsified_overlap(
+                "first_experiment.one_sentence_hypothesis",
+                _text(exp.get("one_sentence_hypothesis")),
+                falsified_names, falsified_token_sets, errors,
+                allow_refutation_inversion=any_pivot_on_parent_ok,
+            )
+
             if "resource_estimate" in exp and exp["resource_estimate"] is None:
                 errors.append("first_experiment.resource_estimate must be a JSON object (not null).")
-                stage_a_est = None
             else:
-                if exp.get("resource_estimate") is None and isinstance(user_resources, dict):
-                    warnings.append(
-                        "first_experiment.resource_estimate missing while user_resources was supplied; add min_vram_gb, gpu_hours, disk_gb, api_cost_usd, and required_apis."
-                    )
                 stage_a_est = _check_resource_estimate(
-                    "first_experiment", exp.get("resource_estimate"), user_resources, errors, warnings, is_stage_a=is_stage_a
+                    "first_experiment", exp.get("resource_estimate"), user_resources, errors, warnings, is_stage_a=(exp_stage == "stage_a")
                 )
 
-    # 2b. Validate Stage B plan + cumulative budget check (avoiding double-count when already in stage_b)
-    stage_b = spec.get("stage_b_spotlight_plan")
-    if stage_b is not None:
-        if not isinstance(stage_b, dict):
+    # 4. Stage B spotlight plan & cumulative Stage A + Stage B budget check (zero double-counting!)
+    stage_b_plan = spec.get("stage_b_spotlight_plan")
+    stage_b_est: Optional[Dict[str, Optional[float]]] = None
+    if stage_b_plan is not None:
+        if not isinstance(stage_b_plan, dict):
             errors.append("'stage_b_spotlight_plan' must be a JSON object.")
         else:
-            if has_experiment and exp_stage == "stage_b":
-                warnings.append(
-                    "first_experiment.experiment_stage='stage_b' already represents Stage B execution; omit stale 'stage_b_spotlight_plan' to avoid confusion."
-                )
+            if exp_stage == "stage_b":
+                warnings.append("first_experiment.experiment_stage='stage_b' already runs Stage B; omit stale 'stage_b_spotlight_plan'.")
             for bf in ("generalization_axes", "key_ablations", "failure_boundary_test"):
-                bval = _text(stage_b.get(bf))
-                if not bval:
-                    warnings.append(f"stage_b_spotlight_plan.{bf} is empty; define it before full-scale testing.")
+                bv = _text(stage_b_plan.get(bf))
+                if not bv:
+                    errors.append(f"stage_b_spotlight_plan.{bf} is missing or empty.")
                 else:
-                    _check_placeholders(f"stage_b_spotlight_plan.{bf}", bval, errors)
-            if "resource_estimate" in stage_b and stage_b["resource_estimate"] is None:
+                    _check_placeholders(f"stage_b_spotlight_plan.{bf}", bv, errors)
+            if "resource_estimate" in stage_b_plan and stage_b_plan["resource_estimate"] is None:
                 errors.append("stage_b_spotlight_plan.resource_estimate must be a JSON object (not null).")
-                stage_b_est = None
             else:
-                if stage_b.get("resource_estimate") is None and isinstance(user_resources, dict):
-                    warnings.append(
-                        "stage_b_spotlight_plan.resource_estimate missing while user_resources was supplied; include Stage B costs to verify cumulative budget."
-                    )
-                stage_b_est = _check_resource_estimate(
-                    "stage_b_spotlight_plan", stage_b.get("resource_estimate"), user_resources, errors, warnings
-                )
-    elif has_experiment and track == "main_spotlight_oral" and exp_stage != "stage_b":
-        warnings.append(
-            "main_spotlight_oral spec is missing 'stage_b_spotlight_plan' (generalization axes, ablations, and failure boundary unlocked if Stage A passes)."
-        )
+                stage_b_est = _check_resource_estimate("stage_b_spotlight_plan", stage_b_plan.get("resource_estimate"), user_resources, errors, warnings)
+    elif track == "main_spotlight_oral" and has_experiment and exp_stage == "stage_a":
+        warnings.append("main_spotlight_oral Stage-A spec missing 'stage_b_spotlight_plan'.")
 
-    # Cumulative Stage A + Stage B budget check ONLY when first_experiment is Stage A
-    if exp_stage == "stage_a" and stage_a_est and stage_b_est and isinstance(user_resources, dict):
-        api_budget = _num(user_resources.get("api_budget_usd"))
-        gpu_hrs_budget = _num(user_resources.get("gpu_hours_budget"))
-        disk_budget_gb = _num(user_resources.get("disk_budget_gb"))
-        gpu_count_raw = user_resources.get("gpu_count")
-        gpu_count = gpu_count_raw if type(gpu_count_raw) is int else None
+    if user_resources and stage_a_est and stage_b_est and exp_stage != "stage_b":
+        api_cap = _num(user_resources.get("api_budget_usd"))
+        gpu_cap = _num(user_resources.get("gpu_hours_budget"))
+        disk_cap = _num(user_resources.get("disk_budget_gb"))
         timeline_days = _num(user_resources.get("timeline_days"))
+        gpu_count = user_resources.get("gpu_count")
+        tot_api = (stage_a_est["api_cost_usd"] or 0.0) + (stage_b_est["api_cost_usd"] or 0.0)
+        tot_gpu = (stage_a_est["gpu_hours"] or 0.0) + (stage_b_est["gpu_hours"] or 0.0)
+        tot_disk = (stage_a_est["disk_gb"] or 0.0) + (stage_b_est["disk_gb"] or 0.0)
+        if api_cap is not None and tot_api > api_cap:
+            errors.append(f"Cumulative API budget violation: Stage A + Stage B = ${tot_api:.2f} > user_resources.api_budget_usd=${api_cap:.2f}.")
+        if gpu_cap is not None and tot_gpu > gpu_cap:
+            errors.append(f"Cumulative GPU-hour violation: Stage A + Stage B = {tot_gpu:.1f}h > user_resources.gpu_hours_budget={gpu_cap:.1f}h.")
+        if isinstance(gpu_count, int) and gpu_count > 0 and timeline_days is not None and timeline_days > 0 and tot_gpu > gpu_count * timeline_days * 24.0:
+            errors.append(f"Cumulative timeline infeasibility: Stage A + Stage B = {tot_gpu:.1f} GPU-hours exceeds {gpu_count * timeline_days * 24.0:.1f} wall-clock hours.")
+        if disk_cap is not None and tot_disk > disk_cap:
+            warnings.append(f"Cumulative disk usage ({tot_disk:.1f} GB) exceeds disk_budget_gb ({disk_cap:.1f} GB); clean checkpoints between stages.")
 
-        a_api, b_api = stage_a_est.get("api_cost_usd"), stage_b_est.get("api_cost_usd")
-        if api_budget is not None and a_api is not None and b_api is not None and (a_api + b_api) > api_budget:
-            errors.append(
-                f"Cumulative API budget violation: Stage A (${a_api:.2f}) + Stage B (${b_api:.2f}) = ${a_api + b_api:.2f} exceeds stated api_budget_usd=${api_budget:.2f}."
-            )
-
-        a_gpu, b_gpu = stage_a_est.get("gpu_hours"), stage_b_est.get("gpu_hours")
-        if a_gpu is not None and b_gpu is not None:
-            tot_gpu = a_gpu + b_gpu
-            if gpu_hrs_budget is not None and tot_gpu > gpu_hrs_budget:
-                errors.append(
-                    f"Cumulative GPU-hours violation: Stage A ({a_gpu}) + Stage B ({b_gpu}) = {tot_gpu} exceeds stated gpu_hours_budget={gpu_hrs_budget}."
-                )
-            if gpu_count is not None and gpu_count > 0 and timeline_days is not None and timeline_days >= 0:
-                max_wall = gpu_count * timeline_days * 24.0
-                if tot_gpu > max_wall:
-                    errors.append(
-                        f"Cumulative timeline infeasibility: Stage A ({a_gpu}) + Stage B ({b_gpu}) = {tot_gpu} GPU-hours exceeds physical capacity ({max_wall:.1f} GPU-hours)."
-                    )
-
-        a_disk, b_disk = stage_a_est.get("disk_gb"), stage_b_est.get("disk_gb")
-        if disk_budget_gb is not None and a_disk is not None and b_disk is not None and (a_disk + b_disk) > disk_budget_gb:
-            warnings.append(
-                f"Cumulative disk usage note: Stage A ({a_disk} GB) + Stage B ({b_disk} GB) = {a_disk + b_disk} GB exceeds disk_budget_gb={disk_budget_gb} GB unless Stage A artifacts are cleaned first."
-            )
-
-    # 3. Black-box vs. white-box access consistency (strict enum validation)
-    raw_access = spec.get("model_access")
-    access = ""
-    if raw_access is not None:
-        access = _scalar_str(raw_access, "model_access", errors).lower()
-        if isinstance(raw_access, str) and not access:
-            errors.append(f"model_access cannot be empty; expected one of {sorted(VALID_MODEL_ACCESS)}.")
-        elif access and access not in VALID_MODEL_ACCESS:
-            errors.append(
-                f"Invalid model_access='{raw_access}'; expected one of {sorted(VALID_MODEL_ACCESS)}."
-            )
-    gc_val = user_resources.get("gpu_count") if isinstance(user_resources, dict) else None
-    inferred_blackbox = (
-        not access
-        and isinstance(user_resources, dict)
-        and type(gc_val) is int
-        and gc_val == 0
-        and isinstance(user_resources.get("available_apis"), list)
-        and len(user_resources.get("available_apis")) > 0
-    )
-    if access in BLACK_BOX_ACCESS or inferred_blackbox:
-        access_label = access or "inferred:gpu_count=0+APIs"
-        scoped_chunks: List[str] = []
-        if has_hypotheses and isinstance(spec["hypotheses"], list):
-            for h in spec["hypotheses"]:
-                if isinstance(h, dict):
-                    scoped_chunks.append(_text(h.get("name")))
-                    scoped_chunks.append(_text(h.get("distilled_title")))
-                    scoped_chunks.append(_text(h.get("hallway_pitch")))
-                    scoped_chunks.append(_text(h.get("sac_significance_pitch")))
-                    scoped_chunks.append(_text(h.get("mechanism")))
-        if has_experiment and isinstance(spec["first_experiment"], dict):
-            exp = spec["first_experiment"]
-            for f in (
-                "one_sentence_hypothesis",
-                "conditions",
-                "strongest_baseline",
-                "primary_metric",
-                "guardrail_metric",
-                "key_control",
-                "pilot_kill_test",
-            ):
-                scoped_chunks.append(_text(exp.get(f)))
-        if isinstance(stage_b, dict):
-            for bf in ("generalization_axes", "key_ablations", "failure_boundary_test"):
-                scoped_chunks.append(_text(stage_b.get(bf)))
-        corpus = "\n".join(c for c in scoped_chunks if c)
-
-        hard_hits = _find_non_negated_matches(corpus, WHITE_BOX_HARD_PATTERNS)
-        if hard_hits:
-            errors.append(
-                f"Model-access contradiction: model_access='{access_label}' (black-box) but hypothesis/test "
-                f"references white-box operations: {hard_hits}."
-            )
-        soft_hits = _find_non_negated_matches(corpus, WHITE_BOX_SOFT_PATTERNS)
-        if soft_hits:
-            warnings.append(
-                f"Potential black-box API limit: model_access='{access_label}' mentions {soft_hits}."
-            )
-
-    # 4. Grounding & multi-axis literature review audit
-    raw_gm = spec.get("grounding_mode")
-    gm = ""
-    if raw_gm is not None:
-        gm = _scalar_str(raw_gm, "grounding_mode", errors).lower()
-        if isinstance(raw_gm, str) and not gm:
-            errors.append("grounding_mode cannot be empty; expected 'full_text' or 'abstract_only'.")
-        elif gm and gm not in VALID_GROUNDING_MODES:
-            errors.append(
-                f"Invalid grounding_mode='{raw_gm}'; expected 'full_text' or 'abstract_only'."
-            )
-            gm = ""
-    if gm == "abstract_only":
-        warnings.append(
-            "grounding_mode='abstract_only': inspect full-text experiment tables/limitations of top papers before committing."
-        )
-
-    lit_audit = spec.get("lit_review_audit")
-    if lit_audit is None:
+    # 5. Lean lit_review_audit (calibrated to entry_mode — zero fake 40-paper quota on fast_track!)
+    lit = spec.get("lit_review_audit")
+    if lit is None:
         if has_experiment:
-            errors.append(
-                "lit_review_audit is required on test specs (Stage-4 / Iteration Step-2 adversarial scoop_check_done=true is mandatory before running experiments)."
-            )
-    elif not isinstance(lit_audit, dict):
+            errors.append("lit_review_audit is required on test specs (sources_reviewed, scoop_check_done, scoop_and_dead_end_queries).")
+    elif not isinstance(lit, dict):
         errors.append("'lit_review_audit' must be a JSON object.")
     else:
-        wide_n = lit_audit.get("wide_scan_papers")
-        ft_n = lit_audit.get("full_text_papers_read")
-        crit_n = lit_audit.get("critical_negative_papers")
-        grey_n = lit_audit.get("grey_lit_sources_checked")
-        basins_cov = lit_audit.get("basins_covered")
+        total_src = lit.get("sources_reviewed") if "sources_reviewed" in lit else lit.get("wide_scan_papers")
+        ft = lit.get("full_text_papers_read")
+        gl = lit.get("grey_lit_sources_checked")
+        if total_src is not None and (type(total_src) is not int or total_src < 0):
+            errors.append(f"lit_review_audit.sources_reviewed={total_src!r}; expected non-negative integer.")
+        if ft is not None and (type(ft) is not int or ft < 0):
+            errors.append(f"lit_review_audit.full_text_papers_read={ft!r}; expected non-negative integer.")
+        if gl is not None and (type(gl) is not int or gl < 0):
+            errors.append(f"lit_review_audit.grey_lit_sources_checked={gl!r}; expected non-negative integer.")
+        if grounding_mode == "full_text" and ft == 0:
+            errors.append("Grounding contradiction: grounding_mode='full_text' but full_text_papers_read == 0.")
+        if has_experiment and entry_mode == "broad_discovery" and track == "main_spotlight_oral" and type(total_src) is int and total_src < 15:
+            warnings.append(f"Thin broad_discovery review ({total_src} sources); target 15-40 multi-era papers + grey-lit.")
+        if has_experiment and lit.get("scoop_check_done") is not True:
+            errors.append("lit_review_audit.scoop_check_done must be true before locking a test spec.")
+        sq = lit.get("scoop_and_dead_end_queries") if "scoop_and_dead_end_queries" in lit else lit.get("scoop_check_queries")
+        if has_experiment and (not isinstance(sq, list) or not sq or any(not isinstance(q, str) or not q.strip() for q in sq)):
+            errors.append("lit_review_audit.scoop_and_dead_end_queries must be a non-empty list of executed scoop + historical dead-end queries.")
+        elif isinstance(sq, list):
+            for q in sq:
+                if isinstance(q, str):
+                    _check_placeholders("lit_review_audit.scoop_and_dead_end_queries", q, errors)
 
-        for fname, fval in [
-            ("wide_scan_papers", wide_n),
-            ("full_text_papers_read", ft_n),
-            ("critical_negative_papers", crit_n),
-            ("grey_lit_sources_checked", grey_n),
-        ]:
-            if fval is not None and (type(fval) is not int or fval < 0):
-                errors.append(f"lit_review_audit.{fname}={fval!r}; expected non-negative integer.")
-
-        total_scanned = (wide_n + (max(0, grey_n) if type(grey_n) is int else 0)) if (type(wide_n) is int and wide_n >= 0) else None
-        if total_scanned is not None and type(ft_n) is int and ft_n > total_scanned:
-            errors.append(f"lit_review_audit impossible counts: full_text_papers_read ({ft_n}) > total scanned sources ({total_scanned}).")
-        if total_scanned is not None and type(crit_n) is int and crit_n > total_scanned:
-            errors.append(f"lit_review_audit impossible counts: critical_negative_papers ({crit_n}) > total scanned sources ({total_scanned}).")
-
-        if gm == "full_text" and type(ft_n) is int and ft_n == 0:
-            errors.append("Contradiction: grounding_mode='full_text' but lit_review_audit.full_text_papers_read == 0.")
-        elif gm == "abstract_only" and type(ft_n) is int and ft_n > 0:
-            warnings.append(f"Inconsistent grounding_mode='abstract_only' while lit_review_audit.full_text_papers_read={ft_n}.")
-
-        clean_basins_slugs: Set[str] = set()
-        if basins_cov is not None:
-            if not isinstance(basins_cov, list) or any(not isinstance(b, str) or not b.strip() for b in basins_cov):
-                errors.append("lit_review_audit.basins_covered must be a list of non-empty basin strings.")
-            else:
-                for b in basins_cov:
-                    _check_placeholders("lit_review_audit.basins_covered", b, errors)
-                    if _is_probe_or_meta_basin(b):
-                        msg_bc = f"lit_review_audit.basins_covered contains Stage-1 probe/meta-axis '{b}'; list bottom-up corpus-emergent basins instead."
-                        if has_experiment:
-                            errors.append(msg_bc)
-                        else:
-                            warnings.append(msg_bc)
-                    else:
-                        slug = _norm_slug(b)
-                        if slug:
-                            clean_basins_slugs.add(slug)
-
-        min_wide = 25 if track == "main_spotlight_oral" else 12
-        min_ft = 8 if track == "main_spotlight_oral" else 4
-        min_basins = 2
-        min_crit = 2 if track == "main_spotlight_oral" else 1
-
-        if wide_n is None or (type(wide_n) is int and wide_n < min_wide):
-            warnings.append(
-                f"Shallow wide literature scan for {track} (wide_scan_papers={wide_n!r}); target >= {min_wide} unique papers."
-            )
-        if ft_n is None or (type(ft_n) is int and ft_n < min_ft):
-            warnings.append(
-                f"Thin full-text reading for {track} (full_text_papers_read={ft_n!r}); inspect >= {min_ft} full texts before committing."
-            )
-        if len(clean_basins_slugs) < min_basins:
-            warnings.append(
-                f"Narrow literature basins_covered={sorted(clean_basins_slugs)}; cover >= {min_basins} orthogonal corpus-emergent basins."
-            )
-        if crit_n is None or (type(crit_n) is int and crit_n < min_crit):
-            warnings.append(
-                f"Echo-chamber risk (critical_negative_papers={crit_n!r}); include >= {min_crit} critical/negative/critique sources."
-            )
-        if has_experiment and track == "main_spotlight_oral" and (grey_n is None or (type(grey_n) is int and grey_n == 0)):
-            warnings.append(
-                "lit_review_audit.grey_lit_sources_checked is missing or 0; also scan technical blogs, lab technical reports/system cards, OpenReview critiques, and public repos so recent un-arXived insights and scoops are not missed."
-            )
-
-        if has_experiment and clean_basins_slugs:
-            for hb in sorted(set(non_mundane_basins)):
-                if hb not in clean_basins_slugs:
-                    warnings.append(
-                        f"Uncovered hypothesis basin '{hb}' is not listed in lit_review_audit.basins_covered ({sorted(clean_basins_slugs)}); run Iteration Step 2 / Drift Recovery lit harvest and update lit_review_audit."
-                    )
-
-        # Always type-check scoop_check_queries and concept_primitives_searched whenever present
-        sc_queries = lit_audit.get("scoop_check_queries")
-        uniq_q: Set[str] = set()
-        if sc_queries is not None:
-            if not isinstance(sc_queries, list) or any(not isinstance(q, str) or not q.strip() for q in sc_queries):
-                errors.append("lit_review_audit.scoop_check_queries must be a list of non-empty query strings.")
-            else:
-                for q in sc_queries:
-                    _check_placeholders("lit_review_audit.scoop_check_queries", q, errors)
-                uniq_q = {_norm_key(q) for q in sc_queries if q.strip()}
-
-        cp_searched = lit_audit.get("concept_primitives_searched")
-        if cp_searched is not None:
-            if not isinstance(cp_searched, list) or any(not isinstance(c, str) or not c.strip() for c in cp_searched):
-                errors.append("lit_review_audit.concept_primitives_searched must be a list of non-empty concept-primitive strings.")
-            else:
-                for c in cp_searched:
-                    _check_placeholders("lit_review_audit.concept_primitives_searched", c, errors)
-                if has_experiment and len(cp_searched) == 0:
-                    errors.append("lit_review_audit.concept_primitives_searched cannot be empty on test specs; log >=2 domain-neutral concept primitives searched.")
-                uniq_cp = {_norm_key(c) for c in cp_searched if c.strip()}
-                if has_experiment and len(uniq_cp) < 2 and len(cp_searched) > 0:
-                    warnings.append(
-                        "lit_review_audit.concept_primitives_searched has fewer than 2 distinct concept primitives; decompose queries into domain-neutral first-principles mechanisms and assumptions."
-                    )
-                short_cps = [c for c in cp_searched if len(c.split()) < 2]
-                if short_cps:
-                    warnings.append(
-                        f"lit_review_audit.concept_primitives_searched contains 1-word term(s) {short_cps}; phrase domain-neutral first-principles mechanisms rather than surface acronyms."
-                    )
-                if uniq_cp and uniq_q and uniq_cp.issubset(uniq_q):
-                    warnings.append(
-                        "lit_review_audit.concept_primitives_searched verbatim duplicates scoop_check_queries; state the underlying first-principles concept primitives separately."
-                    )
-        elif has_experiment:
-            if track == "main_spotlight_oral":
-                errors.append(
-                    "lit_review_audit.concept_primitives_searched is required on main_spotlight_oral test specs: decompose paper searches into domain-neutral first-principles concept primitives."
-                )
-            else:
-                warnings.append(
-                    "lit_review_audit.concept_primitives_searched missing: decompose paper searches into domain-neutral first-principles concept primitives."
-                )
-
+    # 6. Fresh Devil's Advocate Kill-Shot Audit (1-2 surgical DAs)
+    da = spec.get("devils_advocate_audit")
+    if da is None:
         if has_experiment:
-            if lit_audit.get("scoop_check_done") is not True:
-                errors.append(
-                    "Adversarial Stage-4 / Iteration Step-2 scoop-check not completed (lit_review_audit.scoop_check_done != true): run targeted direct + concept-space + inverse-claim prior-work search before burning compute/API budget."
-                )
-            elif len(uniq_q) == 0:
-                errors.append(
-                    "lit_review_audit.scoop_check_done=true requires non-empty 'scoop_check_queries' documenting the executed queries."
-                )
-            elif len(uniq_q) < 2:
-                warnings.append(
-                    "lit_review_audit.scoop_check_queries has fewer than 2 distinct queries; include both direct mechanism queries and brand-free concept-space/inverse-claim queries."
-                )
-
-    # 4b. Field-Evolution & Longitudinal Trajectory Audit ('field_evolution_audit' — anti-5-paper-mashup enforcement)
-    fe_audit = spec.get("field_evolution_audit")
-    if fe_audit is None:
-        if has_experiment:
-            if track == "main_spotlight_oral":
-                errors.append(
-                    "field_evolution_audit is required on main_spotlight_oral test specs: reconstruct core_problem_physics, multi-era paradigm_arc, bitter_lesson_survivors, unspoken_era1_axioms, and method_blinded_ideation_used in field_model.md before ideating."
-                )
-            else:
-                warnings.append(
-                    "field_evolution_audit is missing: document the field's core_problem_physics, paradigm_arc, bitter_lesson_survivors, and unspoken_era1_axioms from field_model.md."
-                )
-    elif not isinstance(fe_audit, dict):
-        errors.append("'field_evolution_audit' must be a JSON object.")
-    else:
-        cpp = _scalar_str(fe_audit.get("core_problem_physics"), "field_evolution_audit.core_problem_physics", errors) if fe_audit.get("core_problem_physics") is not None else ""
-        if not cpp:
-            if fe_audit.get("core_problem_physics") is None or isinstance(fe_audit.get("core_problem_physics"), str):
-                errors.append("field_evolution_audit.core_problem_physics is missing or empty; state the domain-free mathematical/computational problem physics.")
-        else:
-            _check_placeholders("field_evolution_audit.core_problem_physics", cpp, errors)
-            if len(cpp.split()) < 5:
-                warnings.append("field_evolution_audit.core_problem_physics is too terse (<5 words); describe the underlying problem physics stripped of method names.")
-
-        parc = fe_audit.get("paradigm_arc")
-        if parc is None:
-            errors.append("field_evolution_audit.paradigm_arc is missing; list >=2 distinct historical eras (what bottleneck broke each era and what crutch replaced it).")
-        elif not isinstance(parc, list) or any(not isinstance(e, str) or not e.strip() for e in parc):
-            errors.append("field_evolution_audit.paradigm_arc must be a list of non-empty era description strings.")
-        else:
-            uniq_eras: Set[str] = set()
-            dup_eras = False
-            terse_eras = False
-            for e in parc:
-                _check_placeholders("field_evolution_audit.paradigm_arc", e, errors)
-                ek = _norm_key(e)
-                if ek in uniq_eras:
-                    dup_eras = True
-                uniq_eras.add(ek)
-                if len(e.split()) < 4:
-                    terse_eras = True
-            if dup_eras:
-                warnings.append("field_evolution_audit.paradigm_arc contains duplicate era entries.")
-            if terse_eras:
-                warnings.append("field_evolution_audit.paradigm_arc contains terse (<4-word) era entries; describe the bottleneck and crutch in each era.")
-            if len(uniq_eras) < 2:
-                errors.append("field_evolution_audit.paradigm_arc must document >=2 distinct historical eras to ground field trajectory.")
-            elif has_experiment and track == "main_spotlight_oral" and len(uniq_eras) < 3:
-                warnings.append("field_evolution_audit.paradigm_arc lists fewer than 3 eras; trace Era 1 -> Era 2 -> Present saturation for stronger longitudinal grounding.")
-
-        bls = _scalar_str(fe_audit.get("bitter_lesson_survivors"), "field_evolution_audit.bitter_lesson_survivors", errors) if fe_audit.get("bitter_lesson_survivors") is not None else ""
-        if not bls:
-            if fe_audit.get("bitter_lesson_survivors") is None or isinstance(fe_audit.get("bitter_lesson_survivors"), str):
-                errors.append("field_evolution_audit.bitter_lesson_survivors is missing or empty; identify which heuristics died under scaling vs. which general principles compounded.")
-        else:
-            _check_placeholders("field_evolution_audit.bitter_lesson_survivors", bls, errors)
-            if len(bls.split()) < 5:
-                warnings.append("field_evolution_audit.bitter_lesson_survivors is too terse (<5 words); contrast heuristics that decayed under scale against principles that compounded.")
-            if cpp and _norm_key(cpp) == _norm_key(bls):
-                errors.append("field_evolution_audit.bitter_lesson_survivors verbatim copies core_problem_physics.")
-
-        uaxioms = fe_audit.get("unspoken_era1_axioms")
-        if uaxioms is None:
-            errors.append("field_evolution_audit.unspoken_era1_axioms is missing; list >=1 bedrock inherited assumption that recent papers rarely state or question.")
-        elif not isinstance(uaxioms, list) or not uaxioms or any(not isinstance(a, str) or not a.strip() for a in uaxioms):
-            errors.append("field_evolution_audit.unspoken_era1_axioms must be a non-empty list of non-empty strings.")
-        else:
-            seen_uax: Set[str] = set()
-            dup_uax = False
-            terse_uax = False
-            for a in uaxioms:
-                _check_placeholders("field_evolution_audit.unspoken_era1_axioms", a, errors)
-                ak = _norm_key(a)
-                if ak in seen_uax:
-                    dup_uax = True
-                seen_uax.add(ak)
-                if len(a.split()) < 4:
-                    terse_uax = True
-            if dup_uax:
-                warnings.append("field_evolution_audit.unspoken_era1_axioms contains duplicate entries.")
-            if terse_uax:
-                warnings.append("field_evolution_audit.unspoken_era1_axioms contains terse (<4-word) entries; state the inherited Era-1 premise explicitly.")
-
-        raw_mb = fe_audit.get("method_blinded_ideation_used")
-        if raw_mb is None:
-            if has_experiment and track == "main_spotlight_oral":
-                errors.append("field_evolution_audit.method_blinded_ideation_used is required (true/false) on main_spotlight_oral test specs.")
-        elif not isinstance(raw_mb, bool):
-            errors.append(f"field_evolution_audit.method_blinded_ideation_used must be a boolean, got {raw_mb!r}.")
-        elif raw_mb is False and has_experiment and track == "main_spotlight_oral":
-            warnings.append(
-                "field_evolution_audit.method_blinded_ideation_used=false: spawn method-blinded TRAJECTORY_EXTRAPOLATION / PARADIGM_SHIFT ideators on stripped field_model.md to prevent recent-paper mashup drift."
-            )
-
-    # 5. Fresh-subagent Devil's Advocate audit (mandatory on ALL test specs: main AND workshop)
-    da_panel_size: Optional[int] = None
-    da_audit = spec.get("devils_advocate_audit")
-    if da_audit is None:
-        if has_experiment:
-            errors.append(
-                f"devils_advocate_audit is required on {track} test specs: spawn a fresh parallel ml-devils-advocate panel (never in-thread or reused) and record fresh_subagent_used=true, strongest_kill_argument, and how_addressed."
-            )
-    elif not isinstance(da_audit, dict):
+            errors.append("devils_advocate_audit is required on test specs (1-2 fresh single-mission DA Kill-Shot Memos).")
+    elif not isinstance(da, dict):
         errors.append("'devils_advocate_audit' must be a JSON object.")
     else:
-        if da_audit.get("fresh_subagent_used") is not True:
-            errors.append(
-                "devils_advocate_audit.fresh_subagent_used must be true: run Devil's Advocate in a brand-new isolated subagent panel, never in the main thread or a reused subagent."
-            )
-        if "panel_size" in da_audit and da_audit["panel_size"] is not None:
-            raw_da_ps = da_audit["panel_size"]
-            if type(raw_da_ps) is not int or raw_da_ps < 1:
-                errors.append(f"devils_advocate_audit.panel_size={raw_da_ps!r}; expected positive integer >= 1.")
+        if da.get("fresh_subagent_used") is not True:
+            errors.append("devils_advocate_audit.fresh_subagent_used must be true (never self-play or reuse DAs).")
+        if "panel_size" in da and da["panel_size"] is not None:
+            ps = da["panel_size"]
+            if type(ps) is not int or ps < 1:
+                errors.append(f"devils_advocate_audit.panel_size={ps!r}; expected integer >= 1.")
+        ska, ha = _text(da.get("strongest_kill_argument")), _text(da.get("how_addressed"))
+        for lbl, val in (("strongest_kill_argument", ska), ("how_addressed", ha)):
+            if not val:
+                errors.append(f"devils_advocate_audit.{lbl} is missing or empty.")
             else:
-                da_panel_size = raw_da_ps
-                if has_experiment and track == "main_spotlight_oral" and raw_da_ps < 2:
-                    warnings.append(
-                        f"devils_advocate_audit.panel_size={raw_da_ps}; recommend a parallel >=2-4 single-mission DA panel for main_spotlight_oral."
-                    )
-        da_vals: Dict[str, str] = {}
-        for dfld in ("strongest_kill_argument", "how_addressed"):
-            dval = _text(da_audit.get(dfld))
-            da_vals[dfld] = dval
-            if not dval:
-                errors.append(f"devils_advocate_audit.{dfld} is missing or empty.")
-            else:
-                _check_placeholders(f"devils_advocate_audit.{dfld}", dval, errors)
-                if len(dval.split()) < 3:
-                    warnings.append(f"devils_advocate_audit.{dfld} is too terse (<3 words); document the concrete prosecution and fix.")
-        if da_vals.get("strongest_kill_argument") and da_vals.get("how_addressed") and _norm_key(da_vals["strongest_kill_argument"]) == _norm_key(da_vals["how_addressed"]):
-            errors.append("devils_advocate_audit.how_addressed verbatim copies strongest_kill_argument; explain how the spec actually closes the flaw.")
-        da_rnd = da_audit.get("round")
-        if da_rnd is not None and (type(da_rnd) is not int or da_rnd < 1):
-            errors.append(f"devils_advocate_audit.round={da_rnd!r}; expected positive integer >= 1.")
-        elif iter_round is not None:
-            if da_rnd is None:
-                warnings.append(f"devils_advocate_audit.round missing on Round {iter_round} spec; set round={iter_round} to confirm this is a fresh Round-{iter_round} DA run, not stale Round-1 copy-paste.")
-            elif da_rnd != iter_round:
-                errors.append(f"devils_advocate_audit.round={da_rnd!r} does not match iteration_context.round={iter_round}; spawn a brand-new DA subagent panel for Round {iter_round}.")
+                _check_placeholders(f"devils_advocate_audit.{lbl}", val, errors)
+        if ska and ha and _norm_key(ska) == _norm_key(ha):
+            errors.append("devils_advocate_audit.how_addressed verbatim copies strongest_kill_argument.")
+        da_rnd = da.get("round")
+        if iter_round is not None and da_rnd is not None and da_rnd != iter_round:
+            errors.append(f"devils_advocate_audit.round={da_rnd} does not match iteration_context.round={iter_round}.")
 
-    # 6. Fresh-subagent Senior Area Chair (SAC) review audit (mandatory on ALL test specs)
-    sac_panel_size: Optional[int] = None
-    sac_audit = spec.get("sac_review_audit")
-    if sac_audit is None:
+    # 7. Explicit Human Decision Gate (replaces correlated-replica LLM SAC veto!)
+    hdg = spec.get("human_decision_gate")
+    if "sac_review_audit" in spec:
+        warnings.append("Legacy 'sac_review_audit' detected: v5.0.0 replaced the correlated-replica LLM SAC veto with 'human_decision_gate'.")
+    if hdg is None:
         if has_experiment:
-            errors.append(
-                f"sac_review_audit is required on {track} test specs: spawn a fresh parallel 2-chair ml-sac-reviewer panel on the drafted spec and record fresh_subagent_used=true, unanimous_contender=true, and verdict."
-            )
-    elif not isinstance(sac_audit, dict):
-        errors.append("'sac_review_audit' must be a JSON object.")
+            errors.append("human_decision_gate is required on test specs (decision='approved', da_kill_shots_addressed, taste_and_risk_rationale).")
+    elif not isinstance(hdg, dict):
+        errors.append("'human_decision_gate' must be a JSON object.")
     else:
-        if sac_audit.get("fresh_subagent_used") is not True:
-            errors.append(
-                "sac_review_audit.fresh_subagent_used must be true: run Senior Area Chair adjudication in a brand-new isolated subagent panel."
-            )
-        if "panel_size" in sac_audit and sac_audit["panel_size"] is not None:
-            raw_sac_ps = sac_audit["panel_size"]
-            if type(raw_sac_ps) is not int or raw_sac_ps < 1:
-                errors.append(f"sac_review_audit.panel_size={raw_sac_ps!r}; expected positive integer >= 1.")
+        dec = _scalar_str(hdg.get("decision"), "human_decision_gate.decision", errors).lower()
+        if dec not in VALID_HUMAN_DECISIONS:
+            errors.append(f"human_decision_gate.decision='{dec}' invalid; expected approved | revise | kill.")
+        elif has_experiment and dec != "approved":
+            errors.append(f"human_decision_gate.decision='{dec}' does not approve execution; resolve revisions or kill cleanly.")
+        for hfld in ("da_kill_shots_addressed", "taste_and_risk_rationale"):
+            hval = _text(hdg.get(hfld))
+            if not hval:
+                errors.append(f"human_decision_gate.{hfld} is missing or empty.")
             else:
-                sac_panel_size = raw_sac_ps
-                if has_experiment and track == "main_spotlight_oral" and raw_sac_ps < 2:
-                    warnings.append(
-                        f"sac_review_audit.panel_size={raw_sac_ps}; recommend a parallel 2-chair unanimous SAC panel (Chair A Novelty/Distillation + Chair B Rigor/Baselines) for main_spotlight_oral."
-                    )
-        raw_unan = sac_audit.get("unanimous_contender")
-        if raw_unan is not None and not isinstance(raw_unan, bool):
-            errors.append(f"sac_review_audit.unanimous_contender must be a boolean, got {raw_unan!r}.")
-        elif has_experiment:
-            if raw_unan is False:
-                errors.append(
-                    "sac_review_audit.unanimous_contender=false: unanimous clearance across parallel SAC chairs is required before locking a test spec; resolve dissenting chair objections or kill/jump."
-                )
-            elif raw_unan is None and (track == "main_spotlight_oral" or (sac_panel_size is not None and sac_panel_size >= 2)):
-                errors.append(
-                    "sac_review_audit.unanimous_contender is required (must be true) on main_spotlight_oral and multi-chair SAC panels."
-                )
-        raw_verdict = sac_audit.get("verdict")
-        verdict = _scalar_str(raw_verdict, "sac_review_audit.verdict", errors) if raw_verdict is not None else ""
-        if not verdict:
-            if raw_verdict is None or isinstance(raw_verdict, str):
-                errors.append("sac_review_audit.verdict is missing or empty.")
-        else:
-            _check_placeholders("sac_review_audit.verdict", verdict, errors)
-            v_low = verdict.lower()
-            has_neg = bool(SAC_NEGATION_RE.search(v_low))
-            is_spotlight_ready = (not has_neg) and v_low.startswith("spotlight/oral contender") and ("ready to test" in v_low)
-            is_workshop_ready = (not has_neg) and v_low.startswith("workshop oral contender") and ("ready to test" in v_low)
-            if track == "main_spotlight_oral" and not is_spotlight_ready:
-                errors.append(
-                    f"sac_review_audit.verdict='{verdict}' does not clear main_spotlight_oral; require 'SPOTLIGHT/ORAL CONTENDER — READY TO TEST'."
-                )
-            elif track == "workshop_oral" and not (is_workshop_ready or is_spotlight_ready):
-                errors.append(
-                    f"sac_review_audit.verdict='{verdict}' does not clear workshop_oral; require 'WORKSHOP ORAL CONTENDER — READY TO TEST'."
-                )
-        da_adj = _text(sac_audit.get("da_adjudication"))
-        if da_adj:
-            _check_placeholders("sac_review_audit.da_adjudication", da_adj, errors)
-        elif has_experiment:
-            warnings.append("sac_review_audit.da_adjudication is missing; record SUSTAINED/OVERRULED ruling on DA's kill-argument.")
-        sac_rnd = sac_audit.get("round")
-        if sac_rnd is not None and (type(sac_rnd) is not int or sac_rnd < 1):
-            errors.append(f"sac_review_audit.round={sac_rnd!r}; expected positive integer >= 1.")
-        elif iter_round is not None:
-            if sac_rnd is None:
-                warnings.append(f"sac_review_audit.round missing on Round {iter_round} spec; set round={iter_round} to confirm fresh Round-{iter_round} SAC clearance.")
-            elif sac_rnd != iter_round:
-                errors.append(f"sac_review_audit.round={sac_rnd!r} does not match iteration_context.round={iter_round}; spawn a fresh SAC subagent panel for Round {iter_round}.")
+                _check_placeholders(f"human_decision_gate.{hfld}", hval, errors)
 
-    # 7. Parallel Subagent Coverage Audit ('subagent_coverage_audit' — anti-pretending enforcement)
-    sub_audit = spec.get("subagent_coverage_audit")
-    if sub_audit is None:
-        if has_experiment:
-            if track == "main_spotlight_oral":
-                errors.append(
-                    "subagent_coverage_audit is required on main_spotlight_oral test specs: log actual parallel subagents spawned (parallel_scouts_spawned, parallel_ideators_spawned, parallel_da_panel_size, parallel_sac_panel_size, subagent_roles_summary) rather than simulating coverage in one thread."
-                )
-            else:
-                warnings.append(
-                    "subagent_coverage_audit is missing: record parallel subagent counts and roles spawned across stages/steps."
-                )
-    elif not isinstance(sub_audit, dict):
-        errors.append("'subagent_coverage_audit' must be a JSON object.")
-    else:
-        int_fields = (
-            "parallel_scouts_spawned",
-            "parallel_ideators_spawned",
-            "parallel_da_panel_size",
-            "parallel_sac_panel_size",
-        )
-        parsed_sub: Dict[str, Optional[int]] = {}
-        for sfld in int_fields:
-            sval = sub_audit.get(sfld)
-            if sval is None:
-                parsed_sub[sfld] = None
-                if has_experiment:
-                    errors.append(f"subagent_coverage_audit.{sfld} is missing; record the integer count of parallel subagents spawned.")
-            elif type(sval) is not int or sval < 0:
-                parsed_sub[sfld] = None
-                errors.append(f"subagent_coverage_audit.{sfld}={sval!r}; expected non-negative integer.")
-            else:
-                parsed_sub[sfld] = sval
-
-        scouts_n = parsed_sub["parallel_scouts_spawned"]
-        ideators_n = parsed_sub["parallel_ideators_spawned"]
-        da_n = parsed_sub["parallel_da_panel_size"]
-        sac_n = parsed_sub["parallel_sac_panel_size"]
-
-        if has_experiment:
-            if da_n is not None and da_n < 1:
-                errors.append("subagent_coverage_audit.parallel_da_panel_size must be >= 1 on test specs.")
-            if sac_n is not None and sac_n < 1:
-                errors.append("subagent_coverage_audit.parallel_sac_panel_size must be >= 1 on test specs.")
-            if track == "main_spotlight_oral":
-                if scouts_n is not None and scouts_n < 1:
-                    errors.append("subagent_coverage_audit.parallel_scouts_spawned must be >= 1 on main_spotlight_oral test specs.")
-                if ideators_n is not None and ideators_n < 1:
-                    errors.append("subagent_coverage_audit.parallel_ideators_spawned must be >= 1 on main_spotlight_oral test specs.")
-            else:
-                if scouts_n is not None and scouts_n < 1:
-                    warnings.append("subagent_coverage_audit.parallel_scouts_spawned is 0; spawn parallel ml-frontier-scout subagents for frontier coverage.")
-                if ideators_n is not None and ideators_n < 1:
-                    warnings.append("subagent_coverage_audit.parallel_ideators_spawned is 0; spawn isolated ml-basin-ideator subagents.")
-            if da_panel_size is not None and da_n is not None and da_n < da_panel_size:
-                errors.append(
-                    f"subagent_coverage_audit.parallel_da_panel_size ({da_n}) is less than devils_advocate_audit.panel_size ({da_panel_size})."
-                )
-            if sac_panel_size is not None and sac_n is not None and sac_n < sac_panel_size:
-                errors.append(
-                    f"subagent_coverage_audit.parallel_sac_panel_size ({sac_n}) is less than sac_review_audit.panel_size ({sac_panel_size})."
-                )
-            if track == "main_spotlight_oral":
-                if scouts_n is not None and 1 <= scouts_n < 4:
-                    warnings.append(
-                        f"Thin parallel frontier scouting (parallel_scouts_spawned={scouts_n}); spawn >=4 parallel ml-frontier-scout subagents across unanchored lenses, blogs/reports/OpenReview/repos, full-text digests, bridges, and scoop-checks."
-                    )
-                min_ideators = 2 if iter_round is not None else 3
-                if ideators_n is not None and 1 <= ideators_n < min_ideators:
-                    warnings.append(
-                        f"Thin parallel isolated ideation (parallel_ideators_spawned={ideators_n}); spawn >={min_ideators} strictly isolated ml-basin-ideator subagents across corpus-emergent basins/bridges."
-                    )
-                if da_n is not None and da_n < 2:
-                    warnings.append(
-                        f"Single-lens DA review (parallel_da_panel_size={da_n}); spawn a parallel >=2-4 single-mission ml-devils-advocate panel for main_spotlight_oral."
-                    )
-                if sac_n is not None and sac_n < 2:
-                    warnings.append(
-                        f"Single-chair SAC review (parallel_sac_panel_size={sac_n}); spawn a parallel 2-chair unanimous ml-sac-reviewer panel for main_spotlight_oral."
-                    )
-        else:
-            if scouts_n is not None and scouts_n < 1:
-                warnings.append("subagent_coverage_audit.parallel_scouts_spawned is 0 on ideation spec.")
-            if ideators_n is not None and ideators_n < 1:
-                warnings.append("subagent_coverage_audit.parallel_ideators_spawned is 0 on ideation spec.")
-
-        roles_raw = sub_audit.get("subagent_roles_summary")
-        if roles_raw is None:
-            if has_experiment:
-                errors.append("subagent_coverage_audit.subagent_roles_summary is missing; list concrete subagent roles spawned across stages/steps.")
-        elif not isinstance(roles_raw, list) or not roles_raw or any(not isinstance(r, str) or not r.strip() for r in roles_raw):
-            errors.append("subagent_coverage_audit.subagent_roles_summary must be a non-empty list of non-empty role summary strings.")
-        else:
-            seen_roles: Set[str] = set()
-            dup_roles = False
-            terse_roles = False
-            for r in roles_raw:
-                _check_placeholders("subagent_coverage_audit.subagent_roles_summary", r, errors)
-                rk = _norm_key(r)
-                if rk in seen_roles:
-                    dup_roles = True
-                seen_roles.add(rk)
-                if len(r.split()) < 3:
-                    terse_roles = True
-            if dup_roles:
-                warnings.append("subagent_coverage_audit.subagent_roles_summary contains duplicate entries; summarize distinct stages/roles.")
-            if terse_roles:
-                warnings.append("subagent_coverage_audit.subagent_roles_summary contains terse (<3-word) entries; describe concrete subagent roles spawned.")
-            if has_experiment and track == "main_spotlight_oral" and len(seen_roles) < 3:
-                warnings.append(
-                    "subagent_coverage_audit.subagent_roles_summary lists fewer than 3 distinct entries; summarize scouts, isolated ideators, DA panel, and SAC chairs."
-                )
-
-    return errors, warnings
+    return {"errors": errors, "warnings": warnings, "power_report": power_report}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Validate an anti-drift Spotlight/Oral empirical ML hypothesis, user_resources, lit_review_audit, devils_advocate_audit, sac_review_audit, subagent_coverage_audit, and iteration spec JSON."
-    )
-    parser.add_argument("--input", required=True, help="Path to hypothesis/iteration spec JSON file.")
-    parser.add_argument("--json", action="store_true", help="Emit validation report as JSON.")
+    parser = argparse.ArgumentParser(description="Validate empirical ML & AI-agent hypothesis specs (v5.0.0).")
+    parser.add_argument("--input", required=True, help="Path to spec.json, candidates.json, or next_round_spec.json.")
+    parser.add_argument("--json", action="store_true", help="Output validation report as JSON.")
     args = parser.parse_args()
 
     path = Path(args.input)
     if not path.exists():
         print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
-
     try:
         spec = json.loads(path.read_text(encoding="utf-8-sig"))
     except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
-        print(f"ERROR: failed to read/parse {path}: {exc}", file=sys.stderr)
+        print(f"ERROR: invalid JSON in {path}: {exc}", file=sys.stderr)
         return 2
 
-    errors, warnings = validate_spec(spec)
+    res = validate_spec(spec)
     if args.json:
-        print(json.dumps({"file": str(path), "errors": errors, "warnings": warnings}, indent=2))
+        print(json.dumps({"file": str(path), **res}, indent=2))
     else:
         print(f"Validated: {path}")
-        print(f"Errors: {len(errors)} | Warnings: {len(warnings)}")
-        for e in errors:
+        if res["power_report"]:
+            pr = res["power_report"]
+            print(f"Power/MDE: unit={pr['unit']}, n={pr['sample_size']}, m={pr['num_treatment_arms']}, power={pr['estimated_power']*100:.1f}%, MDE(80%)={pr['mde_80']}, target={pr['expected_effect']}")
+        print(f"Errors: {len(res['errors'])} | Warnings: {len(res['warnings'])}")
+        for e in res["errors"]:
             print(f"  [ERROR] {e}")
-        for w in warnings:
+        for w in res["warnings"]:
             print(f"  [WARN]  {w}")
-
-    return 1 if errors else 0
+    return 1 if res["errors"] else 0
 
 
 if __name__ == "__main__":

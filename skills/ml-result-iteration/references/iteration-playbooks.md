@@ -1,121 +1,101 @@
-# Iteration Ledger, Field Model Bootstrap, Schema Rules & Copy-Paste Prompts (A–D)
+# Iteration Ledger, Failure-Trace Coding, Schema Rules & Prompts (v5.0.0)
 
-Grounded in `POPPER` (ICML 2025), `HypoRefine` (ACL 2025), `RE-Bench` (ICML 2025 Spotlight), `Sakana v1/v2`, and `karpathy/autoresearch`.
+## 1. Persistent Artifacts (`hypothesis_ledger.md` & Citation-Free `problem_brief_blinded.md`)
 
-## 1. Persistent Artifacts (`hypothesis_ledger.md`, Stripped `field_model.md` & `emergent_basins.md`)
-
-Initialize at Stage 1 (or bootstrap here in a fresh session). Keep **`field_model.md`** physically separate from **`emergent_basins.md`** so method-blinded ideators see ONLY Layers 1–4 (zero recent-paper citations/baselines):
+Initialize at Stage 1 (or bootstrap here in a fresh session). Pass `problem_brief_blinded.md` inline to tool-less `ml-blinded-ideator` (`tools: []`):
 
 ```markdown
-# Field Model — [TOPIC] (Stripped 4-Layer Conceptual Model — ZERO Recent-Paper Method Names/Citations)
-- **Layer 1 — Core Problem Physics:** What fundamental mathematical/computational object the field solves & hard invariants.
-- **Layer 2 — Paradigm Arc (`Era 1 → Era 2 → Present`):** What wall broke each past paradigm, what crutch replaced it, and what is saturating now.
-- **Layer 3 — Scale & Bitter-Lesson Survival Ledger:** Which complex heuristics died under 10× scale vs. which simple general principles compounded.
-- **Layer 4 — Unspoken Era-1 Axioms:** Bedrock inherited premises rarely stated or questioned in recent work.
-- **Latest Empirical Trajectory Update:** How Round `k` updated the physics, survivor ledger, or unspoken axioms above.
+# Citation-Free Problem Brief — [TOPIC] (Inline Input for Tool-Less ml-blinded-ideator)
+- **Historical Grand Objectives Tried:** [What glorious goals the field pursued & what walls stalled them]
+- **Active Frontier Grand Objectives:** [What north-star goals & SOTA ceilings the field chases now]
+- **Core Problem Physics & Constraints:** [Fundamental computational/statistical bottleneck — zero recent-paper method names]
+- **Empirical Findings So Far:** [Day-1 trace findings or audited Round k summary]
+- **Ground-Truth Resources:** [GPUs/VRAM, GPU-hours, Disk GB, API USD, Timeline]
 ```
 
 ```markdown
-# Emergent Basins Map (`emergent_basins.md` — Corpus-Grounded, Withheld from Method-Blinded Ideators)
-| Emergent Basin | Era Lineage & Crutch | Key Citations & Grey-Lit | Atomic Assumptions | Active Contradictions | Strongest Baseline & Budgets |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-```
-
-```markdown
-# Hypothesis Ledger — [TOPIC] ([TARGET_TRACK])
+# Hypothesis Ledger — [TOPIC] ([TARGET_TRACK] | [ENTRY_MODE])
 
 ## Ground-Truth Context
-- **Track:** `main_spotlight_oral` *(Workshop Justification: N/A)*
-- **Distilled Working Title (`<=12`w):** `Controlling Response Length Flips LLM-Judge Leaderboards`
-- **Field Model Trajectory Update (`field_model.md`):** R1–R2 falsified the Era-2 peer-deliberation premise; exposed an inherited Era-1/Era-2 evaluation axiom on response verbosity confounding.
-- **Interest Areas:** `...` | **Model Access:** `black-box` | **GPUs / VRAM:** `0 / 0 GB` | **Timeline:** `14 days`
-- **Used Discovery & Eval Splits (DO NOT REUSE):** `stage2_discovery_probe_50`, `stage_a_v1`, `stage_a_v2`
+- **Track:** `main_spotlight_oral` *(Workshop Justification: N/A)* | **Distilled Title (`<=12`w):** `Controlling Response Length Flips LLM-Judge Leaderboards`
+- **Grand Objectives Progress:** R1–R2 ruled out unverified peer debate for test-time SOTA; uncovered verbosity confounding blocking gaming-proof evaluation.
+- **Model Access:** `black-box` | **GPUs / VRAM:** `0 / 0 GB` | **Timeline:** `14 days`
+- **Used Splits (DO NOT REUSE):** `day1_trace_probe_30`, `stage_a_v1`, `stage_a_v2`
 
-## Atomic Assumption Tracker (`invariant | verified | untested_linchpin | fragile_convention | unspoken_era_axiom | falsified | deleted`)
-| ID | Atomic Assumption | Status | Implication / Spotlight Gap |
+## Atomic Assumption Tracker (`invariant | verified | untested_linchpin | fragile_convention | unspoken_axiom | falsified | deleted`)
+| ID | Atomic Assumption | Status | Implication |
 | :---: | :--- | :---: | :--- |
-| A1 | Preference-trained judges favor longer answers at equal correctness | `verified` | Grounded in prior work + R2 slices |
-| A2 | Equalizing token length at fixed facts removes spurious rank inversions | `untested_linchpin` | Round-3 `target_assumption_ids` |
-| A3 | Order-balanced A/B position swapping alone isolates factual quality from length | `unspoken_era_axiom` | Era-1/Era-2 evaluation premise broken if H1 wins |
+| A1 | Preference-trained judges favor longer answers at equal correctness | `verified` | Prior work + R2 coded traces |
+| A2 | Equalizing token length at fixed facts restores human alignment | `untested_linchpin` | Round-3 `target_assumption_ids` |
+| A3 | Order-balanced A/B swapping alone isolates factual quality from length | `unspoken_axiom` | Core evaluation premise tested by H1 |
 | A0 | Unverified peer deliberation cancels identical-model errors | `falsified` | Ruled out R1–R2 (DO NOT re-assume) |
 
-## Budget Ledger (Incl. Crashes & Discards)
-| Resource | Initial | Spent | Remaining |
-| :--- | :---: | :---: | :---: |
-| GPU-Hours / Disk (GB) | `0` / `40` | `0` / `5` | `0` / `35` |
-| API Budget (USD) / Timeline (Days) | `$200` / `14` | `$50` / `4` | `$150` / `10` |
-| Available APIs | `OPENAI_API_KEY, ANTHROPIC_API_KEY` | — | `OPENAI_API_KEY, ANTHROPIC_API_KEY` |
+## Budget & Cause-Typed Brake Ledger (Incl. Crashes & Discards)
+| Resource | Initial | Spent | Remaining | Burn % |
+| :--- | :---: | :---: | :---: | :---: |
+| GPU-Hours / Disk (GB) | `0` / `40` | `0` / `5` | `0` / `35` | `0%` |
+| API Budget (USD) / Timeline | `$200` / `14d` | `$50` / `4d` | `$150` / `10d` | `25.0%` |
 
-## Abandoned Basins & Concept Primitives (DO NOT RE-ENTER)
-- **Basin:** `agent_coordination` (R1–R2 null vs. matched-dollar best-of-N: Welch p=0.61, p=0.44).
-- **Concept Primitive:** `unverified peer deliberation across identical replicas`.
+- **Mechanism Falsification Strikes (`parent_basin`):** `2` *(Hard retirement at `>=2` strikes OR `>=40%` burn without signal; fixable engineering/cost snags do NOT increment strikes!)*
+- **Retired Basins & Primitives:** `agent_coordination` | `unverified peer deliberation across identical replicas`
 
-## Literature, Grey-Lit & Subagent Audit Registry
-- **Grounding:** `full_text` | **Emergent Basins:** `agent_coordination`, `inference_scaling`, `evaluation_validity` | **Critiques:** `7` | **Grey-Lit:** `16`
-- **Artifacts:** `lit_wide_scan.json`, `lit_clustered.json`, `full_text_digests.md`, `emergent_basins.md`, `lit_scoop_check.json`, `lit_round_check.json`
-- **Subagent & DA/SAC Log:** R1 (23 scouts, 6 ideators, 3 DAs, 2 unanimous SACs); R2→R3 (2 Post-Result DAs, 4 scouts, 4 ideators, 2 grounding scouts, 3 Pre-Run DAs, 2 unanimous SACs).
-
-## Round History (`CONFIRMED | PARTIAL | FALSIFIED | CONFOUNDED | INCONCLUSIVE`; Non-Conf. Streak resets to `0` on `CONFIRMED`)
-| Round | Basin | Streak | Split | Claim (`<=20`w) | Audited Stats (Mean±SE, n, df, p, p_holm, Comp%, Spend) | Status | Lesson |
+## Round History (`CONFIRMED | PARTIAL | FALSIFIED | ENGINEERING_SNAG | INCONCLUSIVE`)
+| Round | Basin | Strikes | Split | Claim (`<=20`w) | Audited Stats & Failure Taxonomy | Status | Lesson |
 | :---: | :--- | :---: | :--- | :--- | :--- | :---: | :--- |
-| R1 | `agent_coordination` | 1 | `stage_a_v1` | Unverified debate beats best-of-N | 0.61 vs 0.62 (df=4, p=0.61, 100%, $0.03) | FALSIFIED | Zero gain at matched USD |
-| R2 | `agent_coordination` | 2 | `stage_a_v2` | Persona debate beats best-of-N | 0.63 vs 0.62 (df=4, p=0.44, 96%, $0.03) | FALSIFIED | Retiring basin; judge verbosity exposed |
+| R1 | `agent_coordination` | 1 | `stage_a_v1` | Unverified debate beats best-of-N | 0.61 vs 0.62 (df=4, p=0.61, $0.03) | FALSIFIED | Zero gain at matched USD |
+| R2 | `agent_coordination` | 2 | `stage_a_v2` | Persona debate beats best-of-N | 0.63 vs 0.62 (p=0.44); 56% verbosity bias | FALSIFIED | Retired basin; pivoted to eval |
 ```
 
-## 2. `iteration_context` Validator Rules (See [next-round-spec-schema.json](./next-round-spec-schema.json))
-
-Strict `observed_outcome` enum: `"strong_support" | "strong_support_equivalence" | "partial_or_regime_specific" | "null_or_negative" | "inconclusive_low_power" | "guardrail_or_cost_regression"`.
+## 2. Cause-Typed Validator & Failure-Trace Rules (See [next-round-spec-schema.json](./next-round-spec-schema.json))
 
 Hard `[ERROR]` blocks in `validate_hypothesis_spec.py`:
-- Repeating `falsified_hypotheses` (exact or fuzzy overlap; exempting polarity-inverted `consensus_refutation_pivot`).
-- Re-entering `abandoned_basins` or `abandoned_concept_primitives`, or re-assuming `falsified_assumptions` under ANY assumption kind (`invariant | verified | untested_linchpin | fragile_convention | unspoken_era_axiom`).
-- Staying in `parent_basin` at `consecutive_non_confirmed_same_basin_rounds >= 2` without confirmed support *(only exception: strictly once at `consec == 2`—hard-blocked at `consec >= 3`—with `consensus_refutation_pivot: true` on a superiority `null_or_negative` + diagnostic tight-null evidence where `>=1` hypothesis actually pivots inside `parent_basin` using `consensus_refutation` / `evaluation_expose` to pre-register formal TOST on a disjoint split; jumping to a new basin with `consensus_refutation_pivot: true` while omitting `parent_basin` from `abandoned_basins` is hard-blocked)*.
-- Missing `parent_basin`/`used_splits` (`round >= 2`), missing `consecutive_non_confirmed_same_basin_rounds` (`round >= 3`), `consec == 0` on non-confirmed outcome, reusing `evaluation_split_id`, omitting `evolutionary_role` / `era_axiom_or_bottleneck` (hard `[ERROR]` on BOTH `main_spotlight_oral` and `workshop_oral`), omitting `field_evolution_audit` / `subagent_coverage_audit` / `concept_primitives_searched` (`main_spotlight_oral` error; `workshop_oral` warn), omitting `target_assumption_ids` / `devils_advocate_audit` / `sac_review_audit`, or `sac_review_audit.unanimous_contender: false` (or omitted on multi-chair/`main_spotlight_oral`). *(Also record `iteration_context.trajectory_update` documenting how Round `k` updated `field_model.md`.)*
+- Missing `problem_grounding` (`grand_objectives.historical_tried` + `active_frontier`, `concrete_unknown_or_failure`, `closest_prior_attempts_and_limits`, `simplest_5line_baseline`, `scaling_sensitivity_risk`) or `grand_objective_link` on `main_spotlight_oral` test specs.
+- Missing `proxy_validity_check` on Stage-A `main_spotlight_oral` specs, missing template-specific fields (`scale_points >= 4` / `non_inferiority_margin` / `causal_intervention`), or invalid `power_analysis` (warns with exact `min_n_for_80_power` whenever `estimated_power < 70%` or `MDE(80%) > expected_effect`!).
+- Missing `devils_advocate_audit` (`fresh_subagent_used: true`) or `human_decision_gate` (`decision: "approved"`).
+- **Cause-Typed Brake:** Staying in `parent_basin` when `consecutive_mechanism_falsifications >= 2` **OR** `cumulative_budget_burned_pct >= 40%` without confirmed support *(1-time exception at `strikes == 2` on `null_or_negative` with `consensus_refutation_pivot: true` and `>=1` hypothesis pivoting inside `parent_basin`)*.
+- Re-entering `abandoned_basins` / `abandoned_concept_primitives`, re-assuming `falsified_assumptions` under ANY assumption kind, repeating `falsified_hypotheses`, reusing `evaluation_split_id`, or `failure_trace_taxonomy` `share_pct` not summing to `95..105%` (warns if `harness_bug + data_artifact >= 40%`: fix bug first!).
 
-## 3. Copy-Paste Iteration Prompts (A–D)
+## 3. Copy-Paste Iteration Prompts (Mode C + Prompts A–D)
 
-Prefix script commands below with `python "<PLUGIN_ROOT>/scripts/..."` on Windows or `python3 "<PLUGIN_ROOT>/scripts/..."` on macOS/Linux.
-Placeholders: `[K]` (round), `[TARGET_TRACK]`, `[INTEREST_AREAS]`, `[PASTE_FIELD_MODEL_AND_LEDGER]`, `[PASTE_AUDIT_AND_SLICES]`.
+Prefix script commands with `python "<PLUGIN_ROOT>/scripts/..."` (Windows) or `python3 "<PLUGIN_ROOT>/scripts/..."` (macOS/Linux).
+Placeholders: `[K]`, `[TARGET_TRACK]`, `[PASTE_LEDGER_AND_BRIEF]`, `[PASTE_AUDIT_AND_TRACES]`.
 
-### Prompt A — `NULL_OR_NEGATIVE` (Trajectory / Paradigm Shift or Clean Refutation)
+### Mode C / Prompt B — `STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE` (Direct Stage-B Escalation, ~3–4 Calls)
 ```text
-Round [K] returned NULL/NEGATIVE ([TARGET_TRACK] | [INTEREST_AREAS]). Zero noise-spinning, micro-patches, or 5-paper mashups.
-Field Model & Ledger: [PASTE_FIELD_MODEL_AND_LEDGER] | Audit & Error Slices: [PASTE_AUDIT_AND_SLICES] | Bug Diagnostic: [PASTE_DIAG]
+Round [K] achieved STRONG SUPPORT passing template audit, controls, survivorship, and spend parity ([TARGET_TRACK]). Run Mode C (Direct Stage-B Escalation — lean 3–4 calls).
+Ledger & Brief: [PASTE_LEDGER_AND_BRIEF] | Audit: [PASTE_AUDIT_AND_TRACES]
 
-1. Update field_model.md (trajectory_update) and spawn 2–3 parallel ml-devils-advocate (POST_RESULT_SKEPTIC) on raw audit/slices/field_model/emergent_basins/ledger to pinpoint broken A_k (mark falsified in ledger) and distinguish a Core Problem Physics wall vs. broken Era-1 axiom vs. Bitter-Lesson fragility. If non-confirmed streak >= 2 (or >=2 patches needed), retire parent_basin & dead concept_primitive.
-2. Spawn 3–5 parallel ml-frontier-scout subagents (multi-era papers + historical dead-end checks [mark dead-end queries "since_year": null or axis "scoop:dead_end" when using --since-year], lab blogs/reports, OpenReview, GitHub issues, top digests) into round_queries.json + round_grey_lit.json and run `lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --sort relevance --snowball-top 2 --mode basin_jump --output lit_round_check.json --markdown-out lit_round_check.md` (or `--mode scoop_check --since-year <YYYY-1>` omitting `--sort` for a refutation null).
-3. Spawn 3–4 strictly isolated ml-basin-ideators in parallel on a DISJOINT evaluation_split_id: 1-time CONSENSUS_INVERSION_SYNTHESIS inside parent_basin only if consec==2 with diagnostic tight-null evidence to pre-register formal TOST; method-blinded PARADIGM_SHIFT_SYNTHESIS / TRAJECTORY_EXTRAPOLATION_SYNTHESIS on stripped field_model.md ONLY; untouched ORTHOGONAL_BASIN_SYNTHESIS or CROSS_DOMAIN_BRIDGE_SYNTHESIS; MUNDANE_CONFOUNDER_DESIGNER.
-4. Draft next_round_spec.json (incl. field_evolution_audit + trajectory_update) → spawn 1–2 EXECUTION_GROUNDING_VERIFIER scouts BEFORE DA/SAC → run 2–3 parallel PRE_RUN_RED_TEAM DAs (incl. Anti-Mashup & Bitter-Lesson checks) → 2 parallel unanimous SAC chairs, record audits, validate via `validate_hypothesis_spec.py --input next_round_spec.json` (0 errors), and update field_model.md + emergent_basins.md + hypothesis_ledger.md.
+1. Update objective_progress_update and spawn 1 POST_RESULT_SKEPTIC DA to check residual confounds and name the decisive failure boundary. (If this already completed Stage B or workshop_oral Stage A cleanly, emit "STAGE B / WORKSHOP COMPLETE — READY FOR PAPER WRITE-UP" and STOP!)
+2. Spawn 1 SCOOP_AND_GROUNDING_SCOUT for Stage-B splits/models/pricing + latest SOTA (`lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --since-year <YYYY-1> --mode scoop_check --output lit_round_check.json --markdown-out lit_round_check.md`, marking historical queries "since_year": null).
+3. Spawn 1 STAGE_B_ELEVATION_SYNTHESIS ideator (experiment_stage="stage_b", omit stale stage_b_spotlight_plan; delete fragile knobs, expand to 2nd family/scale, add failure boundary), draft next_round_spec.json (strikes=0, power_analysis >= 80%), run 1 fresh PRE_RUN_KILL_SHOT DA Memo, and present for my Human Decision Gate (Approve / Revise / Kill) before validating with `validate_hypothesis_spec.py --input next_round_spec.json`.
 ```
 
-### Prompt B — `STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE` (Stage-B Spotlight Elevation or Terminal Completion)
+### Prompt A — `NULL_OR_NEGATIVE` (20–30 Trace Coding + Cause-Typed Pivot or Refutation)
 ```text
-Round [K] achieved STRONG SUPPORT passing exact Welch/Holm, controls, survivorship, guardrails, and <=10% spend parity ([TARGET_TRACK]).
-Field Model & Ledger: [PASTE_FIELD_MODEL_AND_LEDGER] | Audit & Edge Slices: [PASTE_AUDIT_AND_SLICES]
+Round [K] returned NULL/NEGATIVE ([TARGET_TRACK]). Zero noise-spinning or micro-patching.
+Ledger & Brief: [PASTE_LEDGER_AND_BRIEF] | Audit & Raw Failure Traces: [PASTE_AUDIT_AND_TRACES]
 
-1. Update field_model.md (trajectory_update) and spawn 2–3 parallel ml-devils-advocate (POST_RESULT_SKEPTIC) on raw audit/slices/field_model/emergent_basins/ledger to expose remaining untested_linchpin gaps capping this as a Poster and up to 3 confound risks. (If this already completed Stage B with no fatal confounds—or completed workshop_oral Stage A cleanly—emit "STAGE B / WORKSHOP COMPLETE — READY FOR PAPER WRITE-UP" summarizing the verified trajectory/paradigm finding and STOP!)
-2. Otherwise spawn 3–4 parallel ml-frontier-scout subagents for newest papers, historical precedents ("since_year": null / "scoop:dead_end"), lab blogs/reports, OpenReview, and GitHub baselines (`lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --since-year <YYYY-1> --mode scoop_check --output lit_round_check.json --markdown-out lit_round_check.md`, omitting --sort so output sorts by recency).
-3. Spawn 3–4 strictly isolated ml-basin-ideators in parallel: STAGE_B_ELEVATION_SYNTHESIS (experiment_stage="stage_b", omit stale stage_b_spotlight_plan; delete fragile_convention knobs, tighten distilled_title <=12w, test Bitter-Lesson durability across 2nd family/regime on disjoint splits, add TOST failure boundary), method-blinded TRAJECTORY_EXTRAPOLATION_SYNTHESIS / CROSS_DOMAIN_BRIDGE_SYNTHESIS check (stripped field_model.md ONLY), and MUNDANE_CONFOUNDER_DESIGNER.
-4. Draft next_round_spec.json (streak=0, updated field_evolution_audit + trajectory_update) → spawn 1–2 Stage-B EXECUTION_GROUNDING_VERIFIER scouts BEFORE DA/SAC → run 2–3 PRE_RUN_RED_TEAM DAs → 2 unanimous SAC chairs, record audits, validate via `validate_hypothesis_spec.py --input next_round_spec.json`, and update field_model.md + emergent_basins.md + hypothesis_ledger.md.
+1. Code 20–30 failing traces into failure_trace_taxonomy (category, count, share_pct summing to 100%, root_cause_type). If harness_bug + data_artifact >= 40%, STOP and tell me the exact bug to fix first!
+2. Otherwise increment consecutive_mechanism_falsifications, compute cumulative_budget_burned_pct, update objective_progress_update, and spawn 1–2 POST_RESULT_SKEPTIC DAs. If strikes >= 2 OR burn >= 40%, retire parent_basin & dead concept_primitive (unless 1-time consensus_refutation_pivot=true at strikes==2 on a clean null to pre-register TOST).
+3. Spawn 1–2 scouts (untouched basins, SOTA ceilings, historical dead ends "since_year": null, GitHub issues via `--mode basin_jump` or `--mode fast_track`) + 2–3 isolated ideators (1 tool-less ml-blinded-ideator on updated inline problem_brief_blinded.md + 1 SOTA_BREAKTHROUGH_SYNTHESIS / ORTHOGONAL_BASIN_SYNTHESIS / CONSENSUS_INVERSION_SYNTHESIS + 1 MUNDANE_CONFOUNDER_DESIGNER).
+4. Draft next_round_spec.json on a DISJOINT split with pre-run Power/MDE >= 80% (`audit_results_log.py --power-check`) + proxy_validity_check -> run 1–2 fresh PRE_RUN_KILL_SHOT DA Memos -> present for my Human Decision Gate -> validate via `validate_hypothesis_spec.py --input next_round_spec.json`.
 ```
 
-### Prompt C — `PARTIAL_OR_REGIME_SPECIFIC` or `GUARDRAIL_OR_COST_REGRESSION`
+### Prompt C — `GUARDRAIL_OR_COST_REGRESSION` or `PARTIAL_OR_REGIME_SPECIFIC`
 ```text
-Round [K] returned a MIXED / COST-REGRESSION outcome ([TARGET_TRACK]). No hacky subgroup carve-outs or recent-paper patches.
-Field Model & Ledger: [PASTE_FIELD_MODEL_AND_LEDGER] | Per-Subgroup Audit & Winning vs. Failing Slices: [PASTE_AUDIT_AND_SLICES]
+Round [K] returned a MIXED or COST/GUARDRAIL REGRESSION outcome ([TARGET_TRACK]).
+Ledger & Brief: [PASTE_LEDGER_AND_BRIEF] | Per-Subgroup Audit & 20–30 Traces: [PASTE_AUDIT_AND_TRACES]
 
-1. Increment non-confirmed streak and update field_model.md (trajectory_update); if streak >=2, forbid Track 1 and retire parent_basin & concept_primitive immediately.
-2. Spawn 2–3 parallel POST_RESULT_SKEPTIC DAs to isolate the exact Era-1 axiom or assumption separating winning vs. failing slices, plus 3–4 parallel scouts checking papers, historical precedents ("since_year": null / "scoop:dead_end"), blogs, OpenReview, and GitHub issues (`lit_harvest.py search --queries-file round_queries.json --extra-sources round_grey_lit.json --per-query 8 --sort relevance --snowball-top 2 --mode basin_jump --output lit_round_check.json --markdown-out lit_round_check.md`, or `--mode scoop_check --since-year <YYYY-1>` omitting `--sort` if staying in-basin with streak < 2).
-3. Spawn 3–4 isolated ml-basin-ideators in parallel on a DISJOINT split: Track 1 (clean general regime/Pareto law ONLY if streak < 2), Track 2 (method-blinded PARADIGM_SHIFT_SYNTHESIS / TRAJECTORY_EXTRAPOLATION_SYNTHESIS on stripped field_model.md ONLY, or CONSENSUS_INVERSION_SYNTHESIS / CROSS_DOMAIN_BRIDGE_SYNTHESIS), and MUNDANE_CONFOUNDER_DESIGNER.
-4. Draft next_round_spec.json (incl. field_evolution_audit + trajectory_update) → spawn 1–2 EXECUTION_GROUNDING_VERIFIER scouts BEFORE DA/SAC → run 2–3 PRE_RUN_RED_TEAM DAs → 2 unanimous SAC chairs, record all audits + subagent_coverage_audit, validate with `validate_hypothesis_spec.py --input next_round_spec.json`, and update field_model.md + emergent_basins.md + hypothesis_ledger.md.
+1. Code 20–30 failure/cost traces into failure_trace_taxonomy and update objective_progress_update + cumulative_budget_burned_pct.
+2. Cause-typed brake check: a first fixable cost/latency engineering snag does NOT increment consecutive_mechanism_falsifications (max 1 fix retry unless burn >= 40%); a narrow-corner partial with global null DOES increment strikes. Spawn 1–2 POST_RESULT_SKEPTIC DAs to separate fixable engineering snag vs. fundamental mechanism limit.
+3. Spawn 1–2 targeted scouts + 2–3 isolated ideators on a DISJOINT split (clean simplification / pareto_efficiency_tost redesign if fixable snag & burn < 40%; else tool-less ml-blinded-ideator + fresh SOTA/basin pivot). Verify Power/MDE >= 80%, run 1–2 fresh PRE_RUN_KILL_SHOT DA Memos, present for my Human Decision Gate, and validate via `validate_hypothesis_spec.py --input next_round_spec.json`.
 ```
 
 ### Prompt D — `INCONCLUSIVE_LOW_POWER`
 ```text
 Round [K] returned INCONCLUSIVE_LOW_POWER ([TARGET_TRACK]). Do NOT spin p >= 0.05 or tune hyperparameters on noise.
-Field Model & Ledger: [PASTE_FIELD_MODEL_AND_LEDGER] | Audit & Crash Slices: [PASTE_AUDIT_AND_SLICES]
+Ledger & Brief: [PASTE_LEDGER_AND_BRIEF] | Audit & Crash/Failure Traces: [PASTE_AUDIT_AND_TRACES]
 
-1. Increment non-confirmed streak and update field_model.md (trajectory_update); if streak >=2, retire parent_basin & concept_primitive and switch to Prompt A.
-2. Spawn 2–3 parallel POST_RESULT_SKEPTIC DAs (CONFOUNDER_AND_BASELINE + ASSUMPTION_AND_HINDSIGHT + RESOURCE_AND_STATS) + 1–2 scouts checking GitHub/benchmark issues to separate survivorship (--fail-value), broken RNG, missing paired CI (--item-col), tiny effect size (kill now!), vs. clean underpowered signal.
-3. Kill & switch to Prompt A if --fail-value flips negative, any DA finds a kill-shot, or optimistic effect is Poster-Ceiling. Only if streak < 2 AND DA panel clears rerun ROI, spawn 1–2 isolated ml-basin-ideators (rerun/control refinement + MUNDANE_CONFOUNDER_DESIGNER so parallel_ideators_spawned >= 1), draft next_round_spec.json (incl. field_evolution_audit + trajectory_update) on a DISJOINT split → verify live splits/prices (EXECUTION_GROUNDING_VERIFIER) → run 2–3 fresh PRE_RUN_RED_TEAM DAs → clear 2 unanimous SAC chairs → record all audits + subagent_coverage_audit → validate via `validate_hypothesis_spec.py --input next_round_spec.json` → update field_model.md + emergent_basins.md + hypothesis_ledger.md.
+1. Code 20–30 traces into failure_trace_taxonomy and run `audit_results_log.py --power-check` on the observed variance to separate: (a) tiny effect size (upper CI < min_effect -> increment strike, kill & switch to Prompt A!), (b) harness/crash bug (>=40% harness_bug -> fix first), vs. (c) clean large noisy signal worth 1 properly powered rerun (do NOT increment strike if burn < 40%).
+2. Spawn 1 POST_RESULT_SKEPTIC DA to rule brutally on rerun ROI vs. kill. Only if DA clears ROI and burn < 40%, redesign with >=80% power (e.g., paired --item-col N>=200 on a DISJOINT split), run 1 fresh PRE_RUN_KILL_SHOT DA Memo, present for my Human Decision Gate, and validate via `validate_hypothesis_spec.py --input next_round_spec.json`.
 ```

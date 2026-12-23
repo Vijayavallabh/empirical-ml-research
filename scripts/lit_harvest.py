@@ -34,7 +34,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/4.1.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/5.0.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 VALID_SOURCE_TYPES = {
     "paper",
@@ -1291,6 +1291,23 @@ def audit_corpus_diversity(
             warnings.append("No concept_primitive tagged in basin_jump scan; decompose jump queries into first-principles concept primitives.")
         if critical_count < 1:
             warnings.append("No negative/critique sources found in the new basin; verify whether this anomaly is already documented.")
+    elif mode == "fast_track":
+        if total < 8:
+            warnings.append(
+                f"Thin fast-track scan: only {total} targeted source(s) retrieved (target 8-20 closest prior attempts, historical dead ends, and grey-lit checks)."
+            )
+        if non_paper_sources == 0:
+            warnings.append(
+                "No non-paper sources (blogs, lab reports, OpenReview, or GitHub repos) checked in fast_track; check grey-lit channels for known baselines or failure reports."
+            )
+        if len(concept_counts) < 1:
+            warnings.append(
+                "No concept_primitive tagged in fast_track scan; strip the anomaly/hunch to at least 1 domain-neutral concept primitive."
+            )
+        if critical_count < 1 and len(trajectory_indices) < 1:
+            warnings.append(
+                "No critical/negative or historical precedent sources in fast_track; include >=1 historical dead-end or critique query (since_year: null / *:dead_end)."
+            )
     elif mode == "bridge":
         if total < 5:
             warnings.append(f"Thin Stage-2 distant-field bridge harvest: only {total} source(s) retrieved (target >=5-15 donor-field papers/reports).")
@@ -1673,7 +1690,7 @@ def main() -> int:
     p_search.add_argument("--since-year", type=int, default=None, help="Optional global lower publication year bound (automatically bypassed for *:dead_end / *:historical / probe:trajectory axes or per-query 'since_year': null).")
     p_search.add_argument("--sort", choices=["relevance", "cited", "recent"], default=None, help="Sort priority (default: relevance; scoop_check defaults to recent output ordering unless overridden).")
     p_search.add_argument("--snowball-top", type=int, default=0, help="Snowball backward/forward citations on top-K OpenAlex hits round-robin across basins.")
-    p_search.add_argument("--mode", choices=["wide_scan", "emergent_basins", "scoop_check", "basin_jump", "bridge"], default="wide_scan", help="Diversity quota mode.")
+    p_search.add_argument("--mode", choices=["wide_scan", "emergent_basins", "fast_track", "scoop_check", "basin_jump", "bridge"], default="wide_scan", help="Diversity quota mode.")
     p_search.add_argument("--sleep", type=float, default=0.5, help="Polite delay seconds for OpenAlex (arXiv automatically enforces >=3.0s).")
     p_search.add_argument("--extra-sources", action="append", default=[], help="Optional JSON file(s) of web grey-lit sources (blogs, lab tech reports, OpenReview critiques, public repos) to merge & audit alongside papers.")
     p_search.add_argument("--md-limit", type=int, default=100, help="Max sources to include in Markdown table (default: 100).")
@@ -1684,7 +1701,7 @@ def main() -> int:
     p_audit = sub.add_parser("audit-corpus", help="Audit an existing harvested JSON corpus offline against diversity quotas (optionally merging --extra-sources).")
     p_audit.add_argument("--input", required=True, help="Path to harvested JSON file.")
     p_audit.add_argument("--extra-sources", action="append", default=[], help="Optional JSON file(s) of grey-lit blogs/reports/OpenReview/repos to merge before auditing.")
-    p_audit.add_argument("--mode", choices=["wide_scan", "emergent_basins", "scoop_check", "basin_jump", "bridge"], default="wide_scan")
+    p_audit.add_argument("--mode", choices=["wide_scan", "emergent_basins", "fast_track", "scoop_check", "basin_jump", "bridge"], default="wide_scan")
     p_audit.add_argument("--output", default=None, help="Optional path to write merged JSON.")
     p_audit.add_argument("--markdown-out", default=None, help="Optional path to write merged Markdown summary.")
     p_audit.add_argument("--md-limit", type=int, default=100, help="Max sources in Markdown output (default: 100).")

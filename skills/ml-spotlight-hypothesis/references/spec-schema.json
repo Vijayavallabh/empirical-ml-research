@@ -1,73 +1,54 @@
 {
   "target_track": "main_spotlight_oral",
+  "entry_mode": "broad_discovery",
   "interest_areas": [
     "multi-agent LLM reasoning",
     "test-time compute allocation"
   ],
   "model_access": "black-box",
   "grounding_mode": "full_text",
+  "problem_grounding": {
+    "grand_objectives": {
+      "historical_tried": [
+        "Reliable multi-step code and math reasoning via single-pass prompting and chain-of-thought sampling (succeeded on short problems, plateaued under compounding trajectory errors).",
+        "Multi-agent peer debate and persona reflection to cancel reasoning errors without external feedback (stalled under correlated identical-model failure modes and hidden token inflation)."
+      ],
+      "active_frontier": [
+        "Achieving state-of-the-art code and math accuracy per inference dollar via scalable test-time compute allocation.",
+        "Minimal, verifier-grounded reasoning architectures that generalize across frontier model families without brittle prompt choreography."
+      ]
+    },
+    "concrete_unknown_or_failure": "Whether a minimal execution-guided parallel sampling loop can surpass both multi-agent debate frameworks and dollar-matched best-of-N SOTA on verifiable code/math benchmarks at fixed API spend.",
+    "closest_prior_attempts_and_limits": "Du et al. (2024) multi-agent debate and Reflexion (2023) report accuracy gains without enforcing strict dollar parity against tuned best-of-N or isolating reflection turns from external verifier exit codes.",
+    "simplest_5line_baseline": "Dollar-matched single-agent best-of-N sampling with majority vote / unit-test pass selection on the exact same pinned model snapshot.",
+    "scaling_sensitivity_risk": "Compounds with stronger base models as long as deterministic execution feedback stays cheaper than generation; may narrow on tasks where zero-shot pass@1 exceeds 95%."
+  },
   "lit_review_audit": {
-    "wide_scan_papers": 54,
-    "full_text_papers_read": 12,
+    "sources_reviewed": 28,
+    "full_text_papers_read": 8,
     "basins_covered": [
       "agent_coordination",
-      "inference_scaling",
-      "evaluation_validity"
+      "inference_scaling"
     ],
-    "critical_negative_papers": 5,
-    "grey_lit_sources_checked": 14,
+    "grey_lit_sources_checked": 6,
     "scoop_check_done": true,
-    "concept_primitives_searched": [
-      "correlated replica error amplification without external oracle",
-      "compute-matched independent sampling vs iterative peer deliberation",
-      "verifier-free self-correction convergence failure"
-    ],
-    "scoop_check_queries": [
+    "scoop_and_dead_end_queries": [
       "correlated voter error amplification without external oracle",
-      "when multi-agent peer consensus outperforms independent sampling",
-      "multi-agent LLM debate vs best-of-N matched compute",
-      "LLM self-correction without external feedback fails"
+      "execution-guided parallel sampling vs multi-agent LLM debate matched compute",
+      "N-version programming correlated software failures historical dead end"
     ]
-  },
-  "field_evolution_audit": {
-    "core_problem_physics": "Extracting reliable latent solutions under correlated estimator error across finite inference compute without an external ground-truth oracle.",
-    "paradigm_arc": [
-      "Era 1 (Single-pass prompting and sampling): bottlenecked by single-trajectory stochastic variance on multi-step reasoning.",
-      "Era 2 (Multi-agent debate and persona reflection): patched single-shot variance with iterative peer dialogue, introducing correlated error amplification and hidden token inflation.",
-      "Era 3 (Present saturation): test-time spend scales rapidly across frontier models while unverified peer deliberation plateaus against matched-dollar independent sampling."
-    ],
-    "bitter_lesson_survivors": "Matched-compute parallel sampling and verifiable external execution signals compound across model generations, whereas hand-crafted persona prompts and heuristic reflection rubrics decay.",
-    "unspoken_era1_axioms": [
-      "Natural-language peer deliberation between identical-checkpoint replicas behaves like independent statistical error cancellation even without an external oracle."
-    ],
-    "method_blinded_ideation_used": true
   },
   "devils_advocate_audit": {
     "round": 1,
     "fresh_subagent_used": true,
-    "panel_size": 3,
-    "strongest_kill_argument": "Debate could underperform best-of-N purely because multi-turn prompts waste tokens on formatting or hit output-length caps, whereas execution verification might gain solely from extra reflection turns rather than verifier signal.",
-    "how_addressed": "Added a dollar- and turn-matched dummy reflection control arm without execution feedback, standardized identical parser/sandbox harnesses across all arms, and enforced <=10% actual API spend variance."
-  },
-  "sac_review_audit": {
-    "round": 1,
-    "fresh_subagent_used": true,
     "panel_size": 2,
-    "unanimous_contender": true,
-    "verdict": "SPOTLIGHT/ORAL CONTENDER — READY TO TEST",
-    "da_adjudication": "OVERRULED — both SAC chairs (Novelty/Distillation and Rigor/Baselines) independently verified that the dollar- and turn-matched dummy reflection control and identical sandbox harness close formatting and reflection-turn confounds."
+    "strongest_kill_argument": "Execution-guided loops might beat best-of-N purely because extra refinement turns spend hidden tokens or rely on a leaky test harness, while n=3 seeds on 40 items would be underpowered under Holm correction.",
+    "how_addressed": "Switched Stage A to 250 paired items (paired_binary power >= 80% at Holm m=2, $19.50 <= $20 cap), added a dollar- and turn-matched dummy reflection control without execution feedback, and standardized identical parser/sandbox harnesses."
   },
-  "subagent_coverage_audit": {
-    "parallel_scouts_spawned": 23,
-    "parallel_ideators_spawned": 6,
-    "parallel_da_panel_size": 3,
-    "parallel_sac_panel_size": 2,
-    "subagent_roles_summary": [
-      "Stage 1: 1 FIELD_EVOLUTION_HISTORIAN (probe:trajectory) + 6 parallel EXPLORATORY_LENS_SCOUT subagents across multi-era papers + grey-lit (zero pre-baked basins)",
-      "Stage 2: bottom-up emergent basin clustering (--mode emergent_basins) + 5 parallel FULL_TEXT_DIGEST_READERs -> stripped field_model.md + emergent_basins.md + 4 unconstrained BRIDGE_DONOR_SCOUT / BASIN_GREY_LIT_SCOUT scouts",
-      "Stage 3: 2 method-blinded ideators (TRAJECTORY_EXTRAPOLATION_SYNTHESIS + PARADIGM_SHIFT_SYNTHESIS on stripped field_model.md ONLY) + 4 isolated basin/bridge/mundane ideators",
-      "Stage 4: 4 scoop + historical dead-end scouts + 1 digest reader -> 2 EXECUTION_GROUNDING_VERIFIER scouts -> 3 parallel PRE_RUN_RED_TEAM DAs -> 2 parallel unanimous SAC chairs"
-    ]
+  "human_decision_gate": {
+    "decision": "approved",
+    "da_kill_shots_addressed": "Reviewed both DA Kill-Shot Memos: confirmed 250-item paired power exceeds 80%, dummy reflection isolates verifier signal, and live HumanEval+/MATH-500 splits and gpt-4o-mini pricing are verified.",
+    "taste_and_risk_rationale": "High-leverage, clean SOTA capability test advancing the active Grand Objective of test-time compute efficiency; worth $20 Stage-A pilot spend."
   },
   "user_resources": {
     "gpu_count": 0,
@@ -84,52 +65,39 @@
   "hypotheses": [
     {
       "id": "H1",
-      "name": "Multi-agent debate beats matched-budget sampling only with external verification",
-      "distilled_title": "Multi-Agent Debate Fails Without External Verification",
-      "basin": "agent_coordination",
-      "concept_primitive": "correlated replica error amplification without external oracle",
-      "archetype": "consensus_refutation",
-      "evolutionary_role": "foundational_diagnostic",
-      "era_axiom_or_bottleneck": "Era-2 multi-agent debate assumes peer dialogue between identical-checkpoint replicas yields independent error cancellation without an external ground-truth oracle.",
+      "name": "Execution-guided minimal loops set SOTA over debate and best-of-N at matched API spend",
+      "distilled_title": "Execution-Guided Minimal Loops Beat Debate and Best-of-N",
+      "basin": "inference_scaling",
+      "concept_primitive": "external execution feedback breaking correlated replica errors",
+      "archetype": "sota_task_breakthrough",
+      "grand_objective_link": "Advances the active Grand Objective of SOTA code and math accuracy per inference dollar by replacing multi-agent persona debate with minimal execution-guided pruning.",
       "first_principles_assumptions": [
         {
           "id": "A1",
-          "assumption": "Independent samples from the same base model exhibit positively correlated error distributions on identical reasoning prompts.",
+          "assumption": "Independent samples from one base model share correlated errors on hard multi-step reasoning prompts.",
           "kind": "verified",
-          "if_false": "Peer discussion could cancel errors like independent estimators without needing external feedback."
+          "if_false": "Unverified peer consensus would cancel errors like independent estimators."
         },
         {
           "id": "A2",
-          "assumption": "Natural-language peer deliberation between identical-checkpoint replicas yields independent statistical error cancellation without an external oracle.",
-          "kind": "unspoken_era_axiom",
-          "if_false": "Unverified peer deliberation amplifies correlated errors and fails to beat matched-dollar independent sampling."
+          "assumption": "Deterministic execution diagnostics supply an uncorrelated error-correcting signal that outperforms both peer debate and parallel best-of-N at identical API dollars.",
+          "kind": "untested_linchpin",
+          "if_false": "Execution-guided loops fail to beat dollar-matched best-of-N or dummy reflection, refuting H1."
         },
         {
           "id": "A3",
-          "assumption": "External execution feedback supplies an uncorrelated error-correcting signal that breaks replica consensus lock-in at matched inference spend.",
-          "kind": "untested_linchpin",
-          "if_false": "Execution verification yields no net gain per dollar over independent sampling or dummy reflection, refuting H1."
-        },
-        {
-          "id": "A4",
-          "assumption": "Multi-persona role prompts and heuristic self-reflection rubrics are required to elicit reasoning gains from iterative agent loops.",
+          "assumption": "Multi-persona role prompts and heuristic self-reflection rubrics are required for iterative agent SOTA.",
           "kind": "fragile_convention",
-          "if_false": "Deleting persona prompts and rubrics in favor of minimal execution-verified sampling matches or outperforms complex debate loops."
+          "if_false": "Deleting persona prompts in favor of minimal execution-guided refinement sets a higher compute-matched SOTA."
         }
       ],
-      "cross_domain_bridge": {
-        "donor_field": "Condorcet Correlated-Voter & N-Version Common-Mode Failure Theory",
-        "imported_invariant": "Identical-implementation voters with correlated failure modes cannot achieve independent error cancellation without an external ground-truth oracle",
-        "deleted_complexity": "Eliminates multi-persona debate prompting and heuristic voting rounds in favor of minimal execution-verified sampling",
-        "donor_implied_prediction": "Predicts peer-debate gain over best-of-N shrinks toward flat as pairwise error correlation approaches identical-checkpoint levels, recovering only with an external execution signal"
-      },
-      "hallway_pitch": "At equal API dollars, multi-agent LLM debate fails to beat single-agent sampling unless grounded in external tool verification.",
-      "sac_significance_pitch": "Tests whether widely adopted multi-agent debate frameworks provide genuine reasoning gains or merely disguise extra test-time API spend, establishing when external verification is strictly necessary.",
+      "hallway_pitch": "At equal API dollars, a minimal execution-guided loop beats both multi-agent debate and best-of-N on code and math.",
+      "sac_significance_pitch": "Establishes a simpler, higher-accuracy SOTA test-time scaling recipe for verifiable reasoning while showing why unverified multi-agent debate loses at matched spend.",
       "is_mundane_baseline": false,
-      "mechanism": "Without external execution feedback, peer agents share correlated failure modes and reinforce wrong answers; grounded verifier feedback breaks sycophantic consensus without accessing gradients or model weights.",
+      "mechanism": "Peer debate amplifies correlated errors across identical checkpoints, whereas deterministic execution exit codes prune wrong branches cleanly without accessing model weights, internal activations, or gradients.",
       "predictions": {
-        "matched_usd_debate_vs_best_of_n": "flat",
         "matched_usd_verified_vs_best_of_n": "up",
+        "matched_usd_debate_vs_best_of_n": "flat",
         "dummy_reflection_control_gap": "up"
       },
       "resource_estimate": {
@@ -145,48 +113,50 @@
     },
     {
       "id": "H2",
-      "name": "Pure test-time compute scaling (mundane budget confounder)",
+      "name": "Pure token-budget scaling (mundane baseline)",
       "is_mundane_baseline": true,
-      "mechanism": "All observed gains across multi-agent and verifier frameworks come purely from spending more tokens and API calls; dollar-matched independent sampling matches every variant.",
+      "mechanism": "All gains come purely from spending more tokens and API calls; dollar-matched best-of-N matches both debate and execution-guided loops.",
       "predictions": {
-        "matched_usd_debate_vs_best_of_n": "flat",
         "matched_usd_verified_vs_best_of_n": "flat",
+        "matched_usd_debate_vs_best_of_n": "flat",
         "dummy_reflection_control_gap": "flat"
       }
     }
   ],
   "first_experiment": {
     "experiment_stage": "stage_a",
+    "experiment_template": "paired_benchmark_ab",
     "target_assumption_ids": [
       "A2",
-      "A3",
-      "A4"
+      "A3"
     ],
-    "evaluation_split_id": "stage_a_humaneval_math_40",
+    "evaluation_split_id": "stage_a_humaneval_math_250",
     "previously_used_splits": [
-      "stage2_discovery_probe_50"
+      "day1_trace_probe_30"
     ],
-    "one_sentence_hypothesis": "At equal API dollar spend, unverified multi-agent debate fails to beat single-agent best-of-N sampling, whereas execution-verified multi-agent loops outperform both best-of-N and dummy reflection by at least 8% pass@1.",
-    "conditions": "Four arms (single-agent best-of-N, 3-agent free-form debate, dummy reflection control, execution-verified loop) evaluated on a dedicated 40-task Stage A split (20 HumanEval+ and 20 MATH-500 held-out items, disjoint from discovery and Stage B) using pinned model snapshot gpt-4o-mini-2024-07-18 across 3 seeds with interleaved A/B calls and identical parser/sandbox harness.",
-    "strongest_baseline": "Dollar-matched single-agent best-of-N sampling tuned with the same prompt-engineering budget, exact model snapshot, and sandbox timeout as H1.",
-    "baseline_compute_parity": "Matched $0.03/task target API spend on Stage A mini-tier model (4 arms x 40 tasks x 3 seeds x $0.03 x 1.3 retry buffer = $18.72 <= $20 cap), identical token caps, identical tuning iterations, and <=10% actual dollar variance across arms.",
-    "primary_metric": "Task pass@1 rate at matched API dollars (higher is better), scored with intent-to-treat fail_value=0.0 on timeouts/parse errors.",
-    "guardrail_metric": "End-to-end latency and actual API dollars per solved task (<=10% variance from target spend).",
-    "key_control": "Dummy self-reflection loop matching turn count, tokens, and API dollars without external execution feedback.",
-    "popperian_implication_check": "If extra reflection turns alone rather than external verification drive gains, the dummy reflection control matches H1 and falsifies the verification claim.",
-    "pilot_kill_test": "3-seed Stage A pilot on the 40-task disjoint split capped at $20 total API spend (10% of $200 budget) comparing baseline, debate, dummy control, and verified loop.",
-    "falsification_criterion": "Unverified debate beats dollar-matched best-of-N by >= 5% (two-sided Welch p < 0.05) OR verified loop fails to beat both best-of-N and dummy reflection by >= 8% at Holm-Bonferroni adjusted p_adj_holm < 0.05 across treatment arms (exact Welch 2 <= df <= 4, t_crit 2.78-4.30 for n=3 seeds, plus paired item-level bootstrap 95% CI > 0).",
-    "null_result_rules_out": "External verification providing a superior return per API dollar over simple independent sampling on verifiable reasoning tasks.",
-    "null_result_does_not_rule_out": "Benefits emerging only on very long-horizon (>30-step) tasks where single-shot sampling has near-zero success.",
-    "bug_vs_null_diagnostic": "Audit 10 trajectories to confirm verifier execution exit codes match ground-truth tests, parser error rates match across arms, and logged per-task API dollars match within 10%.",
-    "anti_niche_audit": {
-      "who_cares_outside_subniche": "Every LLM agent, reasoning, and test-time compute researcher deciding whether multi-agent orchestration justifies its cost over parallel sampling.",
-      "why_not_obvious_to_human": "Dozens of highly cited papers claim multi-agent debate improves reasoning, yet rarely control for exact dollar/token parity against simple parallel sampling.",
-      "why_natural_in_hindsight": "Once you recognize that copies of the same base model share correlated errors, it feels completely natural that ungrounded peer discussion amplifies consensus errors while only an external execution signal breaks the symmetry.",
-      "why_not_narrow_patch": "Tests a general architectural principle across model families and benchmarks rather than proposing a fiddly prompt or architecture tweak."
+    "one_sentence_hypothesis": "At equal API dollar spend ($0.015/task), a minimal execution-guided loop beats both dollar-matched best-of-N SOTA and dummy reflection by >= 14 percentage points pass@1 across 250 paired reasoning tasks, while unverified debate fails to beat best-of-N.",
+    "conditions": "Four arms (dollar-matched best-of-N SOTA baseline, 3-agent free-form debate, turn-matched dummy reflection control, and minimal execution-guided loop) on 250 paired tasks (125 HumanEval+ and 125 MATH-500 held-out items, disjoint from discovery and Stage B) using pinned snapshot gpt-4o-mini-2024-07-18 at temperature 0.2 with identical sandbox harness.",
+    "strongest_baseline": "Dollar-matched single-agent best-of-N sampling tuned with the same prompt budget, model snapshot, and sandbox timeout.",
+    "baseline_compute_parity": "Matched $0.015/task target API spend (4 arms x 250 tasks x $0.015 x 1.3 retry buffer = $19.50 <= $20 cap) and <=10% actual dollar variance across arms.",
+    "primary_metric": "Paired item-level pass@1 at matched API dollars (higher is better), scored with intent-to-treat fail_value=0.0 on timeouts/parse errors.",
+    "guardrail_metric": "End-to-end latency and actual API dollars per solved task (<=10% spend variance).",
+    "key_control": "Dummy reflection loop matching turn count, tokens, and API dollars without execution feedback.",
+    "popperian_implication_check": "If extra reflection turns rather than verifier feedback drive the SOTA jump, dummy reflection matches H1 and falsifies the mechanism.",
+    "pilot_kill_test": "250-item paired Stage A pilot capped at $20 total API spend (10% of $200 budget).",
+    "falsification_criterion": "Execution-guided loop fails to beat both best-of-N and dummy reflection by >= 14% pass@1 with Bonferroni-adjusted paired bootstrap 95% CI > 0 across treatment arms (alpha=0.025 for m=2).",
+    "proxy_validity_check": "gpt-4o-mini exhibits ~60% baseline pass@1 on HumanEval+/MATH-500 (neither floored at 0% nor saturated at 95%), so correlated sampling errors and execution-guided recovery operate in the same regime as frontier models.",
+    "power_analysis": {
+      "unit": "paired_binary",
+      "sample_size": 250,
+      "baseline_rate": 0.6,
+      "expected_effect": 0.14,
+      "num_treatment_arms": 2
     },
-    "num_seeds": 3,
-    "deterministic_eval": false,
+    "null_result_rules_out": "Minimal execution-guided loops providing a superior SOTA accuracy-per-dollar frontier over simple parallel sampling on verifiable code/math tasks.",
+    "null_result_does_not_rule_out": "Gains emerging only on multi-file long-horizon software repositories where single-shot sampling is near 0%.",
+    "bug_vs_null_diagnostic": "Code 25 failing trajectories across arms to verify verifier exit codes match unit tests, parser errors match across arms, and per-task API spend matches within 10%.",
+    "num_seeds": 1,
+    "deterministic_eval": true,
     "resource_estimate": {
       "min_vram_gb": 0,
       "gpu_hours": 0,
@@ -198,9 +168,9 @@
     }
   },
   "stage_b_spotlight_plan": {
-    "generalization_axes": "Replicate on disjoint Stage B splits across two pinned frontier model families (OpenAI and Anthropic) on HumanEval+, MATH-500, and SWE-bench Lite across 3 spend levels ($0.05 to $0.25/task) with paired item-level bootstrap CIs.",
-    "key_ablations": "Vary agent count (2 vs 3 vs 5), verifier noise/false-positive rate, and heterogeneous-model debate vs. single-model parallel sampling at matched spend.",
-    "failure_boundary_test": "Evaluate on open-ended tasks with noisy/unverifiable intermediate feedback, where H1 predicts execution verification collapses back to best-of-N (verified via TOST equivalence).",
+    "generalization_axes": "Replicate on disjoint Stage B splits across two pinned frontier model families (OpenAI and Anthropic) on HumanEval+, MATH-500, and SWE-bench Lite across 3 dollar budgets ($0.05 to $0.25/task).",
+    "key_ablations": "Vary loop depth (2 vs 4 vs 6), verifier false-positive noise, and deletion of every prompt heuristic to isolate the exact SOTA mechanism.",
+    "failure_boundary_test": "Evaluate on open-ended tasks with noisy/unverifiable feedback, where H1 predicts execution guidance collapses to best-of-N (TOST equivalence).",
     "resource_estimate": {
       "min_vram_gb": 0,
       "gpu_hours": 0,

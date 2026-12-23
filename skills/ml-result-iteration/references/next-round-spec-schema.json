@@ -1,5 +1,6 @@
 {
   "target_track": "main_spotlight_oral",
+  "entry_mode": "post_result_iteration",
   "interest_areas": [
     "multi-agent LLM reasoning",
     "LLM evaluation reliability",
@@ -7,67 +8,49 @@
   ],
   "model_access": "black-box",
   "grounding_mode": "full_text",
+  "problem_grounding": {
+    "grand_objectives": {
+      "historical_tried": [
+        "Static reference metrics (BLEU/ROUGE) for automated generation evaluation (fast and reproducible, failed on open-ended reasoning).",
+        "Pairwise LLM-as-a-judge leaderboards with A/B position swapping (scaled open-ended eval, confounded by response verbosity and formatting)."
+      ],
+      "active_frontier": [
+        "Construct-valid, gaming-proof automated evaluation that tracks human judgment without rewarding verbosity or superficial style.",
+        "Cheap counterfactual debiasing protocols that transfer cleanly across judge model families."
+      ]
+    },
+    "concrete_unknown_or_failure": "Whether causal token-length equalization at fixed factual content resolves flagship pairwise LLM-judge leaderboard inversions across model families.",
+    "closest_prior_attempts_and_limits": "Position swapping removes order bias only; post-hoc regression adjustment (e.g., LC-AlpacaEval) assumes linear length-quality separability without testing fixed-fact counterfactual rewrites against a same-length paraphrase control.",
+    "simplest_5line_baseline": "Standard A/B position-swapped pairwise LLM judge on raw unedited candidate responses.",
+    "scaling_sensitivity_risk": "Remains relevant across stronger judges as long as preference tuning rewards thorough-looking formatting; may diminish if future judges are explicitly trained on length-counterfactual pairs."
+  },
   "lit_review_audit": {
-    "wide_scan_papers": 62,
-    "full_text_papers_read": 14,
+    "sources_reviewed": 34,
+    "full_text_papers_read": 10,
     "basins_covered": [
       "agent_coordination",
       "inference_scaling",
       "evaluation_validity"
     ],
-    "critical_negative_papers": 7,
-    "grey_lit_sources_checked": 16,
+    "grey_lit_sources_checked": 8,
     "scoop_check_done": true,
-    "concept_primitives_searched": [
-      "nuisance-covariate confounding in pairwise ordinal evaluation",
-      "differential item functioning response verbosity rank reversal",
-      "length-controlled counterfactual preference calibration"
-    ],
-    "scoop_check_queries": [
+    "scoop_and_dead_end_queries": [
       "nuisance covariate confounding pairwise ordinal rank reversal",
-      "when response verbosity correlates with true factual quality",
-      "LLM-as-a-judge verbosity bias pairwise calibration leaderboard flips",
-      "psychometric differential item functioning automated evaluation"
+      "LLM-as-a-judge verbosity bias counterfactual rewrite leaderboard flips",
+      "psychometric differential item functioning automated grading historical"
     ]
-  },
-  "field_evolution_audit": {
-    "core_problem_physics": "Estimating latent ordinal model quality from noisy pairwise preference judgments confounded by observable nuisance covariates such as response verbosity.",
-    "paradigm_arc": [
-      "Era 1 (Static lexical/reference metrics and early automated evaluation): scored outputs with surface token statistics, implicitly assuming length and formatting do not confound semantic quality.",
-      "Era 2 (LLM-as-a-judge pairwise leaderboards): scaled open-ended evaluation via preference-trained models using A/B position swapping as the default debiasing crutch.",
-      "Era 3 (Present saturation): flagship model rankings diverge across judge suites while verbosity and formatting confounders inflate perceived gains."
-    ],
-    "bitter_lesson_survivors": "Causal stratification on observable nuisance covariates transfers cleanly across judge model generations, whereas ad-hoc multi-rubric judging prompts break whenever generator styles shift.",
-    "unspoken_era1_axioms": [
-      "Surface response attributes like token length are separable from semantic quality under order-balanced judging, so A/B position swapping suffices for construct-valid pairwise leaderboards."
-    ],
-    "method_blinded_ideation_used": true
   },
   "devils_advocate_audit": {
     "round": 3,
     "fresh_subagent_used": true,
-    "panel_size": 3,
-    "strongest_kill_argument": "Rewriting responses to matched length could accidentally drop subtle factual details or alter style, making apparent rank flips a rewrite artifact rather than genuine length confounding.",
-    "how_addressed": "Added a 4th same-length semantic-preserving paraphrase control arm to isolate rewrite artifacts from length equalization, plus a >=98% semantic-equivalence spot-audit guardrail on a disjoint Arena slice."
-  },
-  "sac_review_audit": {
-    "round": 3,
-    "fresh_subagent_used": true,
     "panel_size": 2,
-    "unanimous_contender": true,
-    "verdict": "SPOTLIGHT/ORAL CONTENDER — READY TO TEST",
-    "da_adjudication": "OVERRULED — both SAC chairs independently confirmed the same-length paraphrase control arm and >=98% factual-preservation guardrail isolate length equalization from rewrite artifacts."
+    "strongest_kill_argument": "Rewriting responses to matched length could drop subtle facts or alter style, and N=60 Arena pairs would have ~5% statistical power for small correlation gains.",
+    "how_addressed": "Scaled Stage A to 400 disjoint Arena pairs (paired_binary human-agreement power >= 80% for +11 percentage points at Holm m=2, $16.64 <= $20 cap), added a same-length semantic-preserving paraphrase control arm, and enforced a >=98% factual-preservation spot-audit guardrail."
   },
-  "subagent_coverage_audit": {
-    "parallel_scouts_spawned": 6,
-    "parallel_ideators_spawned": 4,
-    "parallel_da_panel_size": 3,
-    "parallel_sac_panel_size": 2,
-    "subagent_roles_summary": [
-      "Step 2: 2 parallel POST_RESULT_SKEPTIC DAs + 4 parallel multi-era paper/blog/OpenReview/repo scouts auditing Round-2 null slices and evaluation_validity",
-      "Step 3: 4 isolated ml-basin-ideators (method-blinded PARADIGM_SHIFT_SYNTHESIS on stripped field_model.md ONLY, CROSS_DOMAIN_BRIDGE_SYNTHESIS, CONSENSUS_INVERSION_SYNTHESIS, MUNDANE_CONFOUNDER_DESIGNER) -> 2 EXECUTION_GROUNDING_VERIFIER scouts confirming disjoint Arena splits -> 3 parallel PRE_RUN_RED_TEAM DAs",
-      "Step 4: 2 parallel unanimous ml-sac-reviewer chairs clearing grounded next_round_spec.json"
-    ]
+  "human_decision_gate": {
+    "decision": "approved",
+    "da_kill_shots_addressed": "Verified N=400 paired human-agreement power exceeds 80%, same-length paraphrase control isolates rewrite artifacts, and 25 Round-2 coded failure traces confirmed verbosity confounding dominated core mechanism errors.",
+    "taste_and_risk_rationale": "Clean, high-impact pivot directly serving the field's active Grand Objective of gaming-proof automated evaluation after cleanly retiring agent_coordination."
   },
   "user_resources": {
     "gpu_count": 0,
@@ -85,16 +68,37 @@
     "round": 3,
     "parent_hypothesis": "Prompt-tuned debate personas outperform best-of-N without external tools",
     "parent_basin": "agent_coordination",
-    "consecutive_non_confirmed_same_basin_rounds": 2,
+    "consecutive_mechanism_falsifications": 2,
+    "cumulative_budget_burned_pct": 25.0,
     "observed_outcome": "null_or_negative",
     "consensus_refutation_pivot": false,
     "used_splits": [
-      "stage2_discovery_probe_50",
+      "day1_trace_probe_30",
       "stage_a_v1",
       "stage_a_v2"
     ],
-    "key_lesson": "Two consecutive unverified debate rounds failed to beat dollar-matched best-of-N (Welch p=0.61 and p=0.44); error-slice inspection revealed judge preference scores favored longer debate responses regardless of correctness. Retiring agent_coordination and jumping to evaluation_validity.",
-    "trajectory_update": "Rounds 1-2 falsified the Era-2 peer-deliberation premise in field_model.md and exposed an inherited Era-1/Era-2 evaluation axiom: pairwise LLM judges conflate response length with factual quality even under A/B position swapping.",
+    "key_lesson": "Two powered unverified debate rounds failed to beat dollar-matched best-of-N (Welch p=0.61 and p=0.44); 25 coded error traces showed judge scores rewarded longer debate outputs regardless of factual accuracy. Retiring agent_coordination and pivoting to evaluation_validity.",
+    "objective_progress_update": "Ruled out unverified peer debate as a path toward test-time reasoning SOTA and uncovered a direct blocker to the field's evaluation Grand Objective: verbosity confounding under order-balanced LLM judging.",
+    "failure_trace_taxonomy": [
+      {
+        "category": "judge_verbosity_bias_on_wrong_debate_answer",
+        "count": 14,
+        "share_pct": 56.0,
+        "root_cause_type": "core_mechanism_failure"
+      },
+      {
+        "category": "correlated_sycophantic_convergence",
+        "count": 8,
+        "share_pct": 32.0,
+        "root_cause_type": "core_mechanism_failure"
+      },
+      {
+        "category": "minor_format_parsing_edge_case",
+        "count": 3,
+        "share_pct": 12.0,
+        "root_cause_type": "harness_bug"
+      }
+    ],
     "falsified_hypotheses": [
       "Unverified 3-agent debate beats matched-budget best-of-N",
       "Prompt-tuned debate personas outperform best-of-N without external tools"
@@ -117,12 +121,11 @@
       "basin": "evaluation_validity",
       "concept_primitive": "nuisance-covariate confounding in pairwise ordinal evaluation",
       "archetype": "evaluation_expose",
-      "evolutionary_role": "foundational_diagnostic",
-      "era_axiom_or_bottleneck": "Inherited Era-1/Era-2 pairwise evaluation assumes order-balanced A/B position swapping suffices to debias LLM judges without controlling response length as a nuisance covariate.",
+      "grand_objective_link": "Advances the active Grand Objective of construct-valid, gaming-proof automated evaluation by isolating verbosity confounding from factual quality.",
       "first_principles_assumptions": [
         {
           "id": "A1",
-          "assumption": "Preference-trained judges assign systematically higher win probabilities to longer, more formatted answers when correctness is held equal.",
+          "assumption": "Preference-trained judges assign systematically higher win probabilities to longer answers when correctness is held equal.",
           "kind": "verified",
           "if_false": "Pairwise judges evaluate factual substance independently of token count."
         },
@@ -130,23 +133,23 @@
           "id": "A2",
           "assumption": "Equalizing candidate response length while holding factual content fixed removes spurious rank inversions and restores alignment with human preferences.",
           "kind": "untested_linchpin",
-          "if_false": "Response length correlates primarily with genuine reasoning detail rather than judge verbosity bias, refuting H1."
+          "if_false": "Response length reflects genuine reasoning detail rather than verbosity bias, refuting H1."
         },
         {
           "id": "A3",
           "assumption": "Order-balanced A/B position swapping alone isolates factual quality from surface length in pairwise LLM-judge leaderboards.",
-          "kind": "unspoken_era_axiom",
-          "if_false": "Pairwise LLM-judge leaderboards suffer systematic verbosity-driven rank inversions until response length is causally controlled."
+          "kind": "unspoken_axiom",
+          "if_false": "Pairwise LLM-judge leaderboards suffer systematic verbosity-driven rank inversions until length is causally controlled."
         }
       ],
       "cross_domain_bridge": {
         "donor_field": "Psychometrics / Differential Item Functioning",
         "imported_invariant": "Stratifying judge comparisons on a nuisance covariate (response length) isolates construct validity from measurement bias",
-        "deleted_complexity": "Replaces multi-rubric prompt engineering with a single length-matched causal counterfactual protocol",
+        "deleted_complexity": "Replaces multi-rubric prompt engineering with a single length-matched counterfactual protocol",
         "donor_implied_prediction": "Predicts rank inversions concentrate in high-length-asymmetry battles and vanish once length variance is stratified out"
       },
-      "hallway_pitch": "Controlling strictly for output length flips top LLM-as-a-judge benchmark rankings across two judge families.",
-      "sac_significance_pitch": "Proves that widely cited pairwise LLM-judge leaderboards conflate response verbosity with quality and validates a simple length-stratified calibration protocol that restores agreement with human gold labels.",
+      "hallway_pitch": "Controlling strictly for output length flips top LLM-as-a-judge rankings and restores human alignment.",
+      "sac_significance_pitch": "Demonstrates that widely cited pairwise LLM-judge leaderboards conflate response verbosity with quality and validates a simple length-equalized calibration protocol.",
       "is_mundane_baseline": false,
       "mechanism": "Pairwise judges exhibit a systematic preference for longer answers even when factual content is held fixed; rewriting outputs to matched token budgets removes spurious rank inversions without accessing model weights.",
       "predictions": {
@@ -177,37 +180,40 @@
   ],
   "first_experiment": {
     "experiment_stage": "stage_a",
+    "experiment_template": "paired_benchmark_ab",
     "target_assumption_ids": [
       "A2",
       "A3"
     ],
-    "evaluation_split_id": "stage_a_arena_60_disjoint",
+    "evaluation_split_id": "stage_a_arena_400_disjoint",
     "previously_used_splits": [
-      "stage2_discovery_probe_50",
+      "day1_trace_probe_30",
       "stage_a_v1",
       "stage_a_v2"
     ],
-    "one_sentence_hypothesis": "Matching candidate response lengths within 5% flips pairwise win-rates by >= 10 percentage points and increases Kendall tau with human gold preferences by >= 0.08 on a disjoint held-out benchmark slice.",
-    "conditions": "Four arms (uncontrolled judge, position-swapped baseline, same-length semantic-preserving paraphrase control, and length-matched calibrated judge) on a fresh disjoint 60-pair held-out slice of Chatbot Arena human-annotated battles using pinned judge gpt-4o-mini-2024-07-18 across 3 seeds.",
-    "strongest_baseline": "Standard position-swapped pairwise LLM judge with identical prompt template and pinned model snapshot.",
-    "baseline_compute_parity": "Matched $0.02/pair across 4 arms x 60 pairs x 3 seeds x 1.3 retry buffer = $18.72 <= $20 Stage A cap with identical retry limits and <=10% spend variance.",
-    "primary_metric": "Kendall tau rank correlation with human gold rankings and rank-flip rate (higher is better).",
-    "guardrail_metric": "Factual accuracy preservation on rewritten pairs (>=98% semantic equivalence verified by spot-audit) and API cost per pair.",
+    "one_sentence_hypothesis": "Matching candidate response lengths within 5% flips pairwise judge decisions on high-length-asymmetry battles and raises pairwise judge-to-human agreement by >= 11 percentage points across 400 disjoint Arena pairs.",
+    "conditions": "Four arms (uncontrolled judge, position-swapped baseline, same-length semantic-preserving paraphrase control, and length-matched calibrated judge) on 400 disjoint human-annotated Chatbot Arena battles using pinned judge gpt-4o-mini-2024-07-18.",
+    "strongest_baseline": "Standard position-swapped pairwise LLM judge with identical prompt template and pinned snapshot.",
+    "baseline_compute_parity": "Matched $0.008/pair across 4 arms x 400 pairs x 1.3 retry buffer = $16.64 <= $20 Stage A cap with identical retry limits and <=10% spend variance.",
+    "primary_metric": "Pairwise judge-to-human binary agreement rate and rank-flip rate (higher is better).",
+    "guardrail_metric": "Factual accuracy preservation on rewritten pairs (>=98% semantic equivalence via spot-audit) and API cost per pair.",
     "key_control": "Semantic-preserving paraphrase control keeping original length unchanged (isolating rewrite artifacts from length equalization).",
-    "popperian_implication_check": "If rewriting itself rather than length equalization shifts judge rankings, the same-length paraphrase control produces the same rank shift and falsifies H1.",
-    "pilot_kill_test": "3-seed Stage A pilot on 60 disjoint Arena pairs capped at $20 total API spend (13.3% of $150 remaining budget).",
-    "falsification_criterion": "Length-matched calibration fails to improve human Kendall tau by >= 0.08 over both position-swapped baseline and same-length paraphrase control at Holm-Bonferroni adjusted p_adj_holm < 0.05 (exact Welch 2 <= df <= 4, t_crit 2.78-4.30 for n=3 seeds, plus paired bootstrap 95% CI > 0).",
+    "popperian_implication_check": "If rewriting itself rather than length equalization shifts judge rankings, the same-length paraphrase control produces the same shift and falsifies H1.",
+    "pilot_kill_test": "400-pair Stage A pilot on disjoint Arena battles capped at $20 total API spend (13.3% of $150 remaining budget).",
+    "falsification_criterion": "Length-matched calibration fails to improve pairwise human agreement by >= 11 percentage points over both position-swapped baseline and same-length paraphrase control with Bonferroni-adjusted paired bootstrap 95% CI > 0 (alpha=0.025 for m=2).",
+    "proxy_validity_check": "gpt-4o-mini displays the same RLHF verbosity slope documented in flagship judges on public Arena battles, avoiding small-model-only artifacts while keeping Stage A under $20.",
+    "power_analysis": {
+      "unit": "paired_binary",
+      "sample_size": 400,
+      "baseline_rate": 0.68,
+      "expected_effect": 0.11,
+      "num_treatment_arms": 2
+    },
     "null_result_rules_out": "Output verbosity bias as a primary driver of LLM-judge disagreement with human rankings on Arena battles.",
     "null_result_does_not_rule_out": "Verbosity bias on long-form technical or code synthesis benchmarks.",
-    "bug_vs_null_diagnostic": "Manually inspect 15 rewritten pairs to verify factual content is preserved and token lengths match within 5%.",
-    "anti_niche_audit": {
-      "who_cares_outside_subniche": "Every ML lab and benchmark maintainer relying on LLM-as-a-judge leaderboards to rank post-trained models and agents.",
-      "why_not_obvious_to_human": "Position swapping is widely assumed sufficient to debias LLM judges, whereas length confounding across fixed semantic content is rarely controlled causally.",
-      "why_natural_in_hindsight": "Because RLHF judges reward thorough-looking formatting as a proxy for helpfulness, separating verbosity from factual content immediately explains leaderboard inversions cleanly.",
-      "why_not_narrow_patch": "Tests a general evaluation validity principle across judge families and public leaderboards rather than tuning one prompt."
-    },
-    "num_seeds": 3,
-    "deterministic_eval": false,
+    "bug_vs_null_diagnostic": "Manually inspect 20 rewritten pairs to confirm factual equivalence >=98% and token lengths within 5%.",
+    "num_seeds": 1,
+    "deterministic_eval": true,
     "resource_estimate": {
       "min_vram_gb": 0,
       "gpu_hours": 0,

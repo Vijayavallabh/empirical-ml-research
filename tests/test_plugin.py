@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "4.1.0"
+EXPECTED_VERSION = "5.0.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -39,6 +39,7 @@ REMOVED_NAMES = [
     "ml-hypothesis-workflow",
     "ml-stage-playbooks",
     "ml-area-chair",
+    "ml-sac-reviewer",
     "profile_environment.py",
     "audit_latex_grounding.py",
 ]
@@ -95,7 +96,7 @@ class TestPluginStructure(unittest.TestCase):
         actual_agents = sorted(p.name for p in (ROOT / "agents").glob("*.md"))
         self.assertEqual(
             actual_agents,
-            ["ml-basin-ideator.md", "ml-devils-advocate.md", "ml-frontier-scout.md", "ml-sac-reviewer.md"],
+            ["ml-basin-ideator.md", "ml-blinded-ideator.md", "ml-devils-advocate.md", "ml-frontier-scout.md"],
         )
 
         stale_stage_re = re.compile(r"\b(?:Turn[\s-]?\d|turn\d|Step\s*3\.5|Step\s*4\.5)\b")
@@ -110,7 +111,7 @@ class TestPluginStructure(unittest.TestCase):
             self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", text, f"Hardcoded ${{CLAUDE_PLUGIN_ROOT}} breaks PowerShell/Antigravity in {skill_name}")
             self.assertNotRegex(text, r"\\\s*\n\s*--", f"Backslash line continuation breaks PowerShell in {skill_name}")
             self.assertIn("empirical-ml-research:ml-frontier-scout", text if skill_name == "ml-result-iteration" else text.replace("empirical-ml-research:<role>", "empirical-ml-research:ml-frontier-scout"))
-            self.assertIn("forbid file edits, shell execution, and `.env` access", text)
+            self.assertIn("forbidding edits/shell" if skill_name == "ml-result-iteration" else "forbid file edits, shell execution, and `.env` access", text)
 
     def test_skills_rules_and_readonly_agents(self):
         rules = (ROOT / "rules" / "AGENTS.md").read_text(encoding="utf-8")
@@ -127,52 +128,55 @@ class TestPluginStructure(unittest.TestCase):
 
         expected_agent_tools = {
             "ml-frontier-scout": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
+            "ml-blinded-ideator": [],
             "ml-basin-ideator": ["Read", "Grep", "Glob"],
             "ml-devils-advocate": ["Read", "Grep", "Glob"],
-            "ml-sac-reviewer": ["Read", "Grep", "Glob"],
         }
         for agent_name, exp_tools in expected_agent_tools.items():
             agent_text = (ROOT / "agents" / f"{agent_name}.md").read_text(encoding="utf-8")
             self.assertTrue(agent_text.startswith("---\n"), f"{agent_name}.md missing YAML frontmatter")
             self.assertIn(f"name: {agent_name}", agent_text)
-            self.assertIn(".env", agent_text, f"{agent_name}.md must explicitly forbid reading .env")
+            if agent_name != "ml-blinded-ideator":
+                self.assertIn(".env", agent_text, f"{agent_name}.md must explicitly forbid reading .env")
             tools_match = re.search(r"^tools:\s*(.+)$", agent_text, re.M)
             self.assertIsNotNone(tools_match, f"{agent_name}.md missing tools list")
-            self.assertEqual([t.strip() for t in tools_match.group(1).split(",")], exp_tools)
+            raw_t = tools_match.group(1).strip()
+            parsed_t = [] if raw_t == "[]" else [t.strip() for t in raw_t.split(",") if t.strip()]
+            self.assertEqual(parsed_t, exp_tools)
 
         pt_text = (ROOT / "skills" / "ml-spotlight-hypothesis" / "references" / "prompt-templates.md").read_text(encoding="utf-8")
-        self.assertNotIn("evaluation_validity, agent_coordination", pt_text)
         self.assertNotIn("lit_harvest.py --mode", pt_text)
-
         ip_text = (ROOT / "skills" / "ml-result-iteration" / "references" / "iteration-playbooks.md").read_text(encoding="utf-8")
         self.assertNotIn("lit_harvest.py --mode", ip_text)
         self.assertNotIn("lit_harvest.py --sort", ip_text)
 
-        # v3.14.0 anti-static-taxonomy checks: ZERO pre-baked domain basin lookup tables or hardcoded --arxiv-cats defaults
         ar_text = (ROOT / "skills" / "ml-spotlight-hypothesis" / "references" / "archetypes-and-resources.md").read_text(encoding="utf-8")
-        for static_slug in (
-            "reward_and_verifier_design",
-            "sim_to_real_and_embodiment_transfer",
-            "symmetry_and_physical_inductive_bias",
-            "feature_geometry_and_superposition",
-            "Illustrative Examples",
-        ):
-            self.assertNotIn(static_slug, ar_text, f"Static pre-baked basin list '{static_slug}' must not appear in archetypes-and-resources.md")
+        self.assertIn("sota_task_breakthrough", ar_text)
+        self.assertIn("Grand Objectives", ar_text)
+        self.assertIn("pareto_efficiency_tost", ar_text)
+        self.assertIn("scaling_extrapolation", ar_text)
+        self.assertIn("mechanistic_intervention", ar_text)
+
         sk1_text = (ROOT / "skills" / "ml-spotlight-hypothesis" / "SKILL.md").read_text(encoding="utf-8")
         sk2_text = (ROOT / "skills" / "ml-result-iteration" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertNotIn("--arxiv-cats cs.LG", sk1_text, "Stage-1 wide_scan must stay unchained without hardcoded ML --arxiv-cats")
-        self.assertIn("emergent_basins.md", sk1_text)
-        self.assertIn("emergent_basins.md", sk2_text)
+        self.assertNotIn("--arxiv-cats cs.LG", sk1_text)
+        self.assertIn("Grand Objectives", sk1_text)
+        self.assertIn("Grand Objectives", sk2_text)
+        self.assertIn("human_decision_gate", sk1_text)
+        self.assertIn("human_decision_gate", sk2_text)
 
-        # v4.1.0 schema polarity & consistency checks
+        # v5.0.0 schema checks (SOTA breakthrough, Grand Objectives, >=80% pre-run power, Human Decision Gate, failure_trace_taxonomy)
         s1 = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        a2 = next(a for a in s1["hypotheses"][0]["first_principles_assumptions"] if a["id"] == "A2")
-        self.assertEqual(a2["kind"], "unspoken_era_axiom")
-        self.assertNotIn("cannot", a2["assumption"].lower())
-        s2_raw = NEXT_ROUND_SCHEMA.read_text(encoding="utf-8")
-        self.assertNotIn("AlpacaEval 2.0", s2_raw)
-        s2 = json.loads(s2_raw)
-        self.assertEqual(s2["hypotheses"][0]["evolutionary_role"], "foundational_diagnostic")
+        self.assertEqual(s1["hypotheses"][0]["archetype"], "sota_task_breakthrough")
+        self.assertIn("grand_objectives", s1["problem_grounding"])
+        self.assertEqual(s1["human_decision_gate"]["decision"], "approved")
+        self.assertNotIn("sac_review_audit", s1)
+
+        s2 = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        self.assertIn("failure_trace_taxonomy", s2["iteration_context"])
+        self.assertEqual(s2["iteration_context"]["consecutive_mechanism_falsifications"], 2)
+        self.assertEqual(s2["human_decision_gate"]["decision"], "approved")
+        self.assertNotIn("sac_review_audit", s2)
 
     def test_both_reference_schemas_pass_with_zero_errors_and_warnings(self):
         for schema_path in (SPEC_SCHEMA, NEXT_ROUND_SCHEMA):
@@ -198,51 +202,168 @@ class TestHypothesisValidator(unittest.TestCase):
     def _run(self, payload, extra_args=None):
         return self._run_raw(json.dumps(payload), extra_args=extra_args)
 
-    def test_rejects_empty_numeric_nan_enum_and_missing_required_audits(self):
+    def test_v500_rejects_empty_numeric_nan_enum_and_missing_required_gates(self):
         self.assertEqual(self._run({}, ["--json"]).returncode, 1)
         self.assertEqual(self._run_raw("{bad json").returncode, 2)
 
         spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
         spec["model_access"] = "blackbox_typo"
         spec["grounding_mode"] = "abstract-only"
+        spec["entry_mode"] = "bogus_mode"
         spec["first_experiment"]["experiment_stage"] = "stage-b"
         spec["first_experiment"]["one_sentence_hypothesis"] = 123
         spec["first_experiment"]["key_control"] = {}
         spec["first_experiment"]["resource_estimate"]["api_cost_usd"] = "NaN"
         del spec["lit_review_audit"]
         del spec["devils_advocate_audit"]
+        del spec["human_decision_gate"]
+        del spec["problem_grounding"]
         res = self._run(spec, ["--json"])
         self.assertEqual(res.returncode, 1)
         errs = " | ".join(json.loads(res.stdout)["errors"])
         self.assertIn("Invalid model_access", errs)
         self.assertIn("Invalid grounding_mode", errs)
+        self.assertIn("Invalid entry_mode", errs)
         self.assertIn("experiment_stage='stage-b' invalid", errs)
         self.assertIn("one_sentence_hypothesis is missing or empty", errs)
         self.assertIn("key_control is missing or empty", errs)
         self.assertIn("api_cost_usd must be a non-negative finite number", errs)
         self.assertIn("lit_review_audit is required", errs)
         self.assertIn("devils_advocate_audit is required", errs)
+        self.assertIn("human_decision_gate is required", errs)
+        self.assertIn("problem_grounding is required", errs)
 
-    def test_cumulative_stage_a_plus_stage_b_budget_timeline_and_stage_b_no_double_count(self):
-        spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        spec["user_resources"]["api_budget_usd"] = 150
-        spec["first_experiment"]["resource_estimate"]["api_cost_usd"] = 30
-        spec["stage_b_spotlight_plan"]["resource_estimate"]["api_cost_usd"] = 140
-        res = self._run(spec, ["--json"])
+    def test_v500_grand_objectives_sota_breakthrough_human_gate_and_legacy_sac_warn(self):
+        # 1. Missing grand_objectives / grand_objective_link / unapproved human_decision_gate error
+        bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad["problem_grounding"]["grand_objectives"]["active_frontier"] = []
+        del bad["hypotheses"][0]["grand_objective_link"]
+        bad["human_decision_gate"]["decision"] = "revise"
+        bad["sac_review_audit"] = {"verdict": "legacy"}
+        res = self._run(bad, ["--json"])
         self.assertEqual(res.returncode, 1)
-        self.assertIn("Cumulative API budget violation", " | ".join(json.loads(res.stdout)["errors"]))
+        rep = json.loads(res.stdout)
+        errs = " | ".join(rep["errors"])
+        warns = " | ".join(rep["warnings"])
+        self.assertIn("grand_objectives.active_frontier must be a non-empty list", errs)
+        self.assertIn("missing 'grand_objective_link'", errs)
+        self.assertIn("does not approve execution", errs)
+        self.assertIn("Legacy 'sac_review_audit'", warns)
 
-        # Timeline infeasibility: 300 GPU-hours on 1 GPU in 7 days (> 168h)
-        tl = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        tl["model_access"] = "open-weights"
-        tl["user_resources"] = {"gpu_count": 1, "max_vram_gb": 24, "gpu_hours_budget": 400, "disk_budget_gb": 100, "api_budget_usd": 200, "timeline_days": 7, "available_apis": ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]}
-        tl["stage_b_spotlight_plan"]["resource_estimate"]["gpu_hours"] = 200
-        tl["stage_b_spotlight_plan"]["resource_estimate"]["min_vram_gb"] = 16
-        res_tl = self._run(tl, ["--json"])
-        self.assertEqual(res_tl.returncode, 1)
-        self.assertIn("Timeline infeasibility", " | ".join(json.loads(res_tl.stdout)["errors"]))
+        # 2. Fast-track entry mode with 10 sources reviewed passes with 0 warnings (no 40-paper nag!)
+        ft = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        ft["entry_mode"] = "fast_track_hunch"
+        ft["lit_review_audit"]["sources_reviewed"] = 10
+        res_ft = self._run(ft, ["--json"])
+        self.assertEqual(res_ft.returncode, 0, res_ft.stdout)
+        self.assertEqual(json.loads(res_ft.stdout)["warnings"], [])
 
-        # experiment_stage="stage_b" with stale stage_b_spotlight_plan MUST NOT double-count as Stage A + Stage B!
+    def test_v500_power_mde_proxy_validity_and_four_experiment_templates(self):
+        # 1. Underpowered kendall_pairs N=60 (+0.08, m=2) emits sharp warning with min_n_for_80_power!
+        under = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        under["first_experiment"]["power_analysis"] = {
+            "unit": "kendall_pairs",
+            "sample_size": 60,
+            "expected_effect": 0.08,
+            "num_treatment_arms": 2,
+        }
+        del under["first_experiment"]["proxy_validity_check"]
+        res_u = self._run(under, ["--json"])
+        self.assertEqual(res_u.returncode, 1)
+        rep_u = json.loads(res_u.stdout)
+        self.assertIn("proxy_validity_check is required", " | ".join(rep_u["errors"]))
+        self.assertTrue(any("Underpowered pre-run design" in w for w in rep_u["warnings"]))
+        self.assertLess(rep_u["power_report"]["estimated_power"], 0.10)
+
+        # 2. scaling_extrapolation requires scale_points >= 4, extrapolation_target, extrapolation_error_bound
+        sc_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        sc_bad["first_experiment"]["experiment_template"] = "scaling_extrapolation"
+        sc_bad["first_experiment"]["scale_points"] = 3
+        res_sb = self._run(sc_bad, ["--json"])
+        self.assertEqual(res_sb.returncode, 1)
+        errs_sb = " | ".join(json.loads(res_sb.stdout)["errors"])
+        self.assertIn("scale_points >= 4", errs_sb)
+        self.assertIn("extrapolation_target", errs_sb)
+        self.assertIn("extrapolation_error_bound", errs_sb)
+
+        sc_ok = json.loads(json.dumps(sc_bad))
+        sc_ok["first_experiment"]["scale_points"] = [10, 30, 100, 300]
+        sc_ok["first_experiment"]["extrapolation_target"] = "1000M held-out scale"
+        sc_ok["first_experiment"]["extrapolation_error_bound"] = 0.02
+        res_so = self._run(sc_ok, ["--json"])
+        self.assertEqual(res_so.returncode, 0, res_so.stdout)
+        self.assertEqual(json.loads(res_so.stdout)["errors"], [])
+
+        # 3. pareto_efficiency_tost requires efficiency_metric, quality_guardrail_metric, positive non_inferiority_margin
+        pe_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        pe_bad["first_experiment"]["experiment_template"] = "pareto_efficiency_tost"
+        res_pb = self._run(pe_bad, ["--json"])
+        self.assertEqual(res_pb.returncode, 1)
+        errs_pb = " | ".join(json.loads(res_pb.stdout)["errors"])
+        self.assertIn("efficiency_metric", errs_pb)
+        self.assertIn("quality_guardrail_metric", errs_pb)
+        self.assertIn("non_inferiority_margin", errs_pb)
+
+        pe_ok = json.loads(json.dumps(pe_bad))
+        pe_ok["first_experiment"]["efficiency_metric"] = "Wall-clock inference latency (ms)"
+        pe_ok["first_experiment"]["quality_guardrail_metric"] = "HumanEval+ pass@1"
+        pe_ok["first_experiment"]["non_inferiority_margin"] = 0.01
+        self.assertEqual(self._run(pe_ok, ["--json"]).returncode, 0)
+
+        # 4. mechanistic_intervention requires causal_intervention, negative_control_intervention, dose_response_prediction
+        mi_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        mi_bad["first_experiment"]["experiment_template"] = "mechanistic_intervention"
+        res_mb = self._run(mi_bad, ["--json"])
+        self.assertEqual(res_mb.returncode, 1)
+        errs_mb = " | ".join(json.loads(res_mb.stdout)["errors"])
+        self.assertIn("causal_intervention", errs_mb)
+        self.assertIn("negative_control_intervention", errs_mb)
+        self.assertIn("dose_response_prediction", errs_mb)
+
+    def test_v500_cause_typed_brake_failure_trace_taxonomy_and_budget_burn(self):
+        # 1. Fixable engineering/cost snag with 0 mechanism falsification strikes PASSES cleanly (no blind punishment!)
+        eng_ok = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        eng_ok["iteration_context"]["parent_basin"] = "evaluation_validity"
+        eng_ok["iteration_context"]["abandoned_basins"] = []
+        eng_ok["iteration_context"]["observed_outcome"] = "guardrail_or_cost_regression"
+        eng_ok["iteration_context"]["consecutive_mechanism_falsifications"] = 0
+        eng_ok["iteration_context"]["cumulative_budget_burned_pct"] = 18.0
+        res_eo = self._run(eng_ok, ["--json"])
+        self.assertEqual(res_eo.returncode, 0, res_eo.stdout)
+        self.assertEqual(json.loads(res_eo.stdout)["errors"], [])
+
+        # 2. >=40% cumulative budget burn without confirmed support triggers brake EVEN at strikes=1!
+        burn_bad = json.loads(json.dumps(eng_ok))
+        burn_bad["iteration_context"]["consecutive_mechanism_falsifications"] = 1
+        burn_bad["iteration_context"]["cumulative_budget_burned_pct"] = 45.0
+        res_bb = self._run(burn_bad, ["--json"])
+        self.assertEqual(res_bb.returncode, 1)
+        self.assertIn("cumulative_budget_burned_pct=45.0% >= 40%", " | ".join(json.loads(res_bb.stdout)["errors"]))
+
+        # 3. failure_trace_taxonomy >=40% harness_bug warns to fix bugs first; bad share sum errors
+        bug_warn = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        bug_warn["iteration_context"]["failure_trace_taxonomy"] = [
+            {"category": "timeout_parser_crash", "count": 15, "share_pct": 60.0, "root_cause_type": "harness_bug"},
+            {"category": "true_reasoning_error", "count": 10, "share_pct": 40.0, "root_cause_type": "core_mechanism_failure"},
+        ]
+        res_bw = self._run(bug_warn, ["--json"])
+        self.assertEqual(res_bw.returncode, 0, res_bw.stdout)
+        self.assertTrue(any("fix harness/data bugs before inventing" in w for w in json.loads(res_bw.stdout)["warnings"]))
+
+        bad_sum = json.loads(json.dumps(bug_warn))
+        bad_sum["iteration_context"]["failure_trace_taxonomy"][0]["share_pct"] = 20.0
+        res_bs = self._run(bad_sum, ["--json"])
+        self.assertEqual(res_bs.returncode, 1)
+        self.assertIn("sums to 60.0%", " | ".join(json.loads(res_bs.stdout)["errors"]))
+
+    def test_v500_retained_hardening_budgets_blackbox_same_test_and_anti_tunneling(self):
+        # 1. Stage A + B budget overrun errors; experiment_stage="stage_b" with stale plan does NOT double-count
+        over = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        over["user_resources"]["api_budget_usd"] = 150
+        over["first_experiment"]["resource_estimate"]["api_cost_usd"] = 30
+        over["stage_b_spotlight_plan"]["resource_estimate"]["api_cost_usd"] = 140
+        self.assertIn("Cumulative API budget violation", " | ".join(json.loads(self._run(over, ["--json"]).stdout)["errors"]))
+
         sb_stale = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
         sb_stale["user_resources"]["api_budget_usd"] = 150
         sb_stale["hypotheses"][0]["resource_estimate"]["api_cost_usd"] = 120
@@ -251,726 +372,19 @@ class TestHypothesisValidator(unittest.TestCase):
         sb_stale["stage_b_spotlight_plan"]["resource_estimate"]["api_cost_usd"] = 120
         res_sb = self._run(sb_stale, ["--json"])
         self.assertEqual(res_sb.returncode, 0, res_sb.stdout)
-        rep_sb = json.loads(res_sb.stdout)
-        self.assertEqual(rep_sb["errors"], [])
-        self.assertTrue(any("omit stale 'stage_b_spotlight_plan'" in w for w in rep_sb["warnings"]))
+        self.assertTrue(any("omit stale 'stage_b_spotlight_plan'" in w for w in json.loads(res_sb.stdout)["warnings"]))
 
-    def test_lit_review_impossible_counts_grounding_contradiction_and_split_snooping(self):
-        spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        spec["lit_review_audit"] = {
-            "wide_scan_papers": 10,
-            "full_text_papers_read": 0,
-            "critical_negative_papers": -1,
-            "basins_covered": ["inference_scaling"],
-            "scoop_check_done": True,
-            "scoop_check_queries": ["TBD", "tbd"],
-        }
-        spec["first_experiment"]["evaluation_split_id"] = "stage2_discovery_probe_50"
-        res = self._run(spec, ["--json"])
-        self.assertEqual(res.returncode, 1)
-        rep = json.loads(res.stdout)
-        errs = " | ".join(rep["errors"])
-        warns = " | ".join(rep["warnings"])
-        self.assertIn("grounding_mode='full_text' but lit_review_audit.full_text_papers_read == 0", errs)
-        self.assertIn("critical_negative_papers=-1", errs)
-        self.assertIn("placeholder token", errs)
-        self.assertIn("Split-snooping violation", errs)
-        self.assertIn("Uncovered hypothesis basin 'agent_coordination'", warns)
-
-    def test_blackbox_negation_x_free_fix_and_compound_negations(self):
-        ok = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        ok["model_access"] = "blackbox"  # accepted synonym!
-        ok["hypotheses"][0]["mechanism"] = "Uses gradient-free zeroth-order sampling without accessing internal activations or computing gradients, and never requires computing backpropagation."
-        res_ok = self._run(ok, ["--json"])
-        self.assertEqual(res_ok.returncode, 0, res_ok.stdout)
-        self.assertEqual(json.loads(res_ok.stdout)["errors"], [])
-
-        # X-free must NOT negate downstream white-box terms!
-        bad1 = json.loads(json.dumps(ok))
-        bad1["hypotheses"][0]["mechanism"] = "Uses gradient-free sampling with LoRA adapters and activation patching."
-        res_b1 = self._run(bad1, ["--json"])
-        self.assertEqual(res_b1.returncode, 1)
-        self.assertIn("Model-access contradiction", " | ".join(json.loads(res_b1.stdout)["errors"]))
-
-        bad2 = json.loads(json.dumps(ok))
-        bad2["hypotheses"][0]["mechanism"] = "Uses noise-free hidden states for reranking."
-        res_b2 = self._run(bad2, ["--json"])
-        self.assertEqual(res_b2.returncode, 1)
-        self.assertIn("Model-access contradiction", " | ".join(json.loads(res_b2.stdout)["errors"]))
-
-        # Unrelated negation ("With no extra tokens we extract hidden states") MUST still fail!
-        bad3 = json.loads(json.dumps(ok))
-        bad3["hypotheses"][0]["mechanism"] = "With no extra tokens we extract hidden states from layer 12."
-        res_b3 = self._run(bad3, ["--json"])
-        self.assertEqual(res_b3.returncode, 1)
-        self.assertIn("Model-access contradiction", " | ".join(json.loads(res_b3.stdout)["errors"]))
-
-    def test_anti_tunneling_bypasses_closed_and_stage_a_win_streak_reset(self):
-        # 1. Separator rename ("agent-coordination"), non-string basin, and cross-basin pivot leak ALL blocked!
-        bad_sep = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        bad_sep["hypotheses"][0]["basin"] = "agent-coordination"
-        res_sep = self._run(bad_sep, ["--json"])
-        self.assertEqual(res_sep.returncode, 1)
-        self.assertIn("re-entered abandoned local-minimum basin 'agent_coordination'", " | ".join(json.loads(res_sep.stdout)["errors"]))
-
-        bad_type = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        bad_type["hypotheses"][0]["basin"] = ["agent_coordination"]
-        res_type = self._run(bad_type, ["--json"])
-        self.assertEqual(res_type.returncode, 1)
-        self.assertIn("basin must be a string", " | ".join(json.loads(res_type.stdout)["errors"]))
-
-        # consensus_refutation_pivot on parent_basin must NOT unlock OTHER older abandoned_basins!
-        bad_leak = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        bad_leak["iteration_context"]["parent_basin"] = "inference_scaling"
-        bad_leak["iteration_context"]["abandoned_basins"] = ["old_dead_basin"]
-        bad_leak["iteration_context"]["consensus_refutation_pivot"] = True
-        bad_leak["hypotheses"][0]["basin"] = "old_dead_basin"
-        bad_leak["hypotheses"][0]["archetype"] = "consensus_refutation"
-        res_leak = self._run(bad_leak, ["--json"])
-        self.assertEqual(res_leak.returncode, 1)
-        self.assertIn("re-entered abandoned local-minimum basin 'old_dead_basin'", " | ".join(json.loads(res_leak.stdout)["errors"]))
-
-        # Deleting hypotheses on test spec MUST error (cannot bypass Section 1!)
-        no_hyps = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        del no_hyps["hypotheses"]
-        res_nh = self._run(no_hyps, ["--json"])
-        self.assertEqual(res_nh.returncode, 1)
-        self.assertIn("must also include 'hypotheses'", " | ".join(json.loads(res_nh.stdout)["errors"]))
-
-        # Stage-A confirmed win resets consecutive_non_confirmed_same_basin_rounds -> 1 non-confirmed Stage-B snag stays allowed!
-        r3_ok = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        r3_ok["iteration_context"]["parent_basin"] = "evaluation_validity"
-        r3_ok["iteration_context"]["consecutive_non_confirmed_same_basin_rounds"] = 1
-        r3_ok["iteration_context"]["observed_outcome"] = "guardrail_or_cost_regression"
-        r3_ok["iteration_context"]["abandoned_basins"] = []
-        res_r3 = self._run(r3_ok, ["--json"])
-        self.assertEqual(res_r3.returncode, 0, res_r3.stdout)
-        self.assertEqual(json.loads(res_r3.stdout)["errors"], [])
-
-    def test_cross_domain_synthesis_regex_fix_qualifier_english_and_turn3_portfolio(self):
-        # 1. Refutes/Unifies/Bridges (no cross_domain_bridge) MUST exempt "combining X and Y"
-        spec_unif = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        del spec_unif["hypotheses"][0]["cross_domain_bridge"]
-        spec_unif["hypotheses"][0]["sac_significance_pitch"] = (
-            "Unifies classical control theory and generative policies by combining Lyapunov bounds and flow matching."
-        )
-        res_u = self._run(spec_unif, ["--json"])
-        self.assertEqual(res_u.returncode, 0, res_u.stdout)
-        self.assertEqual(json.loads(res_u.stdout)["warnings"], [])
-
-        # 2. Sentinel cross_domain_bridge ("none" / 123) MUST error and NOT exempt lazy mashup!
-        bad_br = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bad_br["hypotheses"][0]["cross_domain_bridge"] = "none"
-        bad_br["hypotheses"][0]["archetype"] = "minimal_mechanism"
-        bad_br["hypotheses"][0]["sac_significance_pitch"] = "Combines LoRA and cosine scheduling for small gains and minor tweaks."
-        res_br = self._run(bad_br, ["--json"])
-        self.assertEqual(res_br.returncode, 1)
-        rep_br = json.loads(res_br.stdout)
-        self.assertTrue(any("cross_domain_bridge must be a substantive" in e for e in rep_br["errors"]))
-        self.assertTrue(any("incremental/poster-ceiling" in w for w in rep_br["warnings"]))
-
-        # 3. Plain English "are driven ... not guided ... poorly informed" must NOT false-trigger QUALIFIER_SUFFIX_RE!
-        plain_eng = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        plain_eng["hypotheses"][0]["sac_significance_pitch"] = (
-            "Shows models are driven by length, not guided by logic, and remain poorly informed across tasks."
-        )
-        res_pe = self._run(plain_eng, ["--json"])
-        self.assertEqual(res_pe.returncode, 0, res_pe.stdout)
-        self.assertEqual(json.loads(res_pe.stdout)["warnings"], [])
-
-        # 4. Turn-3 ideation portfolio with 0 cross-domain candidates triggers variation lock-in warning;
-        # workshop_oral missing workshop_justification / devils_advocate_audit / why_natural_in_hindsight MUST error!
-        t3_no_bridge = {
-            "target_track": "main_spotlight_oral",
-            "hypotheses": [
-                {"id": "H1", "name": "Idea one", "basin": "b1", "archetype": "minimal_mechanism", "hallway_pitch": "Clean pitch one.", "sac_significance_pitch": "Broad impact one.", "mechanism": "M1", "predictions": {"t1": "up", "t2": "up"}},
-                {"id": "H2", "name": "Idea two", "basin": "b2", "archetype": "evaluation_expose", "hallway_pitch": "Clean pitch two.", "sac_significance_pitch": "Broad impact two.", "mechanism": "M2", "predictions": {"t1": "up", "t2": "down"}},
-                {"id": "H3", "name": "Idea three", "basin": "b3", "archetype": "consensus_refutation", "hallway_pitch": "Clean pitch three.", "sac_significance_pitch": "Broad impact three.", "mechanism": "M3", "predictions": {"t1": "down", "t2": "up"}},
-                {"id": "H4", "is_mundane_baseline": True, "mechanism": "M4", "predictions": {"t1": "flat", "t2": "flat"}},
-            ],
-        }
-        res_t3 = self._run(t3_no_bridge, ["--json"])
-        self.assertEqual(res_t3.returncode, 0, res_t3.stdout)
-        self.assertTrue(any("Variation lock-in risk" in w for w in json.loads(res_t3.stdout)["warnings"]))
-
-        ws_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        ws_bad["target_track"] = "workshop_oral"
-        del ws_bad["devils_advocate_audit"]
-        del ws_bad["first_experiment"]["anti_niche_audit"]["why_natural_in_hindsight"]
-        res_ws = self._run(ws_bad, ["--json"])
-        self.assertEqual(res_ws.returncode, 1)
-        ws_errs = " | ".join(json.loads(res_ws.stdout)["errors"])
-        self.assertIn("requires non-empty 'workshop_justification'", ws_errs)
-        self.assertIn("devils_advocate_audit is required", ws_errs)
-        self.assertIn("why_natural_in_hindsight is missing or empty", ws_errs)
-
-    def test_first_principles_assumptions_and_distilled_title_enforcement(self):
-        # 1. Missing distilled_title or <2 first_principles_assumptions on test spec MUST error
-        missing = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        del missing["hypotheses"][0]["distilled_title"]
-        missing["hypotheses"][0]["first_principles_assumptions"] = [missing["hypotheses"][0]["first_principles_assumptions"][0]]
-        res_m = self._run(missing, ["--json"])
-        self.assertEqual(res_m.returncode, 1)
-        errs_m = " | ".join(json.loads(res_m.stdout)["errors"])
-        self.assertIn("missing 'distilled_title'", errs_m)
-        self.assertIn("only 1 item(s)", errs_m)
-
-        # 2. Invalid assumption kind, missing if_false, or placeholder MUST error
-        bad_a = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bad_a["hypotheses"][0]["first_principles_assumptions"] = [
-            {"id": "A1", "assumption": "Core premise", "kind": "guess", "if_false": ""},
-            {"id": "A2", "assumption": "TBD", "kind": "untested_linchpin", "if_false": "Fails."},
-        ]
-        res_ba = self._run(bad_a, ["--json"])
-        self.assertEqual(res_ba.returncode, 1)
-        errs_ba = " | ".join(json.loads(res_ba.stdout)["errors"])
-        self.assertIn("kind='guess' invalid", errs_ba)
-        self.assertIn("if_false is missing or empty", errs_ba)
-        self.assertIn("placeholder token", errs_ba)
-
-        # 3. Bloated/qualifier-stacked distilled_title warns; all-verified assumptions (0 linchpins) on test spec MUST error
-        bloated = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bloated["hypotheses"][0]["distilled_title"] = (
-            "Adaptive Entropy-Gated Cost-Aware Multi-Persona Deliberation With Verified Reranking For Complex Multi-Step Code And Mathematical Reasoning Benchmarks"
-        )
-        bloated["hypotheses"][0]["first_principles_assumptions"] = [
-            {"id": "A1", "assumption": "Models share errors.", "kind": "invariant", "if_false": "Independent errors cancel."},
-            {"id": "A2", "assumption": "Prior work measured costs.", "kind": "verified", "if_false": "Costs unmeasured."},
-        ]
-        res_bl = self._run(bloated, ["--json"])
-        self.assertEqual(res_bl.returncode, 1)
-        rep_bl = json.loads(res_bl.stdout)
-        warns_bl = " | ".join(rep_bl["warnings"])
-        errs_bl = " | ".join(rep_bl["errors"])
-        self.assertIn("distilled_title has", warns_bl)
-        self.assertIn("distilled_title contains stacked qualifiers", warns_bl)
-        self.assertIn("marks every assumption as invariant/verified", errs_bl)
-
-    def test_lit_review_concept_primitives_searched_validation(self):
-        # 1. Omitted on main_spotlight_oral -> ERROR; omitted on workshop_oral -> WARN
-        no_cp = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        del no_cp["lit_review_audit"]["concept_primitives_searched"]
-        res_ncp = self._run(no_cp, ["--json"])
-        self.assertEqual(res_ncp.returncode, 1)
-        rep_ncp = json.loads(res_ncp.stdout)
-        self.assertTrue(any("concept_primitives_searched is required" in e for e in rep_ncp["errors"]))
-
-        ws_ncp = json.loads(json.dumps(no_cp))
-        ws_ncp["target_track"] = "workshop_oral"
-        ws_ncp["workshop_justification"] = "Targeting an explicit workshop oral on controlled inference diagnostics."
-        ws_ncp["sac_review_audit"]["verdict"] = "WORKSHOP ORAL CONTENDER — READY TO TEST"
-        res_ws = self._run(ws_ncp, ["--json"])
-        self.assertEqual(res_ws.returncode, 0, res_ws.stdout)
-        self.assertTrue(any("concept_primitives_searched missing" in w for w in json.loads(res_ws.stdout)["warnings"]))
-
-        # 2. Fewer than 2 distinct concept primitives (case-insensitive duplicate) & 1-word acronym -> warnings
-        one_cp = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        one_cp["lit_review_audit"]["concept_primitives_searched"] = [
-            "correlated error across identically trained estimators",
-            "Correlated Error Across Identically Trained Estimators",
-        ]
-        res_one = self._run(one_cp, ["--json"])
-        self.assertEqual(res_one.returncode, 0, res_one.stdout)
-        self.assertTrue(any("fewer than 2 distinct concept primitives" in w for w in json.loads(res_one.stdout)["warnings"]))
-
-        acro_cp = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        acro_cp["lit_review_audit"]["concept_primitives_searched"] = ["LoRA", "RAG"]
-        res_ac = self._run(acro_cp, ["--json"])
-        self.assertEqual(res_ac.returncode, 0, res_ac.stdout)
-        self.assertTrue(any("1-word term(s)" in w for w in json.loads(res_ac.stdout)["warnings"]))
-
-        # 3. Non-string / placeholder / empty-sentinel entries -> hard error
-        bad_cp = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bad_cp["lit_review_audit"]["concept_primitives_searched"] = ["TBD", 123]
-        res_bad = self._run(bad_cp, ["--json"])
-        self.assertEqual(res_bad.returncode, 1)
-        self.assertIn("must be a list of non-empty concept-primitive strings", " | ".join(json.loads(res_bad.stdout)["errors"]))
-
-        bad_ph = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bad_ph["lit_review_audit"]["concept_primitives_searched"] = ["none", "N/A"]
-        res_ph = self._run(bad_ph, ["--json"])
-        self.assertEqual(res_ph.returncode, 1)
-        self.assertIn("empty sentinel", " | ".join(json.loads(res_ph.stdout)["errors"]))
-
-    def test_v311_validator_hardening_bypasses_and_false_positive_fixes(self):
-        # 1. strong_support_equivalence accepted cleanly & resets non-confirmed brake
-        eq_ok = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        eq_ok["iteration_context"]["observed_outcome"] = "strong_support_equivalence"
-        eq_ok["iteration_context"]["consecutive_non_confirmed_same_basin_rounds"] = 0
-        eq_ok["iteration_context"]["parent_basin"] = "evaluation_validity"
-        eq_ok["iteration_context"]["abandoned_basins"] = []
-        res_eq = self._run(eq_ok, ["--json"])
-        self.assertEqual(res_eq.returncode, 0, res_eq.stdout)
-        self.assertEqual(json.loads(res_eq.stdout)["errors"], [])
-
-        # 2. All-mundane bypass, missing evaluation_split_id, missing sac_review_audit, missing target_assumption_ids, EMPTY_SENTINELS ALL error
-        bypass = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bypass["hypotheses"][0]["is_mundane_baseline"] = True
-        del bypass["first_experiment"]["evaluation_split_id"]
-        del bypass["sac_review_audit"]
-        del bypass["first_experiment"]["target_assumption_ids"]
-        bypass["devils_advocate_audit"]["strongest_kill_argument"] = "none"
-        bypass["first_experiment"]["key_control"] = "N/A"
-        res_bp = self._run(bypass, ["--json"])
-        self.assertEqual(res_bp.returncode, 1)
-        errs_bp = " | ".join(json.loads(res_bp.stdout)["errors"])
-        self.assertIn("0 non-mundane hypotheses", errs_bp)
-        self.assertIn("evaluation_split_id is required", errs_bp)
-        self.assertIn("sac_review_audit is required", errs_bp)
-        self.assertIn("empty sentinel", errs_bp)
-
-        # 3. consensus_refutation_pivot allows polarity inversion on falsified hypothesis, blocks non-inverted repeat & consec==0
-        piv = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        piv["iteration_context"]["consensus_refutation_pivot"] = True
-        piv["iteration_context"]["abandoned_basins"] = []
-        piv["iteration_context"]["abandoned_concept_primitives"] = []
-        piv["hypotheses"][0]["basin"] = "agent_coordination"
-        piv["hypotheses"][0]["archetype"] = "consensus_refutation"
-        piv["hypotheses"][0]["name"] = "Unverified 3-agent debate fails to beat matched-budget best-of-N"
-        piv["hypotheses"][0]["distilled_title"] = "Unverified Debate Fails to Beat Matched-Budget Sampling"
-        piv["hypotheses"][0]["hallway_pitch"] = "Unverified 3-agent debate fails to beat dollar-matched best-of-N sampling."
-        piv["first_experiment"]["one_sentence_hypothesis"] = "At matched API dollars, unverified 3-agent debate fails to beat best-of-N sampling."
-        res_piv = self._run(piv, ["--json"])
-        self.assertEqual(res_piv.returncode, 0, res_piv.stdout)
-        self.assertEqual(json.loads(res_piv.stdout)["errors"], [])
-
-        bad_consec = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        bad_consec["iteration_context"]["consecutive_non_confirmed_same_basin_rounds"] = 0
-        res_bc = self._run(bad_consec, ["--json"])
-        self.assertEqual(res_bc.returncode, 1)
-        self.assertIn("contradicts non-confirmed", " | ".join(json.loads(res_bc.stdout)["errors"]))
-
-        # 4. abandoned_concept_primitives & falsified_assumptions enforcement + fuzzy basin-rename overlap
-        launder = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        launder["hypotheses"][0]["basin"] = "multi_agent_coordination"
-        launder["hypotheses"][0]["concept_primitive"] = "unverified peer deliberation across identical replicas"
-        launder["hypotheses"][0]["first_principles_assumptions"][0]["assumption"] = (
-            "Unverified peer deliberation extracts independent error cancellation beyond matched-dollar sampling"
-        )
-        launder["devils_advocate_audit"]["round"] = 1  # stale Round-1 DA on Round 3!
-        res_la = self._run(launder, ["--json"])
-        self.assertEqual(res_la.returncode, 1)
-        rep_la = json.loads(res_la.stdout)
-        errs_la = " | ".join(rep_la["errors"])
-        warns_la = " | ".join(rep_la["warnings"])
-        self.assertIn("re-enters abandoned concept primitive", errs_la)
-        self.assertIn("marks previously falsified assumption", errs_la)
-        self.assertIn("does not match iteration_context.round=3", errs_la)
-        self.assertIn("closely resembles abandoned basin", warns_la)
-
-        # 5. Same-Test <2 shared keys, black-box "never-before-seen LoRA" vs "rather than LoRA", and "mirage"/"data-driven" false-positive fixes
-        st_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        st_bad["hypotheses"][0]["predictions"] = {"t1": "up", "t2": "up"}
-        st_bad["hypotheses"][1]["predictions"] = {"t1": "flat", "t3": "flat"}
-        res_st = self._run(st_bad, ["--json"])
-        self.assertEqual(res_st.returncode, 1)
-        self.assertIn("share only 1 common test key", " | ".join(json.loads(res_st.stdout)["errors"]))
-
-        bb_neg = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bb_neg["hypotheses"][0]["mechanism"] = "Uses never-before-seen LoRA fine-tuning."
-        self.assertEqual(self._run(bb_neg, ["--json"]).returncode, 1)
-
-        fp_fix = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        fp_fix["hypotheses"][0]["distilled_title"] = "Data-Driven Physics-Informed Mirage Audit of Agent Debate"
-        fp_fix["hypotheses"][0]["name"] = fp_fix["hypotheses"][0]["distilled_title"]
-        fp_fix["hypotheses"][0]["mechanism"] = "Uses black-box API prompting rather than activation patching or LoRA."
-        res_fp = self._run(fp_fix, ["--json"])
-        self.assertEqual(res_fp.returncode, 0, res_fp.stdout)
-        self.assertEqual(json.loads(res_fp.stdout)["errors"], [])
-        self.assertEqual(json.loads(res_fp.stdout)["warnings"], [])
-
-    def test_v312_grey_lit_sources_checked_validation(self):
-        # 1. Missing or 0 grey_lit_sources_checked on main_spotlight_oral -> WARN
-        no_gl = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        del no_gl["lit_review_audit"]["grey_lit_sources_checked"]
-        res_ngl = self._run(no_gl, ["--json"])
-        self.assertEqual(res_ngl.returncode, 0, res_ngl.stdout)
-        self.assertTrue(any("grey_lit_sources_checked is missing or 0" in w for w in json.loads(res_ngl.stdout)["warnings"]))
-
-        # 2. Negative or non-int -> hard ERROR
-        bad_gl = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bad_gl["lit_review_audit"]["grey_lit_sources_checked"] = -2
-        res_bgl = self._run(bad_gl, ["--json"])
-        self.assertEqual(res_bgl.returncode, 1)
-        self.assertIn("grey_lit_sources_checked=-2", " | ".join(json.loads(res_bgl.stdout)["errors"]))
-
-    def test_v313_subagent_coverage_panel_size_and_unanimous_sac(self):
-        # 1. Missing subagent_coverage_audit on main_spotlight_oral -> ERROR; on workshop_oral -> WARN
-        no_sub = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        del no_sub["subagent_coverage_audit"]
-        res_ns = self._run(no_sub, ["--json"])
-        self.assertEqual(res_ns.returncode, 1)
-        self.assertIn("subagent_coverage_audit is required", " | ".join(json.loads(res_ns.stdout)["errors"]))
-
-        ws_ns = json.loads(json.dumps(no_sub))
-        ws_ns["target_track"] = "workshop_oral"
-        ws_ns["workshop_justification"] = "Targeting an explicit workshop oral on controlled agent verification."
-        ws_ns["sac_review_audit"]["verdict"] = "WORKSHOP ORAL CONTENDER — READY TO TEST"
-        res_ws = self._run(ws_ns, ["--json"])
-        self.assertEqual(res_ws.returncode, 0, res_ws.stdout)
-        self.assertTrue(any("subagent_coverage_audit is missing" in w for w in json.loads(res_ws.stdout)["warnings"]))
-
-        # 2. Thin single-thread fan-out counts on main_spotlight_oral -> WARN
-        thin = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        thin["devils_advocate_audit"]["panel_size"] = 1
-        thin["sac_review_audit"]["panel_size"] = 1
-        thin["subagent_coverage_audit"] = {
-            "parallel_scouts_spawned": 2,
-            "parallel_ideators_spawned": 1,
-            "parallel_da_panel_size": 1,
-            "parallel_sac_panel_size": 1,
-            "subagent_roles_summary": ["Stage 1: 2 scouts across lenses", "Stage 4: 1 DA + 1 SAC check"],
-        }
-        res_thin = self._run(thin, ["--json"])
-        self.assertEqual(res_thin.returncode, 0, res_thin.stdout)
-        warns_t = " | ".join(json.loads(res_thin.stdout)["warnings"])
-        self.assertIn("Thin parallel frontier scouting", warns_t)
-        self.assertIn("Thin parallel isolated ideation", warns_t)
-        self.assertIn("Single-lens DA review", warns_t)
-        self.assertIn("Single-chair SAC review", warns_t)
-        self.assertIn("lists fewer than 3 distinct entries", warns_t)
-
-        # 3. Non-unanimous SAC, zero DA/SAC panels, panel mismatch, and placeholder roles -> hard ERROR
-        bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bad["devils_advocate_audit"]["panel_size"] = 3
-        bad["sac_review_audit"]["unanimous_contender"] = False
-        bad["subagent_coverage_audit"] = {
-            "parallel_scouts_spawned": 8,
-            "parallel_ideators_spawned": 4,
-            "parallel_da_panel_size": 2,
-            "parallel_sac_panel_size": 0,
-            "subagent_roles_summary": ["TBD"],
-        }
-        res_bad = self._run(bad, ["--json"])
-        self.assertEqual(res_bad.returncode, 1)
-        errs_b = " | ".join(json.loads(res_bad.stdout)["errors"])
-        self.assertIn("unanimous_contender=false", errs_b)
-        self.assertIn("is less than devils_advocate_audit.panel_size", errs_b)
-        self.assertIn("parallel_sac_panel_size must be >= 1", errs_b)
-        self.assertIn("placeholder token", errs_b)
-
-        # 4. Round >= 2 allows >= 2 isolated ideators with 0 warnings, while 1 warns
-        r3_ok = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        r3_ok["subagent_coverage_audit"]["parallel_ideators_spawned"] = 2
-        res_r3_ok = self._run(r3_ok, ["--json"])
-        self.assertEqual(res_r3_ok.returncode, 0, res_r3_ok.stdout)
-        self.assertEqual(json.loads(res_r3_ok.stdout)["warnings"], [])
-
-        r3_thin = json.loads(json.dumps(r3_ok))
-        r3_thin["subagent_coverage_audit"]["parallel_ideators_spawned"] = 1
-        res_r3_t = self._run(r3_thin, ["--json"])
-        self.assertEqual(res_r3_t.returncode, 0, res_r3_t.stdout)
-        self.assertTrue(any("Thin parallel isolated ideation" in w for w in json.loads(res_r3_t.stdout)["warnings"]))
-
-    def test_v316_validator_hardening_bypasses_and_stage3_orthogonality(self):
-        # 1. Empty/whitespace strings on verdict, evaluation_split_id, distilled_title, concept_primitive, and enums ALL error
-        empty_spec = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        empty_spec["target_track"] = "   "
-        empty_spec["model_access"] = ""
-        empty_spec["grounding_mode"] = ""
-        empty_spec["sac_review_audit"]["verdict"] = "   "
-        empty_spec["first_experiment"]["evaluation_split_id"] = "---"
-        empty_spec["first_experiment"]["experiment_stage"] = ""
-        empty_spec["hypotheses"][0]["distilled_title"] = "   "
-        empty_spec["hypotheses"][0]["concept_primitive"] = ""
-        res_e = self._run(empty_spec, ["--json"])
-        self.assertEqual(res_e.returncode, 1)
-        errs_e = " | ".join(json.loads(res_e.stdout)["errors"])
-        self.assertIn("target_track cannot be empty", errs_e)
-        self.assertIn("model_access cannot be empty", errs_e)
-        self.assertIn("grounding_mode cannot be empty", errs_e)
-        self.assertIn("sac_review_audit.verdict is missing or empty", errs_e)
-        self.assertIn("contains no alphanumeric identifier", errs_e)
-        self.assertIn("experiment_stage cannot be empty", errs_e)
-        self.assertIn("missing 'distilled_title'", errs_e)
-        self.assertIn("concept_primitive cannot be empty", errs_e)
-
-        # 2. Negated SAC verdict, omitted unanimous_contender on main track, placeholder da_adjudication, and missing Round>=2 sac.round
-        neg_sac = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        neg_sac["sac_review_audit"]["verdict"] = "NOT a SPOTLIGHT/ORAL CONTENDER — READY TO TEST"
-        del neg_sac["sac_review_audit"]["unanimous_contender"]
-        neg_sac["sac_review_audit"]["da_adjudication"] = "TBD"
-        del neg_sac["sac_review_audit"]["round"]
-        res_ns = self._run(neg_sac, ["--json"])
-        self.assertEqual(res_ns.returncode, 1)
-        rep_ns = json.loads(res_ns.stdout)
-        errs_ns = " | ".join(rep_ns["errors"])
-        warns_ns = " | ".join(rep_ns["warnings"])
-        self.assertIn("does not clear main_spotlight_oral", errs_ns)
-        self.assertIn("unanimous_contender is required", errs_ns)
-        self.assertIn("placeholder token", errs_ns)
-        self.assertIn("sac_review_audit.round missing", warns_ns)
-
-        # 3. Stage-3 orthogonal multi-basin candidates.json does NOT force cross-basin shared tests, while same-basin <2 keys still errors
-        orth_cands = {
-            "target_track": "main_spotlight_oral",
-            "hypotheses": [
-                {
-                    "id": "H1",
-                    "name": "Mechanism A",
-                    "distilled_title": "Mechanism A Simplifies Control",
-                    "basin": "basin_alpha",
-                    "archetype": "minimal_mechanism",
-                    "hallway_pitch": "Clean pitch A.",
-                    "sac_significance_pitch": "Broad impact A.",
-                    "cross_domain_bridge": {
-                        "donor_field": "Control Theory",
-                        "imported_invariant": "Lyapunov margin stabilizes rollouts",
-                        "deleted_complexity": "Deletes heuristic step clipping",
-                        "donor_implied_prediction": "Predicts drift collapses when gain stays bounded",
-                    },
-                    "first_principles_assumptions": [
-                        {"id": "A1", "assumption": "Rollout error compounds multiplicatively.", "kind": "verified", "if_false": "Error stays additive."},
-                        {"id": "A2", "assumption": "Bounded gain stabilizes horizon rollouts.", "kind": "untested_linchpin", "if_false": "Drift persists."},
-                    ],
-                    "mechanism": "Bounded gain stabilizes rollouts.",
-                    "predictions": {"alpha_t1": "up", "alpha_t2": "up"},
-                },
-                {
-                    "id": "H2",
-                    "name": "Mechanism B",
-                    "distilled_title": "Mechanism B Fixes Evaluation",
-                    "basin": "basin_beta",
-                    "archetype": "evaluation_expose",
-                    "hallway_pitch": "Clean pitch B.",
-                    "sac_significance_pitch": "Broad impact B.",
-                    "first_principles_assumptions": [
-                        {"id": "B1", "assumption": "Judge scores covary with token count.", "kind": "verified", "if_false": "Length independent."},
-                        {"id": "B2", "assumption": "Stratifying length removes rank flips.", "kind": "untested_linchpin", "if_false": "Flips remain."},
-                    ],
-                    "mechanism": "Length stratification removes bias.",
-                    "predictions": {"beta_t1": "up", "beta_t2": "down"},
-                },
-                {
-                    "id": "H3",
-                    "name": "Mundane null",
-                    "is_mundane_baseline": True,
-                    "mechanism": "No effect across either basin.",
-                    "predictions": {"alpha_t1": "flat", "alpha_t2": "flat", "beta_t1": "flat", "beta_t2": "flat"},
-                },
-            ],
-        }
-        res_orth = self._run(orth_cands, ["--json"])
-        self.assertEqual(res_orth.returncode, 0, res_orth.stdout)
-        self.assertEqual(json.loads(res_orth.stdout)["errors"], [])
-
-        same_basin_bad = json.loads(json.dumps(orth_cands))
-        same_basin_bad["hypotheses"][1]["basin"] = "basin_alpha"
-        res_sbb = self._run(same_basin_bad, ["--json"])
-        self.assertEqual(res_sbb.returncode, 1)
-        self.assertIn("share no common test keys", " | ".join(json.loads(res_sbb.stdout)["errors"]))
-
-        # 4. min_basins=2 alignment, probe:*/meta-axis rejection, zero scouts/ideators hard error, sac panel mismatch, duplicate/terse summary
-        two_basins = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        two_basins["lit_review_audit"]["basins_covered"] = ["agent_coordination", "evaluation_validity"]
-        res_2b = self._run(two_basins, ["--json"])
-        self.assertEqual(res_2b.returncode, 0, res_2b.stdout)
-        self.assertEqual(json.loads(res_2b.stdout)["warnings"], [])
-
-        meta_sub = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        meta_sub["lit_review_audit"]["basins_covered"] = ["probe:landscape", "bridge:control"]
-        meta_sub["lit_review_audit"]["scoop_check_queries"] = []
-        meta_sub["lit_review_audit"]["full_text_papers_read"] = 999
-        meta_sub["hypotheses"][0]["basin"] = "probe:critique"
-        meta_sub["subagent_coverage_audit"]["parallel_scouts_spawned"] = 0
-        meta_sub["subagent_coverage_audit"]["parallel_ideators_spawned"] = 0
-        meta_sub["subagent_coverage_audit"]["parallel_sac_panel_size"] = 1
-        meta_sub["subagent_coverage_audit"]["subagent_roles_summary"] = ["ok", "ok", "Stage 4: verified panel coverage"]
-        res_ms = self._run(meta_sub, ["--json"])
-        self.assertEqual(res_ms.returncode, 1)
-        rep_ms = json.loads(res_ms.stdout)
-        errs_ms = " | ".join(rep_ms["errors"])
-        warns_ms = " | ".join(rep_ms["warnings"])
-        self.assertIn("Stage-1 probe/meta-axis", errs_ms)
-        self.assertIn("requires non-empty 'scoop_check_queries'", errs_ms)
-        self.assertIn("total scanned sources", errs_ms)
-        self.assertIn("parallel_scouts_spawned must be >= 1", errs_ms)
-        self.assertIn("parallel_ideators_spawned must be >= 1", errs_ms)
-        self.assertIn("is less than sac_review_audit.panel_size", errs_ms)
-        self.assertIn("duplicate entries", warns_ms)
-        self.assertIn("terse (<3-word) entries", warns_ms)
-
-        # 5. falsified_assumptions re-entered as untested_linchpin, resource_estimate: null, timeline_days: 0, hyphenated white-box leak in pitch
-        linch_bad = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        linch_bad["hypotheses"][0]["first_principles_assumptions"][1]["assumption"] = (
-            "Unverified peer deliberation extracts independent error cancellation beyond matched-dollar sampling"
-        )
-        linch_bad["hypotheses"][0]["hallway_pitch"] = "LoRA-tuned gradient-based adapter flips LLM judge leaderboards."
-        linch_bad["first_experiment"]["resource_estimate"] = None
-        linch_bad["first_experiment"]["target_assumption_ids"] = ["A2", "A2"]
-        linch_bad["user_resources"]["timeline_days"] = 0
-        res_lb = self._run(linch_bad, ["--json"])
-        self.assertEqual(res_lb.returncode, 1)
-        rep_lb = json.loads(res_lb.stdout)
-        errs_lb = " | ".join(rep_lb["errors"])
-        warns_lb = " | ".join(rep_lb["warnings"])
-        self.assertIn("marks previously falsified assumption", errs_lb)
-        self.assertIn("Model-access contradiction", errs_lb)
-        self.assertIn("resource_estimate must be a JSON object", errs_lb)
-        self.assertIn("duplicate", warns_lb)
-        self.assertIn("timeline_days", warns_lb)
-
-    def test_v400_field_evolution_trajectory_method_blinded_and_mashup_guards(self):
-        # 1. Missing field_evolution_audit, evolutionary_role, and era_axiom_or_bottleneck hard-error on main_spotlight_oral
-        miss_fe = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        del miss_fe["field_evolution_audit"]
-        del miss_fe["hypotheses"][0]["evolutionary_role"]
-        del miss_fe["hypotheses"][0]["era_axiom_or_bottleneck"]
-        res_mfe = self._run(miss_fe, ["--json"])
-        self.assertEqual(res_mfe.returncode, 1)
-        errs_mfe = " | ".join(json.loads(res_mfe.stdout)["errors"])
-        self.assertIn("field_evolution_audit is required", errs_mfe)
-        self.assertIn("missing 'evolutionary_role'", errs_mfe)
-        self.assertIn("missing 'era_axiom_or_bottleneck'", errs_mfe)
-
-        # Workshop oral warns (does not hard-error) on missing field_evolution_audit when evolutionary_role & era_axiom_or_bottleneck are present
-        ws_fe = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        del ws_fe["field_evolution_audit"]
-        ws_fe["target_track"] = "workshop_oral"
-        ws_fe["workshop_justification"] = "Targeting an explicit workshop oral on controlled inference diagnostics."
-        ws_fe["sac_review_audit"]["verdict"] = "WORKSHOP ORAL CONTENDER — READY TO TEST"
-        res_wsfe = self._run(ws_fe, ["--json"])
-        self.assertEqual(res_wsfe.returncode, 0, res_wsfe.stdout)
-        self.assertTrue(any("field_evolution_audit is missing" in w for w in json.loads(res_wsfe.stdout)["warnings"]))
-
-        # 2. Invalid evolutionary_role, <2 eras, empty core_problem_physics, non-bool method_blinded, and recent-paper mashup smell
-        bad_fe = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        bad_fe["field_evolution_audit"] = {
-            "core_problem_physics": "   ",
-            "paradigm_arc": ["Only one era"],
-            "bitter_lesson_survivors": "",
-            "unspoken_era1_axioms": [],
-            "method_blinded_ideation_used": "yes",
-        }
-        bad_fe["hypotheses"][0]["evolutionary_role"] = "paper_remix"
-        bad_fe["hypotheses"][0]["era_axiom_or_bottleneck"] = "Combines 5 recent papers to address future work of recent benchmarks."
-        res_bfe = self._run(bad_fe, ["--json"])
-        self.assertEqual(res_bfe.returncode, 1)
-        rep_bfe = json.loads(res_bfe.stdout)
-        errs_bfe = " | ".join(rep_bfe["errors"])
-        warns_bfe = " | ".join(rep_bfe["warnings"])
-        self.assertIn("core_problem_physics is missing or empty", errs_bfe)
-        self.assertIn("paradigm_arc must document >=2 distinct historical eras", errs_bfe)
-        self.assertIn("bitter_lesson_survivors is missing or empty", errs_bfe)
-        self.assertIn("unspoken_era1_axioms must be a non-empty list", errs_bfe)
-        self.assertIn("method_blinded_ideation_used must be a boolean", errs_bfe)
-        self.assertIn("evolutionary_role='paper_remix' invalid", errs_bfe)
-        self.assertIn("recent-paper recombination", warns_bfe)
-
-        # 3. method_blinded_ideation_used=false and 2-era arc emit warnings on main_spotlight_oral; Stage-3 without natural_progression/paradigm_shift warns
-        warn_fe = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        warn_fe["field_evolution_audit"]["method_blinded_ideation_used"] = False
-        warn_fe["field_evolution_audit"]["paradigm_arc"] = warn_fe["field_evolution_audit"]["paradigm_arc"][:2]
-        res_wfe = self._run(warn_fe, ["--json"])
-        self.assertEqual(res_wfe.returncode, 0, res_wfe.stdout)
-        warns_wfe = " | ".join(json.loads(res_wfe.stdout)["warnings"])
-        self.assertIn("method_blinded_ideation_used=false", warns_wfe)
-        self.assertIn("lists fewer than 3 eras", warns_wfe)
-
-        # 4. unspoken_era_axiom blocked when re-assuming falsified_assumptions; missing/empty trajectory_update on Round >= 2
-        nr_bad = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        nr_bad["hypotheses"][0]["first_principles_assumptions"][2]["assumption"] = (
-            "Unverified peer deliberation extracts independent error cancellation beyond matched-dollar sampling"
-        )
-        nr_bad["iteration_context"]["trajectory_update"] = "   "
-        res_nrb = self._run(nr_bad, ["--json"])
-        self.assertEqual(res_nrb.returncode, 1)
-        errs_nrb = " | ".join(json.loads(res_nrb.stdout)["errors"])
-        self.assertIn("marks previously falsified assumption", errs_nrb)
-        self.assertIn("trajectory_update cannot be empty", errs_nrb)
-
-        nr_warn = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        del nr_warn["iteration_context"]["trajectory_update"]
-        res_nrw = self._run(nr_warn, ["--json"])
-        self.assertEqual(res_nrw.returncode, 0, res_nrw.stdout)
-        self.assertTrue(any("trajectory_update is missing" in w for w in json.loads(res_nrw.stdout)["warnings"]))
-
-    def test_v410_validator_bugfixes_and_hardening(self):
-        # 1. C4: 3-hypothesis multi-basin Stage-3 portfolio MUST still error when 2 same-basin hypotheses share 0 test keys!
-        mb_same_zero = {
-            "target_track": "main_spotlight_oral",
-            "hypotheses": [
-                {
-                    "id": "H1",
-                    "name": "Alpha mechanism one",
-                    "distilled_title": "Alpha Mechanism One Deletes Heuristics",
-                    "basin": "basin_alpha",
-                    "archetype": "minimal_mechanism",
-                    "evolutionary_role": "natural_progression",
-                    "era_axiom_or_bottleneck": "Deletes Era-2 heuristic gating in sequential policy rollouts.",
-                    "hallway_pitch": "Clean pitch one.",
-                    "sac_significance_pitch": "Broad impact one.",
-                    "first_principles_assumptions": [
-                        {"id": "A1", "assumption": "Rollout variance compounds across steps.", "kind": "verified", "if_false": "Variance stays constant."},
-                        {"id": "A2", "assumption": "Bounded gain stabilizes horizon rollouts.", "kind": "untested_linchpin", "if_false": "Drift persists."},
-                    ],
-                    "mechanism": "Bounded gain stabilizes horizon rollouts.",
-                    "predictions": {"alpha_t1": "up", "alpha_t2": "up"},
-                },
-                {
-                    "id": "H2",
-                    "name": "Alpha mechanism two",
-                    "distilled_title": "Alpha Mechanism Two Replaces Scheduling",
-                    "basin": "basin_alpha",
-                    "archetype": "minimal_mechanism",
-                    "evolutionary_role": "natural_progression",
-                    "era_axiom_or_bottleneck": "Replaces Era-2 cosine step schedules with adaptive trust bounds.",
-                    "hallway_pitch": "Clean pitch two.",
-                    "sac_significance_pitch": "Broad impact two.",
-                    "first_principles_assumptions": [
-                        {"id": "B1", "assumption": "Rollout variance compounds across steps.", "kind": "verified", "if_false": "Variance stays constant."},
-                        {"id": "B2", "assumption": "Adaptive trust bounds prevent collapse.", "kind": "untested_linchpin", "if_false": "Collapse persists."},
-                    ],
-                    "mechanism": "Adaptive trust bounds prevent collapse.",
-                    "predictions": {"alpha_other_1": "up", "alpha_other_2": "down"},
-                },
-                {
-                    "id": "H3",
-                    "name": "Beta evaluation expose",
-                    "distilled_title": "Beta Stratification Removes Judge Bias",
-                    "basin": "basin_beta",
-                    "archetype": "evaluation_expose",
-                    "evolutionary_role": "foundational_diagnostic",
-                    "era_axiom_or_bottleneck": "Exposes Era-1 nuisance covariate confounding in automated evaluation.",
-                    "hallway_pitch": "Clean pitch three.",
-                    "sac_significance_pitch": "Broad impact three.",
-                    "first_principles_assumptions": [
-                        {"id": "C1", "assumption": "Judge scores covary with token count.", "kind": "verified", "if_false": "Length independent."},
-                        {"id": "C2", "assumption": "Stratifying length removes rank flips.", "kind": "untested_linchpin", "if_false": "Flips remain."},
-                    ],
-                    "mechanism": "Length stratification removes bias.",
-                    "predictions": {"beta_t1": "up", "beta_t2": "down"},
-                },
-                {
-                    "id": "H4",
-                    "name": "Mundane baseline",
-                    "is_mundane_baseline": True,
-                    "mechanism": "No effect across basins.",
-                    "predictions": {"alpha_t1": "flat", "alpha_t2": "flat", "alpha_other_1": "flat", "alpha_other_2": "flat", "beta_t1": "flat", "beta_t2": "flat"},
-                },
-            ],
-        }
-        res_c4 = self._run(mb_same_zero, ["--json"])
-        self.assertEqual(res_c4.returncode, 1)
-        self.assertIn("share no common test keys", " | ".join(json.loads(res_c4.stdout)["errors"]))
-
-        # 2. H1: Oxford-comma negated white-box list passes cleanly; ", we extract hidden states" still fails!
-        ox_ok = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        ox_ok["hypotheses"][0]["mechanism"] = (
-            "Relies strictly on external verifier exit codes without accessing model weights, internal activations, or gradients."
-        )
-        res_ox = self._run(ox_ok, ["--json"])
-        self.assertEqual(res_ox.returncode, 0, res_ox.stdout)
-        self.assertEqual(json.loads(res_ox.stdout)["errors"], [])
-
+        # 2. Oxford-comma black-box negation passes; ", we extract hidden states" fails!
         ox_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        ox_bad["hypotheses"][0]["mechanism"] = "With no extra tokens, we extract hidden states from intermediate layers."
-        res_oxb = self._run(ox_bad, ["--json"])
-        self.assertEqual(res_oxb.returncode, 1)
-        self.assertIn("Model-access contradiction", " | ".join(json.loads(res_oxb.stdout)["errors"]))
+        ox_bad["hypotheses"][0]["mechanism"] = "With no extra tokens, we extract hidden states from layer 12."
+        self.assertEqual(self._run(ox_bad, ["--json"]).returncode, 1)
 
-        # 3. H2: falsified_assumptions re-entered as fragile_convention MUST hard-error!
+        # 3. 3-hyp multi-basin Stage-3 same-basin 0-key error, falsified_assumptions as fragile_convention,
+        #    consensus_refutation_pivot jump-away block, and split-snooping ALL error!
         fc_bad = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        fc_bad["iteration_context"]["consensus_refutation_pivot"] = True
+        fc_bad["iteration_context"]["abandoned_basins"] = []
+        fc_bad["first_experiment"]["evaluation_split_id"] = "stage_a_v1"
         fc_bad["hypotheses"][0]["first_principles_assumptions"].append({
             "id": "A4",
             "assumption": "Unverified peer deliberation extracts independent error cancellation beyond matched-dollar sampling",
@@ -979,86 +393,23 @@ class TestHypothesisValidator(unittest.TestCase):
         })
         res_fc = self._run(fc_bad, ["--json"])
         self.assertEqual(res_fc.returncode, 1)
-        self.assertIn("marks previously falsified assumption", " | ".join(json.loads(res_fc.stdout)["errors"]))
+        errs_fc = " | ".join(json.loads(res_fc.stdout)["errors"])
+        self.assertIn("skipped retiring 'agent_coordination'", errs_fc)
+        self.assertIn("Split-snooping violation", errs_fc)
+        self.assertIn("re-uses previously falsified assumption", errs_fc)
 
-        # 4. H3 + H4: Punctuation-only placeholders ("---", "..."), "tba", duplicate/terse field_evolution_audit, & expanded PAPER_MASHUP_PATTERNS
-        mash = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        mash["field_evolution_audit"]["paradigm_arc"] = [
-            "Era 1: static single-pass prompting",
-            "Era 2: iterative peer debate loops",
-            "Era 1: static single-pass prompting",
-        ]
-        mash["field_evolution_audit"]["bitter_lesson_survivors"] = "---"
-        mash["field_evolution_audit"]["unspoken_era1_axioms"] = ["..."]
-        mash["hypotheses"][0]["era_axiom_or_bottleneck"] = "Stitches together five recent papers and builds on recent work to borrow routing from A and pruning from B."
-        mash["devils_advocate_audit"]["how_addressed"] = "tba"
-        res_mash = self._run(mash, ["--json"])
-        self.assertEqual(res_mash.returncode, 1)
-        rep_mash = json.loads(res_mash.stdout)
-        errs_m = " | ".join(rep_mash["errors"])
-        warns_m = " | ".join(rep_mash["warnings"])
-        self.assertIn("empty sentinel '---'", errs_m)
-        self.assertIn("empty sentinel '...'", errs_m)
-        self.assertIn("empty sentinel 'tba'", errs_m)
-        self.assertIn("duplicate era entries", warns_m)
-        self.assertIn("multi-paper patchwork", warns_m)
-
-        # 5. H5: consensus_refutation_pivot=true jumping away while omitting parent_basin from abandoned_basins MUST hard-error!
-        piv_jump = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        piv_jump["iteration_context"]["consensus_refutation_pivot"] = True
-        piv_jump["iteration_context"]["abandoned_basins"] = []
-        # H1 is in evaluation_validity while parent_basin is agent_coordination!
-        res_pj = self._run(piv_jump, ["--json"])
-        self.assertEqual(res_pj.returncode, 1)
-        self.assertIn("skipped retiring 'agent_coordination', but no hypothesis stays in 'agent_coordination'", " | ".join(json.loads(res_pj.stdout)["errors"]))
-
-        # 6. M5: trajectory_update null -> error; non-string -> single clean error; verbatim key_lesson -> warn
-        tu_null = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        tu_null["iteration_context"]["trajectory_update"] = None
-        res_tun = self._run(tu_null, ["--json"])
-        self.assertEqual(res_tun.returncode, 1)
-        self.assertIn("trajectory_update cannot be null", " | ".join(json.loads(res_tun.stdout)["errors"]))
-
-        tu_int = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        tu_int["iteration_context"]["trajectory_update"] = 42
-        res_tui = self._run(tu_int, ["--json"])
-        self.assertEqual(res_tui.returncode, 1)
-        tu_errs = [e for e in json.loads(res_tui.stdout)["errors"] if "trajectory_update" in e]
-        self.assertEqual(len(tu_errs), 1)
-
-        tu_dup = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
-        tu_dup["iteration_context"]["trajectory_update"] = tu_dup["iteration_context"]["key_lesson"]
-        res_tud = self._run(tu_dup, ["--json"])
-        self.assertEqual(res_tud.returncode, 0, res_tud.stdout)
-        self.assertTrue(any("verbatim copies key_lesson" in w for w in json.loads(res_tud.stdout)["warnings"]))
-
-        # 7. L1 + L4: Cumulative SAC retries (4 >= 2) pass cleanly; paradigm_shift with 0 unspoken_era_axiom warns;
-        #    Stage-3 portfolio with 0 natural_progression/paradigm_shift warns; mundane invalid evolutionary_role errors
-        cum_sac = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        cum_sac["subagent_coverage_audit"]["parallel_sac_panel_size"] = 4
-        res_cs = self._run(cum_sac, ["--json"])
-        self.assertEqual(res_cs.returncode, 0, res_cs.stdout)
-        self.assertEqual(json.loads(res_cs.stdout)["errors"], [])
-
-        ps_no_ax = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        ps_no_ax["hypotheses"][0]["evolutionary_role"] = "paradigm_shift"
-        ps_no_ax["hypotheses"][0]["first_principles_assumptions"][1]["kind"] = "untested_linchpin"
-        res_pna = self._run(ps_no_ax, ["--json"])
-        self.assertEqual(res_pna.returncode, 0, res_pna.stdout)
-        self.assertTrue(any("lists 0 'unspoken_era_axiom'" in w for w in json.loads(res_pna.stdout)["warnings"]))
-
-        s3_diag_only = json.loads(json.dumps(mb_same_zero))
-        s3_diag_only["hypotheses"] = [s3_diag_only["hypotheses"][0], s3_diag_only["hypotheses"][2], s3_diag_only["hypotheses"][3]]
-        s3_diag_only["hypotheses"][0]["evolutionary_role"] = "foundational_diagnostic"
-        res_s3d = self._run(s3_diag_only, ["--json"])
-        self.assertEqual(res_s3d.returncode, 0, res_s3d.stdout)
-        self.assertTrue(any("0 'natural_progression' or 'paradigm_shift'" in w for w in json.loads(res_s3d.stdout)["warnings"]))
-
-        mund_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-        mund_bad["hypotheses"][1]["evolutionary_role"] = "bogus_role"
-        res_mb = self._run(mund_bad, ["--json"])
-        self.assertEqual(res_mb.returncode, 1)
-        self.assertIn("evolutionary_role='bogus_role' invalid", " | ".join(json.loads(res_mb.stdout)["errors"]))
+        mb_same_zero = {
+            "target_track": "main_spotlight_oral",
+            "hypotheses": [
+                {"id": "H1", "name": "A1", "distilled_title": "Alpha Mechanism One", "basin": "b_alpha", "archetype": "minimal_mechanism", "grand_objective_link": "Advances active objective of fast reasoning.", "mechanism": "M1", "predictions": {"a1": "up", "a2": "up"}},
+                {"id": "H2", "name": "A2", "distilled_title": "Alpha Mechanism Two", "basin": "b_alpha", "archetype": "minimal_mechanism", "grand_objective_link": "Advances active objective of fast reasoning.", "mechanism": "M2", "predictions": {"a3": "up", "a4": "down"}},
+                {"id": "H3", "name": "B1", "distilled_title": "Beta Evaluation Expose", "basin": "b_beta", "archetype": "evaluation_expose", "grand_objective_link": "Advances active objective of clean evaluation.", "mechanism": "M3", "predictions": {"b1": "up", "b2": "down"}},
+                {"id": "H4", "name": "Null", "is_mundane_baseline": True, "mechanism": "M4", "predictions": {"a1": "flat", "a2": "flat", "a3": "flat", "a4": "flat", "b1": "flat", "b2": "flat"}},
+            ],
+        }
+        res_c4 = self._run(mb_same_zero, ["--json"])
+        self.assertEqual(res_c4.returncode, 1)
+        self.assertIn("share no common test keys", " | ".join(json.loads(res_c4.stdout)["errors"]))
 
 
 class TestResultsAuditor(unittest.TestCase):
@@ -1637,6 +988,94 @@ class TestResultsAuditor(unittest.TestCase):
         )
         self.assertEqual(res_gc.returncode, 1)
         self.assertIn("Explicit --group-col 'nonexistent_col' not found", " | ".join(json.loads(res_gc.stdout)["errors"]))
+
+
+    def test_v500_power_check_cli_and_three_new_experiment_templates(self):
+        # 1. --power-check CLI catches underpowered kendall_pairs N=60 (exit 1) and passes paired_binary N=250 (exit 0)
+        res_u = subprocess.run(
+            [sys.executable, str(AUDITOR), "--power-check", "--power-unit", "kendall_pairs", "--sample-size", "60", "--expected-effect", "0.08", "--num-arms", "2", "--json"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res_u.returncode, 1)
+        self.assertTrue(json.loads(res_u.stdout)["underpowered"])
+
+        res_ok = subprocess.run(
+            [sys.executable, str(AUDITOR), "--power-check", "--power-unit", "paired_binary", "--sample-size", "250", "--expected-effect", "0.14", "--baseline-rate", "0.6", "--num-arms", "2", "--json"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res_ok.returncode, 0, res_ok.stdout)
+        self.assertFalse(json.loads(res_ok.stdout)["underpowered"])
+
+        # 2. pareto_efficiency_tost: 2x faster latency + non-inferior accuracy -> STRONG_SUPPORT; -0.05 accuracy drop -> GUARDRAIL_OR_COST_REGRESSION!
+        pareto_ok = (
+            "condition,seed,latency_ms,accuracy,status\n"
+            "baseline,1,100.0,0.800,ok\nbaseline,2,101.0,0.802,ok\nbaseline,3,99.0,0.798,ok\n"
+            "fast_kern,1,48.0,0.799,ok\nfast_kern,2,49.0,0.801,ok\nfast_kern,3,47.0,0.800,ok\n"
+        )
+        rep_po = json.loads(
+            self._run_file(
+                pareto_ok, ".csv",
+                ["--template", "pareto_efficiency_tost", "--metric", "latency_ms", "--direction", "lower", "--quality-col", "accuracy", "--quality-direction", "higher", "--non-inferiority-margin", "0.015", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_po["iteration_branch"], "STRONG_SUPPORT")
+        self.assertTrue(rep_po["quality_non_inferiority"]["tost_non_inferior"])
+
+        pareto_bad = (
+            "condition,seed,latency_ms,accuracy,status\n"
+            "baseline,1,100.0,0.800,ok\nbaseline,2,101.0,0.802,ok\nbaseline,3,99.0,0.798,ok\n"
+            "fast_bad,1,48.0,0.740,ok\nfast_bad,2,49.0,0.742,ok\nfast_bad,3,47.0,0.738,ok\n"
+        )
+        rep_pb = json.loads(
+            self._run_file(
+                pareto_bad, ".csv",
+                ["--template", "pareto_efficiency_tost", "--metric", "latency_ms", "--direction", "lower", "--quality-col", "accuracy", "--quality-direction", "higher", "--non-inferiority-margin", "0.015", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_pb["iteration_branch"], "GUARDRAIL_OR_COST_REGRESSION")
+
+        # 3. scaling_extrapolation: 4 train scales + holdout MAE <= 0.02 -> STRONG_SUPPORT; bad MAE -> NULL_OR_NEGATIVE
+        sc_csv = (
+            "params_m,val_loss,pred_loss,status\n"
+            "10,3.20,3.19,ok\n30,2.85,2.86,ok\n100,2.50,2.51,ok\n300,2.20,2.19,ok\n"
+            "1000,1.95,1.96,ok\n"
+        )
+        rep_sc = json.loads(
+            self._run_file(
+                sc_csv, ".csv",
+                ["--template", "scaling_extrapolation", "--metric", "val_loss", "--scale-col", "params_m", "--pred-col", "pred_loss", "--holdout-scale", "1000", "--max-extrap-error", "0.02", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_sc["iteration_branch"], "STRONG_SUPPORT")
+        self.assertLessEqual(rep_sc["holdout_mae"], 0.02)
+
+        # 4. mechanistic_intervention: monotonic causal curve + flat negative control -> STRONG_SUPPORT; shifting control -> NULL_OR_NEGATIVE!
+        mech_ok = (
+            "condition,alpha,logit_diff,status\n"
+            "intervention,0.0,2.0,ok\nintervention,0.3,1.4,ok\nintervention,0.6,0.8,ok\nintervention,1.0,0.1,ok\n"
+            "rand_ctrl,0.0,2.0,ok\nrand_ctrl,0.5,1.95,ok\nrand_ctrl,1.0,1.92,ok\n"
+        )
+        rep_mo = json.loads(
+            self._run_file(
+                mech_ok, ".csv",
+                ["--template", "mechanistic_intervention", "--metric", "logit_diff", "--dose-col", "alpha", "--expected-monotonicity", "decreasing", "--control-labels", "rand_ctrl", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_mo["iteration_branch"], "STRONG_SUPPORT")
+        self.assertAlmostEqual(rep_mo["spearman_rho"], -1.0, places=3)
+
+        mech_ctrl_fail = (
+            "condition,alpha,logit_diff,status\n"
+            "intervention,0.0,2.0,ok\nintervention,0.3,1.4,ok\nintervention,0.6,0.8,ok\nintervention,1.0,0.1,ok\n"
+            "rand_ctrl,0.0,2.0,ok\nrand_ctrl,0.5,1.2,ok\nrand_ctrl,1.0,0.3,ok\n"
+        )
+        rep_mcf = json.loads(
+            self._run_file(
+                mech_ctrl_fail, ".csv",
+                ["--template", "mechanistic_intervention", "--metric", "logit_diff", "--dose-col", "alpha", "--expected-monotonicity", "decreasing", "--control-labels", "rand_ctrl", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_mcf["iteration_branch"], "NULL_OR_NEGATIVE")
 
 
 class TestLitHarvester(unittest.TestCase):
@@ -2312,6 +1751,28 @@ class TestLitHarvester(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(res_strict.returncode, 1)
+
+
+    def test_v500_fast_track_mode_audits_lean_targeted_corpus_cleanly(self):
+        mod = _load_module("lit_harvest_v500", LIT_HARVEST)
+        cur_yr = datetime.date.today().year
+        ft_corpus = [
+            {
+                "title": f"Fast Track Targeted Source {i} Analysis",
+                "url": f"https://example.org/ft/{i}",
+                "source_type": "blog" if i == 0 else "paper",
+                "year": cur_yr - 5 if i == 1 else cur_yr,
+                "abstract": "Fails to beat matched-compute baseline." if i == 2 else "Empirical study.",
+                "matched_axes": ["scoop:dead_end" if i == 1 else "sota_eval"],
+                "matched_concepts": ["verifier-guided parallel pruning"],
+            }
+            for i in range(10)
+        ]
+        rep_ft = mod.audit_corpus_diversity(mod.merge_and_deduplicate(ft_corpus, current_year=cur_yr), mode="fast_track", current_year=cur_yr)
+        self.assertEqual(rep_ft["warnings"], [])
+
+        rep_thin = mod.audit_corpus_diversity(mod.merge_and_deduplicate(ft_corpus[:4], current_year=cur_yr), mode="fast_track", current_year=cur_yr)
+        self.assertTrue(any("Thin fast-track scan" in w for w in rep_thin["warnings"]))
 
 
 if __name__ == "__main__":
