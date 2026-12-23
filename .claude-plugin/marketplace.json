@@ -8,8 +8,8 @@
     {
       "name": "empirical-ml-research",
       "source": "./",
-      "version": "3.16.0",
-      "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral research (and explicit Workshop Orals): 100% dynamic bottom-up corpus discovery, parallel read-only subagent swarms across papers and grey literature, first-principles assumption decomposition, crisp title distillation, and anti-tunneling post-result iteration."
+      "version": "4.0.0",
+      "description": "Brutally honest, field-evolution & first-principles empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral research (and explicit Workshop Orals): reconstructs multi-era field trajectories and unspoken Era-1 axioms (zero pre-baked basins), ideates method-blinded from core physics and diverse cross-disciplinary concepts, stress-tests via reality/dead-end anvils and parallel DA/SAC panels, and runs anti-tunneling post-result iteration."
     }
   ]
 }

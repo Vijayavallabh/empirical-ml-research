@@ -34,7 +34,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/3.16.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/4.0.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 VALID_SOURCE_TYPES = {
     "paper",
@@ -100,6 +100,11 @@ PROBE_AXIS_PREFIXES = {
     "seed",
     "channel",
 }
+
+TRAJECTORY_AXIS_RE = re.compile(
+    r"(?:^|:)(?:trajectory|evolution|history|retrospective|lineage)(?:$|:)",
+    re.I,
+)
 
 META_AXES = {
     "unspecified",
@@ -785,6 +790,8 @@ def _merge_two(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
     merged_eb = _dedup_ci(dst.get("emergent_basins", []) + src.get("emergent_basins", []))
     if merged_eb or "emergent_basins" in dst or "emergent_basins" in src:
         dst["emergent_basins"] = merged_eb
+    if not dst.get("paradigm_era") and src.get("paradigm_era"):
+        dst["paradigm_era"] = src["paradigm_era"]
     if dst.get("source_type", "paper") == "other" and src.get("source_type") not in (None, "", "other"):
         dst["source_type"] = src["source_type"]
     if not dst.get("arxiv_id") and src.get("arxiv_id"):
@@ -887,6 +894,7 @@ def merge_and_deduplicate(
             "matched_concepts": _dedup_ci(_as_str_list(p.get("matched_concepts"))),
             "matched_assumptions": _dedup_ci(_as_str_list(p.get("matched_assumptions"))),
             "emergent_basins": _dedup_ci(_as_str_list(p.get("emergent_basins")) + _as_str_list(p.get("basin"))),
+            "paradigm_era": str(p.get("paradigm_era") or p.get("era") or "").strip() or None,
             "full_text_read": _parse_bool(p.get("full_text_read", False)),
             "_manual_critical": _parse_bool(p.get("is_critical_or_negative", False)),
         }
@@ -1022,6 +1030,8 @@ def audit_corpus_diversity(
     full_text_count = 0
     code_hint_count = 0
     bridge_paper_indices: Set[int] = set()
+    trajectory_indices: Set[int] = set()
+    years_seen: List[int] = []
 
     for idx, p in enumerate(papers):
         axes = _as_str_list(p.get("matched_axes")) or ["unspecified"]
@@ -1031,6 +1041,8 @@ def audit_corpus_diversity(
             b = _axis_base(ax)
             seen_bases.add(b)
             stripped_ax = _strip_snowball_suffix(ax)
+            if TRAJECTORY_AXIS_RE.search(stripped_ax):
+                trajectory_indices.add(idx)
             if _is_bridge_axis(ax):
                 bridge_paper_indices.add(idx)
                 if ":" in stripped_ax and stripped_ax.split(":", 1)[1].strip():
@@ -1058,7 +1070,13 @@ def audit_corpus_diversity(
         for asm in _dedup_ci(_as_str_list(p.get("matched_assumptions"))):
             assumption_counts[asm.lower()] += 1
 
-        time_counts[p.get("time_bucket") or "unknown"] += 1
+        tb = p.get("time_bucket") or "unknown"
+        time_counts[tb] += 1
+        if tb == "foundational":
+            trajectory_indices.add(idx)
+        yr_val = _safe_int(p.get("year"))
+        if yr_val is not None and 1900 <= yr_val <= 2100:
+            years_seen.append(yr_val)
         for src in (_as_str_list(p.get("sources")) or ["manual"]):
             source_counts[src] += 1
         st = _norm_source_type(p.get("source_type"), default="paper")
@@ -1074,6 +1092,7 @@ def audit_corpus_diversity(
     total = len(papers)
     non_paper_sources = sum(v for k, v in source_type_counts.items() if k != "paper")
     paper_sources = source_type_counts.get("paper", 0)
+    era_span_years = (max(years_seen) - min(years_seen)) if len(years_seen) >= 2 else 0
 
     clustering_stage = mode
     if mode == "scoop_check":
@@ -1145,8 +1164,14 @@ def audit_corpus_diversity(
             )
         if time_counts.get("bleeding_edge", 0) < 3:
             warnings.append(f"Scoop risk: only {time_counts.get('bleeding_edge', 0)} bleeding-edge source(s) from the last 0-1 years.")
-        if time_counts.get("foundational", 0) < 1:
-            warnings.append("Missing foundational grounding: 0 sources >=4 years old found (use --snowball-top or classic queries to avoid reinventing prior work).")
+        if time_counts.get("foundational", 0) < 2:
+            warnings.append(
+                f"Shallow historical trajectory: only {time_counts.get('foundational', 0)} foundational source(s) (>=4 years old) found (target >=2 classics/retrospectives via probe:trajectory or --snowball-top to reconstruct multi-era field evolution)."
+            )
+        if total >= 10 and era_span_years < 4:
+            warnings.append(
+                f"Narrow time horizon (era_span_years={era_span_years} < 4): span multiple eras (>=4 years) via probe:trajectory and classic snowballs so ideation reasons from field evolution rather than recent-arXiv-only snapshots."
+            )
     elif mode == "emergent_basins":
         if not emergent_basin_sets:
             warnings.append(
@@ -1230,6 +1255,8 @@ def audit_corpus_diversity(
         "emergent_basin_counts": {k: len(v) for k, v in emergent_basin_sets.items()},
         "raw_named_basins": len(active_sets),
         "bridge_papers": len(bridge_paper_indices),
+        "trajectory_sources": len(trajectory_indices),
+        "era_span_years": era_span_years,
         "concept_primitives_covered": len(concept_counts),
         "concept_counts": dict(concept_counts),
         "target_assumptions_covered": len(assumption_counts),
@@ -1261,7 +1288,7 @@ def render_markdown_table(papers: List[Dict[str, Any]], report: Dict[str, Any], 
         f"# Literature & Frontier Harvest Summary ({report['mode']} | {cstage})",
         "",
         f"- **Total unique sources:** {report['total_unique_papers']} (papers={report.get('paper_sources', report['total_unique_papers'])}, blogs/reports/other={report.get('non_paper_sources', 0)}) | **{eff_label}:** {report['distinct_basins']} | **Concept primitives:** {report.get('concept_primitives_covered', 0)} | **Bridge:** {report.get('bridge_papers', 0)}",
-        f"- **Source types:** {report.get('source_type_counts', {})} | **Time buckets:** {report['time_buckets']}",
+        f"- **Source types:** {report.get('source_type_counts', {})} | **Time buckets:** {report['time_buckets']} | **Era span:** {report.get('era_span_years', 0)} yrs (trajectory sources={report.get('trajectory_sources', 0)})",
         f"- **Critical/negative stance:** {report['critical_or_negative_papers']} | **Code/benchmark hints:** {report['code_or_benchmark_hint_papers']}",
     ]
     if report["warnings"]:
@@ -1369,6 +1396,7 @@ def _load_extra_sources(extra_paths: List[str]) -> List[Dict[str, Any]]:
                 "matched_concepts": concepts,
                 "matched_assumptions": assumptions,
                 "emergent_basins": emergent_basins,
+                "paradigm_era": str(item.get("paradigm_era") or item.get("era") or "").strip() or None,
                 "full_text_read": _parse_bool(item.get("full_text_read", False)),
                 "is_critical_or_negative": _parse_bool(item.get("is_critical_or_negative", False)),
             })

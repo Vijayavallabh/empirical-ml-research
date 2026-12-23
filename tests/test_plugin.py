@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "3.16.0"
+EXPECTED_VERSION = "4.0.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -796,6 +796,81 @@ class TestHypothesisValidator(unittest.TestCase):
         self.assertIn("resource_estimate must be a JSON object", errs_lb)
         self.assertIn("duplicate", warns_lb)
         self.assertIn("timeline_days", warns_lb)
+
+    def test_v400_field_evolution_trajectory_method_blinded_and_mashup_guards(self):
+        # 1. Missing field_evolution_audit, evolutionary_role, and era_axiom_or_bottleneck hard-error on main_spotlight_oral
+        miss_fe = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del miss_fe["field_evolution_audit"]
+        del miss_fe["hypotheses"][0]["evolutionary_role"]
+        del miss_fe["hypotheses"][0]["era_axiom_or_bottleneck"]
+        res_mfe = self._run(miss_fe, ["--json"])
+        self.assertEqual(res_mfe.returncode, 1)
+        errs_mfe = " | ".join(json.loads(res_mfe.stdout)["errors"])
+        self.assertIn("field_evolution_audit is required", errs_mfe)
+        self.assertIn("missing 'evolutionary_role'", errs_mfe)
+        self.assertIn("missing 'era_axiom_or_bottleneck'", errs_mfe)
+
+        # Workshop oral warns (does not hard-error) on missing field_evolution_audit when evolutionary_role & era_axiom_or_bottleneck are present
+        ws_fe = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        del ws_fe["field_evolution_audit"]
+        ws_fe["target_track"] = "workshop_oral"
+        ws_fe["workshop_justification"] = "Targeting an explicit workshop oral on controlled inference diagnostics."
+        ws_fe["sac_review_audit"]["verdict"] = "WORKSHOP ORAL CONTENDER — READY TO TEST"
+        res_wsfe = self._run(ws_fe, ["--json"])
+        self.assertEqual(res_wsfe.returncode, 0, res_wsfe.stdout)
+        self.assertTrue(any("field_evolution_audit is missing" in w for w in json.loads(res_wsfe.stdout)["warnings"]))
+
+        # 2. Invalid evolutionary_role, <2 eras, empty core_problem_physics, non-bool method_blinded, and recent-paper mashup smell
+        bad_fe = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad_fe["field_evolution_audit"] = {
+            "core_problem_physics": "   ",
+            "paradigm_arc": ["Only one era"],
+            "bitter_lesson_survivors": "",
+            "unspoken_era1_axioms": [],
+            "method_blinded_ideation_used": "yes",
+        }
+        bad_fe["hypotheses"][0]["evolutionary_role"] = "paper_remix"
+        bad_fe["hypotheses"][0]["era_axiom_or_bottleneck"] = "Combines 5 recent papers to address future work of recent benchmarks."
+        res_bfe = self._run(bad_fe, ["--json"])
+        self.assertEqual(res_bfe.returncode, 1)
+        rep_bfe = json.loads(res_bfe.stdout)
+        errs_bfe = " | ".join(rep_bfe["errors"])
+        warns_bfe = " | ".join(rep_bfe["warnings"])
+        self.assertIn("core_problem_physics is missing or empty", errs_bfe)
+        self.assertIn("paradigm_arc must document >=2 distinct historical eras", errs_bfe)
+        self.assertIn("bitter_lesson_survivors is missing or empty", errs_bfe)
+        self.assertIn("unspoken_era1_axioms must be a non-empty list", errs_bfe)
+        self.assertIn("method_blinded_ideation_used must be a boolean", errs_bfe)
+        self.assertIn("evolutionary_role='paper_remix' invalid", errs_bfe)
+        self.assertIn("recent-paper recombination", warns_bfe)
+
+        # 3. method_blinded_ideation_used=false and 2-era arc emit warnings on main_spotlight_oral; Stage-3 without natural_progression/paradigm_shift warns
+        warn_fe = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        warn_fe["field_evolution_audit"]["method_blinded_ideation_used"] = False
+        warn_fe["field_evolution_audit"]["paradigm_arc"] = warn_fe["field_evolution_audit"]["paradigm_arc"][:2]
+        res_wfe = self._run(warn_fe, ["--json"])
+        self.assertEqual(res_wfe.returncode, 0, res_wfe.stdout)
+        warns_wfe = " | ".join(json.loads(res_wfe.stdout)["warnings"])
+        self.assertIn("method_blinded_ideation_used=false", warns_wfe)
+        self.assertIn("lists fewer than 3 eras", warns_wfe)
+
+        # 4. unspoken_era_axiom blocked when re-assuming falsified_assumptions; missing/empty trajectory_update on Round >= 2
+        nr_bad = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        nr_bad["hypotheses"][0]["first_principles_assumptions"][2]["assumption"] = (
+            "Unverified peer deliberation extracts independent error cancellation beyond matched-dollar sampling"
+        )
+        nr_bad["iteration_context"]["trajectory_update"] = "   "
+        res_nrb = self._run(nr_bad, ["--json"])
+        self.assertEqual(res_nrb.returncode, 1)
+        errs_nrb = " | ".join(json.loads(res_nrb.stdout)["errors"])
+        self.assertIn("marks previously falsified assumption", errs_nrb)
+        self.assertIn("trajectory_update cannot be empty", errs_nrb)
+
+        nr_warn = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        del nr_warn["iteration_context"]["trajectory_update"]
+        res_nrw = self._run(nr_warn, ["--json"])
+        self.assertEqual(res_nrw.returncode, 0, res_nrw.stdout)
+        self.assertTrue(any("trajectory_update is missing" in w for w in json.loads(res_nrw.stdout)["warnings"]))
 
 
 class TestResultsAuditor(unittest.TestCase):
@@ -1775,6 +1850,52 @@ class TestLitHarvester(unittest.TestCase):
         self.assertIn("`lever_alpha`", md_eb)
         self.assertIn("https://example.org/a%7Cb", md_eb)
         self.assertNotIn("``", md_eb)
+
+    def test_v400_lit_harvest_longitudinal_trajectory_and_era_span(self):
+        mod = _load_module("lit_harvest_v400", LIT_HARVEST)
+        cur_yr = datetime.date.today().year
+
+        # 1. Recent-only wide_scan (era_span < 4, foundational < 2) MUST trigger longitudinal trajectory warnings!
+        recent_only = [
+            {
+                "title": f"Recent Only Arxiv Paper Number {i}",
+                "url": f"https://example.org/r/{i}",
+                "source_type": "blog" if i == 0 else "paper",
+                "year": cur_yr if i % 2 == 0 else cur_yr - 1,
+                "abstract": "Fails to beat baseline." if i < 4 else "Empirical study.",
+                "matched_axes": [["probe:landscape", "probe:critique", "probe:reports_blogs"][i % 3]],
+                "matched_concepts": [f"concept_{i % 2}"],
+            }
+            for i in range(32)
+        ]
+        rep_ro = mod.audit_corpus_diversity(mod.merge_and_deduplicate(recent_only, current_year=cur_yr), mode="wide_scan")
+        self.assertLess(rep_ro["era_span_years"], 4)
+        self.assertTrue(any("Shallow historical trajectory" in w for w in rep_ro["warnings"]))
+        self.assertTrue(any("Narrow time horizon" in w for w in rep_ro["warnings"]))
+
+        # 2. Multi-era wide_scan with probe:trajectory + >=2 foundational + >=4 yr span passes cleanly & renders Era span
+        multi_era = []
+        for i in range(32):
+            yr = cur_yr - 6 if i < 6 else (cur_yr - 2 if i < 16 else cur_yr)
+            ax = "probe:trajectory" if i < 6 else ["probe:landscape", "probe:critique", "probe:reports_blogs"][i % 3]
+            multi_era.append({
+                "title": f"Multi Era Source Number {i} Analysis",
+                "url": f"https://example.org/me/{i}",
+                "source_type": "blog" if ax == "probe:reports_blogs" else "paper",
+                "year": yr,
+                "paradigm_era": "Era 1" if i < 6 else "Era 3",
+                "abstract": "Fails to beat baseline." if i % 5 == 0 else "Empirical study.",
+                "matched_axes": [ax],
+                "matched_concepts": [f"concept_prim_{i % 3}"],
+            })
+        merged_me = mod.merge_and_deduplicate(multi_era, current_year=cur_yr)
+        rep_me = mod.audit_corpus_diversity(merged_me, mode="wide_scan")
+        self.assertEqual(rep_me["era_span_years"], 6)
+        self.assertGreaterEqual(rep_me["trajectory_sources"], 6)
+        self.assertEqual(rep_me["warnings"], [])
+        self.assertEqual(next(p for p in merged_me if p["year"] == cur_yr - 6)["paradigm_era"], "Era 1")
+        md_me = mod.render_markdown_table(merged_me, rep_me, limit=5)
+        self.assertIn("**Era span:** 6 yrs", md_me)
 
 
 if __name__ == "__main__":

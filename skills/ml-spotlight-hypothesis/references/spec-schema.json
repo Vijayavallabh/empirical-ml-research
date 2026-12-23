@@ -29,6 +29,19 @@
       "LLM self-correction without external feedback fails"
     ]
   },
+  "field_evolution_audit": {
+    "core_problem_physics": "Extracting reliable latent solutions under correlated estimator error across finite inference compute without an external ground-truth oracle.",
+    "paradigm_arc": [
+      "Era 1 (Single-pass prompting and sampling): bottlenecked by single-trajectory stochastic variance on multi-step reasoning.",
+      "Era 2 (Multi-agent debate and persona reflection): patched single-shot variance with iterative peer dialogue, introducing correlated error amplification and hidden token inflation.",
+      "Era 3 (Present saturation): test-time spend scales rapidly across frontier models while unverified peer deliberation plateaus against matched-dollar independent sampling."
+    ],
+    "bitter_lesson_survivors": "Matched-compute parallel sampling and verifiable external execution signals compound across model generations, whereas hand-crafted persona prompts and heuristic reflection rubrics decay.",
+    "unspoken_era1_axioms": [
+      "Natural-language peer deliberation between identical-checkpoint replicas behaves like independent statistical error cancellation even without an external oracle."
+    ],
+    "method_blinded_ideation_used": true
+  },
   "devils_advocate_audit": {
     "round": 1,
     "fresh_subagent_used": true,
@@ -45,15 +58,15 @@
     "da_adjudication": "OVERRULED — both SAC chairs (Novelty/Distillation and Rigor/Baselines) independently verified that the dollar- and turn-matched dummy reflection control and identical sandbox harness close formatting and reflection-turn confounds."
   },
   "subagent_coverage_audit": {
-    "parallel_scouts_spawned": 22,
-    "parallel_ideators_spawned": 5,
+    "parallel_scouts_spawned": 23,
+    "parallel_ideators_spawned": 6,
     "parallel_da_panel_size": 3,
     "parallel_sac_panel_size": 2,
     "subagent_roles_summary": [
-      "Stage 1: 6 parallel EXPLORATORY_LENS_SCOUT subagents (unanchored retrieval lenses across papers + grey-lit, zero pre-baked basins)",
-      "Stage 2: bottom-up emergent basin clustering (--mode emergent_basins) + 5 parallel FULL_TEXT_DIGEST_READERs + 4 dynamic BRIDGE_DONOR/grey-lit scouts",
-      "Stage 3: 5 strictly isolated ml-basin-ideator subagents (1 per emergent basin + 1 verified bridge + 1 mundane confounder)",
-      "Stage 4: 4 scoop scouts + 1 scoop-digest reader -> 2 EXECUTION_GROUNDING_VERIFIER scouts -> 3 parallel PRE_RUN_RED_TEAM DAs -> 2 parallel unanimous SAC chairs"
+      "Stage 1: 1 FIELD_EVOLUTION_HISTORIAN (probe:trajectory) + 6 parallel EXPLORATORY_LENS_SCOUT subagents across multi-era papers + grey-lit (zero pre-baked basins)",
+      "Stage 2: bottom-up emergent basin clustering (--mode emergent_basins) + 5 parallel FULL_TEXT_DIGEST_READERs -> field_model.md + 4 unconstrained cross-disciplinary BRIDGE_DONOR/grey-lit scouts",
+      "Stage 3: 2 method-blinded ideators (TRAJECTORY_EXTRAPOLATION + PARADIGM_SHIFT on stripped field_model.md) + 4 isolated basin/bridge/mundane ideators",
+      "Stage 4: 4 scoop + historical dead-end scouts + 1 digest reader -> 2 EXECUTION_GROUNDING_VERIFIER scouts -> 3 parallel PRE_RUN_RED_TEAM DAs -> 2 parallel unanimous SAC chairs"
     ]
   },
   "user_resources": {
@@ -76,6 +89,8 @@
       "basin": "agent_coordination",
       "concept_primitive": "correlated replica error amplification without external oracle",
       "archetype": "consensus_refutation",
+      "evolutionary_role": "foundational_diagnostic",
+      "era_axiom_or_bottleneck": "Era-2 multi-agent debate assumes peer dialogue between identical-checkpoint replicas yields independent error cancellation without an external ground-truth oracle.",
       "first_principles_assumptions": [
         {
           "id": "A1",
@@ -86,7 +101,7 @@
         {
           "id": "A2",
           "assumption": "Peer natural-language deliberation without an external verification signal cannot break correlated base-model errors at matched inference spend.",
-          "kind": "untested_linchpin",
+          "kind": "unspoken_era_axiom",
           "if_false": "Unverified peer deliberation genuinely extracts latent reasoning gains beyond token scaling, refuting H1."
         },
         {

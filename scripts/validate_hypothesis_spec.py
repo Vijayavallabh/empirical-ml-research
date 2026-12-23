@@ -57,7 +57,24 @@ VALID_ASSUMPTION_KINDS = {
     "verified",
     "untested_linchpin",
     "fragile_convention",
+    "unspoken_era_axiom",
 }
+
+VALID_EVOLUTIONARY_ROLES = {
+    "natural_progression",
+    "paradigm_shift",
+    "foundational_diagnostic",
+}
+
+PAPER_MASHUP_PATTERNS = [
+    (
+        r"\bcombin(?:e|es|ing)\s+(?:the\s+)?(?:(?:(?:\d+|several|multiple)\s+)?(?:latest|recent|new)\s+|(?:\d+|several|multiple)\s+)(?:papers?|methods?|techniques?|approaches?)\b",
+        "recent-paper recombination",
+    ),
+    (r"\bfuture\s+work\s+of\b|\baddress(?:es|ing)?\s+(?:a\s+)?limitation\s+(?:in|of)\s+recent\b", "reactive future-work gap"),
+    (r"\bextend(?:s|ing)?\s+(?:recent|latest)\s+(?:papers?|work)\b|\bbuilding\s+on\s+(?:the\s+)?(?:latest|recent)\s+papers?\b", "recent-paper extension framing"),
+    (r"\bfus(?:e|es|ing)\s+\S+\s+(?:and|with)\s+\S+\s+(?:from|of)\s+recent\b", "method fusion mashup"),
+]
 
 VALID_ITERATION_OUTCOMES = {
     "strong_support",
@@ -610,6 +627,19 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
             else:
                 _check_placeholders("iteration_context.key_lesson", lesson, errors)
 
+            if "trajectory_update" in iter_ctx and iter_ctx["trajectory_update"] is not None:
+                tu = _scalar_str(iter_ctx.get("trajectory_update"), "iteration_context.trajectory_update", errors)
+                if not tu:
+                    errors.append("iteration_context.trajectory_update cannot be empty; state how Round k updated field_model.md.")
+                else:
+                    _check_placeholders("iteration_context.trajectory_update", tu, errors)
+                    if len(tu.split()) < 4:
+                        warnings.append("iteration_context.trajectory_update is too terse (<4 words); document how this outcome shifts the field trajectory or Era-1 axioms.")
+            elif has_experiment and rnd is not None and rnd >= 2:
+                warnings.append(
+                    "iteration_context.trajectory_update is missing; record how Round k's empirical outcome updates field_model.md (Core Problem Physics, Bitter-Lesson ledger, or Era-1 axioms)."
+                )
+
             if "parent_hypothesis" in iter_ctx and iter_ctx["parent_hypothesis"] is not None:
                 ph = _text(iter_ctx.get("parent_hypothesis"))
                 if not ph:
@@ -756,6 +786,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
             has_mundane = False
             non_mundane_count = 0
             cross_domain_count = 0
+            evolutionary_roles_seen: List[str] = []
 
             for idx, h in enumerate(hypotheses, start=1):
                 if not isinstance(h, dict):
@@ -797,12 +828,57 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     errors.append(f"{hid}: missing mechanistic explanation ('mechanism').")
 
                 pivot_on_parent_ok = False
+                evo_role = ""
                 if not is_mundane:
                     arch = _text(h.get("archetype")).lower()
                     if not arch:
                         warnings.append(f"{hid}: missing 'archetype' (choose from {sorted(VALID_ARCHETYPES)}).")
                     elif arch not in VALID_ARCHETYPES:
                         warnings.append(f"{hid}: unrecognized archetype '{arch}'; expected one of {sorted(VALID_ARCHETYPES)}.")
+
+                    raw_evo = h.get("evolutionary_role")
+                    if raw_evo is None:
+                        if has_experiment:
+                            errors.append(
+                                f"{hid}: missing 'evolutionary_role'; classify as one of {sorted(VALID_EVOLUTIONARY_ROLES)} grounded in field_model.md (never a recent-paper mashup)."
+                            )
+                        else:
+                            warnings.append(
+                                f"{hid}: missing 'evolutionary_role' ({sorted(VALID_EVOLUTIONARY_ROLES)})."
+                            )
+                    else:
+                        evo_role = _scalar_str(raw_evo, f"{hid}.evolutionary_role", errors).lower()
+                        if isinstance(raw_evo, str) and not evo_role:
+                            errors.append(f"{hid}.evolutionary_role cannot be empty; expected one of {sorted(VALID_EVOLUTIONARY_ROLES)}.")
+                        elif evo_role and evo_role not in VALID_EVOLUTIONARY_ROLES:
+                            errors.append(f"{hid}.evolutionary_role='{raw_evo}' invalid; expected one of {sorted(VALID_EVOLUTIONARY_ROLES)}.")
+                        elif evo_role:
+                            evolutionary_roles_seen.append(evo_role)
+
+                    raw_era_ax = h.get("era_axiom_or_bottleneck")
+                    if raw_era_ax is None:
+                        if has_experiment:
+                            errors.append(
+                                f"{hid}: missing 'era_axiom_or_bottleneck'; name the specific historical trajectory bottleneck, Bitter-Lesson crutch, or unspoken Era-1 axiom this hypothesis resolves."
+                            )
+                        else:
+                            warnings.append(
+                                f"{hid}: missing 'era_axiom_or_bottleneck' tying the candidate to field_model.md."
+                            )
+                    else:
+                        era_ax = _scalar_str(raw_era_ax, f"{hid}.era_axiom_or_bottleneck", errors)
+                        if isinstance(raw_era_ax, str) and not era_ax:
+                            errors.append(f"{hid}.era_axiom_or_bottleneck cannot be empty.")
+                        elif era_ax:
+                            _check_placeholders(f"{hid}.era_axiom_or_bottleneck", era_ax, errors)
+                            if len(era_ax.split()) < 4:
+                                warnings.append(f"{hid}.era_axiom_or_bottleneck is too terse (<4 words); state the exact historical bottleneck or unspoken Era-1 axiom.")
+                            for mpat, mlabel in PAPER_MASHUP_PATTERNS:
+                                if re.search(mpat, era_ax, re.I):
+                                    warnings.append(
+                                        f"{hid}.era_axiom_or_bottleneck shows {mlabel} smell; ground in field trajectory or Era-1 axioms rather than recombining recent papers."
+                                    )
+                                    break
 
                     raw_basin = h.get("basin")
                     if raw_basin is not None and not isinstance(raw_basin, str):
@@ -1029,9 +1105,9 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 )
                             else:
                                 valid_kinds_seen.append(a_kind)
-                                if a_kind in ("untested_linchpin", "fragile_convention") and aid:
+                                if a_kind in ("untested_linchpin", "fragile_convention", "unspoken_era_axiom") and aid:
                                     all_testable_assumption_ids.add(aid.lower())
-                                if a_kind in ("invariant", "verified", "untested_linchpin") and a_text and falsified_assumptions and not pivot_on_parent_ok:
+                                if a_kind in ("invariant", "verified", "untested_linchpin", "unspoken_era_axiom") and a_text and falsified_assumptions and not pivot_on_parent_ok:
                                     a_toks = _content_tokens(a_text)
                                     for fa_raw, fa_toks in falsified_assumptions:
                                         jacc_fa = _jaccard(a_toks, fa_toks)
@@ -1048,9 +1124,9 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 errors.append(f"{hid}.first_principles_assumptions[{a_idx - 1}].if_false is missing or empty.")
                             else:
                                 _check_placeholders(f"{hid}.first_principles_assumptions[{a_idx - 1}].if_false", a_if, errors)
-                        if len(valid_kinds_seen) >= 2 and not any(k in ("untested_linchpin", "fragile_convention") for k in valid_kinds_seen):
+                        if len(valid_kinds_seen) >= 2 and not any(k in ("untested_linchpin", "fragile_convention", "unspoken_era_axiom") for k in valid_kinds_seen):
                             msg_linch = (
-                                f"{hid}.first_principles_assumptions marks every assumption as invariant/verified; identify the explicit 'untested_linchpin' or 'fragile_convention' whose test exposes a Spotlight/Oral gap."
+                                f"{hid}.first_principles_assumptions marks every assumption as invariant/verified; identify the explicit 'untested_linchpin', 'fragile_convention', or 'unspoken_era_axiom' whose test exposes a Spotlight/Oral gap."
                             )
                             if has_experiment:
                                 errors.append(msg_linch)
@@ -1114,6 +1190,12 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                                 f"{hid}: niche/patchwork local-minimum smell ({nlabel}); check whether a human researcher would dismiss this as overly niche."
                             )
                             break
+                    for mpat, mlabel in PAPER_MASHUP_PATTERNS:
+                        if not is_refuting_pitch and re.search(mpat, f"{name} {hallway} {pitch} {mech}", re.I):
+                            warnings.append(
+                                f"{hid}: recent-paper mashup smell ({mlabel}); derive from field_model.md trajectory or unspoken Era-1 axioms rather than combining recent papers."
+                            )
+                            break
 
                 if not isinstance(preds, dict) or not preds:
                     errors.append(
@@ -1173,6 +1255,10 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 if non_mundane_count >= 3 and cross_domain_count == 0:
                     warnings.append(
                         "Variation lock-in risk: Stage-3 portfolio has 0 cross-domain synthesis candidates (cross_domain_bridge or cross_paradigm_unification); consider importing a verified donor-field mechanism from Stage-2 bridge harvest if one transfers cleanly."
+                    )
+                if evolutionary_roles_seen and not any(r in ("natural_progression", "paradigm_shift") for r in evolutionary_roles_seen):
+                    warnings.append(
+                        "Field-trajectory risk: Stage-3 portfolio has 0 'natural_progression' or 'paradigm_shift' candidates; include method-blinded TRAJECTORY_EXTRAPOLATION / PARADIGM_SHIFT ideation from field_model.md."
                     )
 
             if valid_hyps and not has_mundane:
@@ -1277,12 +1363,12 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     allow_refutation_inversion=any_pivot_on_parent_ok,
                 )
 
-            # Bind first_experiment explicitly to >=1 untested_linchpin / fragile_convention assumption ID
+            # Bind first_experiment explicitly to >=1 untested_linchpin / fragile_convention / unspoken_era_axiom assumption ID
             raw_tids = exp.get("target_assumption_ids")
             if raw_tids is None:
                 if any_hypothesis_has_assumptions:
                     errors.append(
-                        "first_experiment.target_assumption_ids is required: list the exact untested_linchpin/fragile_convention assumption ID(s) (e.g., ['A2']) this test directly falsifies."
+                        "first_experiment.target_assumption_ids is required: list the exact untested_linchpin, fragile_convention, or unspoken_era_axiom ID(s) (e.g., ['A2']) this test directly falsifies."
                     )
             elif not isinstance(raw_tids, list) or not raw_tids or any(not isinstance(t, str) or not t.strip() for t in raw_tids):
                 errors.append("first_experiment.target_assumption_ids must be a non-empty list of assumption ID strings.")
@@ -1296,7 +1382,7 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                     seen_tids.add(t_low)
                     if all_testable_assumption_ids and t_low not in all_testable_assumption_ids:
                         errors.append(
-                            f"first_experiment.target_assumption_ids references '{tid}', which is not an untested_linchpin or fragile_convention ID in hypotheses[*].first_principles_assumptions ({sorted(all_testable_assumption_ids)})."
+                            f"first_experiment.target_assumption_ids references '{tid}', which is not an untested_linchpin, fragile_convention, or unspoken_era_axiom ID in hypotheses[*].first_principles_assumptions ({sorted(all_testable_assumption_ids)})."
                         )
 
             # Disjoint split hygiene check (evaluation_split_id is REQUIRED on test specs; reject empty/punctuation-only!)
@@ -1684,6 +1770,71 @@ def validate_spec(spec: Any) -> Tuple[List[str], List[str]]:
                 warnings.append(
                     "lit_review_audit.scoop_check_queries has fewer than 2 distinct queries; include both direct mechanism queries and brand-free concept-space/inverse-claim queries."
                 )
+
+    # 4b. Field-Evolution & Longitudinal Trajectory Audit ('field_evolution_audit' — anti-5-paper-mashup enforcement)
+    fe_audit = spec.get("field_evolution_audit")
+    if fe_audit is None:
+        if has_experiment:
+            if track == "main_spotlight_oral":
+                errors.append(
+                    "field_evolution_audit is required on main_spotlight_oral test specs: reconstruct core_problem_physics, multi-era paradigm_arc, bitter_lesson_survivors, unspoken_era1_axioms, and method_blinded_ideation_used in field_model.md before ideating."
+                )
+            else:
+                warnings.append(
+                    "field_evolution_audit is missing: document the field's core_problem_physics, paradigm_arc, bitter_lesson_survivors, and unspoken_era1_axioms from field_model.md."
+                )
+    elif not isinstance(fe_audit, dict):
+        errors.append("'field_evolution_audit' must be a JSON object.")
+    else:
+        cpp = _scalar_str(fe_audit.get("core_problem_physics"), "field_evolution_audit.core_problem_physics", errors) if fe_audit.get("core_problem_physics") is not None else ""
+        if not cpp:
+            if fe_audit.get("core_problem_physics") is None or isinstance(fe_audit.get("core_problem_physics"), str):
+                errors.append("field_evolution_audit.core_problem_physics is missing or empty; state the domain-free mathematical/computational problem physics.")
+        else:
+            _check_placeholders("field_evolution_audit.core_problem_physics", cpp, errors)
+            if len(cpp.split()) < 5:
+                warnings.append("field_evolution_audit.core_problem_physics is too terse (<5 words); describe the underlying problem physics stripped of method names.")
+
+        parc = fe_audit.get("paradigm_arc")
+        if parc is None:
+            errors.append("field_evolution_audit.paradigm_arc is missing; list >=2 distinct historical eras (what bottleneck broke each era and what crutch replaced it).")
+        elif not isinstance(parc, list) or any(not isinstance(e, str) or not e.strip() for e in parc):
+            errors.append("field_evolution_audit.paradigm_arc must be a list of non-empty era description strings.")
+        else:
+            for e in parc:
+                _check_placeholders("field_evolution_audit.paradigm_arc", e, errors)
+            uniq_eras = {_norm_key(e) for e in parc if e.strip()}
+            if len(uniq_eras) < 2:
+                errors.append("field_evolution_audit.paradigm_arc must document >=2 distinct historical eras to ground field trajectory.")
+            elif has_experiment and track == "main_spotlight_oral" and len(uniq_eras) < 3:
+                warnings.append("field_evolution_audit.paradigm_arc lists fewer than 3 eras; trace Era 1 -> Era 2 -> Present saturation for stronger longitudinal grounding.")
+
+        bls = _scalar_str(fe_audit.get("bitter_lesson_survivors"), "field_evolution_audit.bitter_lesson_survivors", errors) if fe_audit.get("bitter_lesson_survivors") is not None else ""
+        if not bls:
+            if fe_audit.get("bitter_lesson_survivors") is None or isinstance(fe_audit.get("bitter_lesson_survivors"), str):
+                errors.append("field_evolution_audit.bitter_lesson_survivors is missing or empty; identify which heuristics died under scaling vs. which general principles compounded.")
+        else:
+            _check_placeholders("field_evolution_audit.bitter_lesson_survivors", bls, errors)
+
+        uaxioms = fe_audit.get("unspoken_era1_axioms")
+        if uaxioms is None:
+            errors.append("field_evolution_audit.unspoken_era1_axioms is missing; list >=1 bedrock inherited assumption that recent papers rarely state or question.")
+        elif not isinstance(uaxioms, list) or not uaxioms or any(not isinstance(a, str) or not a.strip() for a in uaxioms):
+            errors.append("field_evolution_audit.unspoken_era1_axioms must be a non-empty list of non-empty strings.")
+        else:
+            for a in uaxioms:
+                _check_placeholders("field_evolution_audit.unspoken_era1_axioms", a, errors)
+
+        raw_mb = fe_audit.get("method_blinded_ideation_used")
+        if raw_mb is None:
+            if has_experiment and track == "main_spotlight_oral":
+                errors.append("field_evolution_audit.method_blinded_ideation_used is required (true/false) on main_spotlight_oral test specs.")
+        elif not isinstance(raw_mb, bool):
+            errors.append(f"field_evolution_audit.method_blinded_ideation_used must be a boolean, got {raw_mb!r}.")
+        elif raw_mb is False and has_experiment and track == "main_spotlight_oral":
+            warnings.append(
+                "field_evolution_audit.method_blinded_ideation_used=false: spawn method-blinded TRAJECTORY_EXTRAPOLATION / PARADIGM_SHIFT ideators on stripped field_model.md to prevent recent-paper mashup drift."
+            )
 
     # 5. Fresh-subagent Devil's Advocate audit (mandatory on ALL test specs: main AND workshop)
     da_panel_size: Optional[int] = None

@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "description": "Brutally honest, anti-drift empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral research (and explicit Workshop Orals): 100% dynamic bottom-up corpus discovery, parallel read-only subagent swarms across papers and grey literature, first-principles assumption decomposition, crisp title distillation, and anti-tunneling post-result iteration.",
-  "version": "3.16.0",
+  "description": "Brutally honest, field-evolution & first-principles empirical ML & AI-agent hypothesis engine for NeurIPS, ICLR, and ICML Spotlight/Oral research (and explicit Workshop Orals): reconstructs multi-era field trajectories and unspoken Era-1 axioms (zero pre-baked basins), ideates method-blinded from core physics and diverse cross-disciplinary concepts, stress-tests via reality/dead-end anvils and parallel DA/SAC panels, and runs anti-tunneling post-result iteration.",
+  "version": "4.0.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
@@ -11,8 +11,8 @@
   "homepage": "https://github.com/Vijayavallabh/empirical-ml-research",
   "repository": "https://github.com/Vijayavallabh/empirical-ml-research",
   "suggestedPrompts": [
-    "Here are my broad interest areas and ground-truth resources—run an unanchored concept-space harvest across papers and grey literature (zero pre-baked basins), discover emergent basins bottom-up, ideate in isolated parallel threads, ground live splits, and clear parallel DA + unanimous 2-chair SAC panels for a Spotlight/Oral spec.json",
-    "My candidate batch feels like local variations or a niche local minimum—spawn a fresh parallel Devil's Advocate autopsy, retire the dead basin and concept primitive, and jump to an untouched emergent basin or distant-field structural bridge",
-    "Here are the raw results and error slices from my experiment—audit exact Welch df/Holm stats, survivorship, and spend parity, enforce the 2-round brake, run parallel DA + unanimous SAC panels, update hypothesis_ledger.md, and propose the best Round k+1 move on a disjoint split"
+    "Here are my broad interest areas and ground-truth resources—reconstruct the multi-era field trajectory and unspoken Era-1 axioms (field_model.md, zero pre-baked basins), run method-blinded trajectory/paradigm-shift ideation using diverse cross-disciplinary concepts, stress-test against recent scoops and historical dead ends, and clear parallel DA + unanimous SAC panels for a Spotlight/Oral spec.json",
+    "My candidate batch feels like a 5-paper mashup or niche local minimum—spawn a fresh parallel Devil's Advocate autopsy, retire the dead basin and concept primitive, update field_model.md, and run method-blinded paradigm-shift / trajectory-extrapolation jumps",
+    "Here are the raw results and error slices from my experiment—audit exact Welch df/Holm stats and survivorship, update field_model.md (trajectory_update) and hypothesis_ledger.md, enforce the 2-round brake, run parallel DA + unanimous SAC panels, and propose the best Round k+1 move on a disjoint split"
   ]
 }

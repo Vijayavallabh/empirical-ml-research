@@ -12,13 +12,25 @@ Treat user-stated compute, disk, API keys/USD caps, and timeline as ground truth
 - **Bisociation ≠ Frankenstein:** Reject same-subfield `"bolt X + Y"` remixes, 4-adjective stacks (`X-aware Y-gated Z`), and micro-percentile slices. Welcome structural bridges from unrelated fields that **delete** complexity (e.g., OS virtual-memory paging → PagedAttention; Psychometrics IRT → benchmark calibration; Control Lyapunov stability → generative policy rollouts).
 - **Niche Drift vs. Macro Question (Same Resources):** Don't tune *"entropy-gated reranking on bottom-10% medical QA"* when the same \$150 API budget can test *"At equal API dollars, does multi-agent debate ever beat single-agent best-of-N without external verification?"*—or on a single 24 GB GPU, don't stack *"dual-stage cosine-weighted augmentation on one robotics sim"* when the same budget can test *"Does domain randomization fail strictly when contact dynamics cross a rigid-body friction discontinuity?"*
 
-## 2. First-Principles Assumptions, Title Distillation & Concept-Space Search
+## 2. Longitudinal Field Model (`field_model.md`), First-Principles & Concept-Space Search
 
-Decompose every debate, gap, hypothesis, and result into **2–5 atomic assumptions** (`untested_linchpin` must be an atomic causal premise, never a `%` restatement of `H1`; `fragile_convention` states the inherited default with exact `if_false` polarity):
+Papers and blogs are **(1) instruments to reconstruct the field's deep physics and multi-era trajectory** and **(2) post-ideation reality, scoop, and historical dead-end anvils**—never raw ingredients to stitch into a 5-paper mashup. Before ideating, build **`field_model.md`** across eras (`probe:trajectory`, `era_span >= 4` yrs):
+1. **Core Problem Physics:** The domain-free mathematical/computational/physical object the field actually solves and its hard invariants/trade-offs.
+2. **Paradigm Arc (`Era 1 → Era 2 → Present`):** What wall broke each past paradigm, what crutch replaced it, and what is saturating/cracking now.
+3. **Scale & Bitter-Lesson Survival Ledger:** Which engineered heuristics died under 10× compute/data scaling vs. which general principles compounded.
+4. **Unspoken Era-1 Axioms:** Bedrock inherited premises so old that recent papers rarely state or question them.
+
+Classify every non-mundane hypothesis by its **`evolutionary_role`** (never a recent-paper remix):
+- **`natural_progression`:** Inevitable next structural step along the trajectory, or complete deletion of an obsolete Era-1/Era-2 crutch.
+- **`paradigm_shift`:** Breaks or reformulates an **`unspoken_era_axiom`** using first principles and a deep structural isomorphism from a completely unrelated discipline.
+- **`foundational_diagnostic`:** Decisive empirical falsification or measurement expose overturning a widely accepted consensus belief or benchmark foundation.
+
+Decompose field physics, debates, hypotheses, and results into **2–5 atomic assumptions** (`untested_linchpin` / `unspoken_era_axiom` must be atomic causal premises, never a `%` restatement of `H1`; `fragile_convention` states the inherited default with exact `if_false` polarity):
 - **`invariant`:** Hard math, physics, information-theoretic, or resource constraint.
 - **`verified`:** Directly backed by inspected full-text tables or audited runs.
-- **`untested_linchpin`:** Load-bearing premise whose test separates Spotlight/Oral from Poster.
+- **`untested_linchpin`:** Load-bearing premise in current debates whose test separates Spotlight/Oral from Poster.
 - **`fragile_convention`:** Inherited default/knob to **delete or invert**.
+- **`unspoken_era_axiom`:** Bedrock Era-1 premise taken for granted across recent papers—primary fuel for genuine paradigm shifts.
 
 **Title Distillation (`<=12` plain words):** Strip every `fragile_convention` and qualifier until only the core mechanism remains (e.g., *"Adaptive Multi-Persona Deliberation with Cost-Aware Reranking..."* → *"Multi-Agent Debate Fails Without External Verification"*; *"Hierarchical Physics-Aware Equivariant Graph Preconditioning..."* → *"Symmetry Constraints Hurt Surrogates Near Phase Boundaries"*).
 
@@ -34,11 +46,12 @@ Decompose every debate, gap, hypothesis, and result into **2–5 atomic assumpti
 | `openreview` | OpenReview (or domain-equivalent review forums): reviews, rebuttals, rejected critiques, meta-reviews | Tag `[OPENREVIEW]`; prime fuel for critique balance and reviewer-objection anticipation. |
 | `repo_or_benchmark` | GitHub repos, benchmark issue trackers, contamination audits | Tag `[REPO]`; verify live commits, splits, and column schemas before locking `spec.json`. |
 
-## 4. Dynamic Bottom-Up Emergent Basins (Zero Static Taxonomies)
+## 4. Dynamic Bottom-Up Emergent Basins & Method-Blinded Ideation (Zero Static Taxonomies)
 
 **Never pre-invent basins or pull from preset domain tables before reading.**
-1. **Stage 1 (Unanchored Harvest):** Fan out parallel `EXPLORATORY_LENS_SCOUT`s strictly by evidence lens (`probe:landscape`, `probe:bleeding_edge`, `probe:critique`, `probe:synonym`, `probe:reports_blogs`, `probe:openreview_repos`, plus `seed:<user_phrase>`).
-2. **Stage 2 (Bottom-Up Clustering):** Group the harvested corpus around empirical citation clusters, competing causal levers, and Pro-vs-Critique fault lines. Let **names and count emerge from the corpus**, tagging `"emergent_basins": [...]` on `>=70%` of sources (multi-label when a source spans multiple levers) and verifying each cluster against 3 domain-agnostic rules via `lit_harvest.py audit-corpus --input lit_clustered.json --mode emergent_basins`: **(1)** Distinct Causal Lever, **(2)** Independent Falsification, **(3)** Empirical Separation (`Jaccard < 0.7`, merge above `0.7`).
+1. **Stage 1 (Longitudinal Unanchored Harvest):** Fan out parallel `FIELD_EVOLUTION_HISTORIAN` (`probe:trajectory`, `era_span >= 4` yrs) + `EXPLORATORY_LENS_SCOUT`s strictly by evidence lens (`probe:landscape`, `probe:bleeding_edge`, `probe:critique`, `probe:synonym`, `probe:reports_blogs`, `probe:openreview_repos`, plus `seed:<user_phrase>`).
+2. **Stage 2 (Bottom-Up Clustering + `field_model.md`):** Group the harvested corpus around empirical citation clusters, competing causal levers, and Pro-vs-Critique fault lines—situating each basin on the multi-era Paradigm Arc. Let **names and count emerge from the corpus**, tagging `"emergent_basins": [...]` on `>=70%` of sources (multi-label allowed) and verifying via `lit_harvest.py audit-corpus --input lit_clustered.json --mode emergent_basins`: **(1)** Distinct Causal Lever, **(2)** Independent Falsification, **(3)** Empirical Separation (`Jaccard < 0.7`, merge above `0.7`).
+3. **Stage 3 (Method-Blinded Firewall):** Give `TRAJECTORY_EXTRAPOLATION_SYNTHESIS` and `PARADIGM_SHIFT_SYNTHESIS` ideators **ONLY stripped `field_model.md` + diverse distant-field invariants + `user_resources`**, withholding recent-paper method recipes so ideation cannot collapse into a 5-paper mashup.
 
 ## 5. Contribution Archetypes, Resource Tiers & Track Bar
 
