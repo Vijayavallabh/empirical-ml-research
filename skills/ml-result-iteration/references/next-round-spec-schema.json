@@ -24,7 +24,8 @@
     "simplest_5line_baseline": "Standard A/B position-swapped pairwise LLM judge on raw unedited candidate responses.",
     "scaling_sensitivity_risk": "Remains relevant across stronger judges as long as preference tuning rewards thorough-looking formatting; may diminish if future judges are explicitly trained on length-counterfactual pairs.",
     "taste_anchors": [
-      "The Reversal Curse (Berglund et al.): exposed a shocking symmetry failure everyone assumed held using one ultra-clean counterfactual test."
+      "The Reversal Curse (Berglund et al.): exposed a shocking symmetry failure everyone assumed held using one ultra-clean counterfactual test.",
+      "Chinchilla (Hoffmann et al.): simple isoFLOP budget parity overturned accepted scaling wisdom with one unforgettable plot."
     ]
   },
   "lit_review_audit": {
@@ -46,7 +47,7 @@
   "devils_advocate_audit": {
     "round": 3,
     "fresh_subagent_used": true,
-    "panel_size": 2,
+    "panel_size": 4,
     "strongest_kill_argument": "Rewriting responses to matched length could drop subtle facts or alter style, and N=60 Arena pairs would have ~5% statistical power for small correlation gains.",
     "how_addressed": "Scaled Stage A to 400 disjoint Arena pairs (paired_binary human-agreement power >= 80% for +11 percentage points at Holm m=2, $16.64 <= $20 cap), added a same-length semantic-preserving paraphrase control arm, and enforced a >=98% factual-preservation spot-audit guardrail."
   },
@@ -154,8 +155,6 @@
         "deleted_complexity": "Replaces multi-rubric prompt engineering with a single length-matched counterfactual protocol",
         "donor_implied_prediction": "Predicts rank inversions concentrate in high-length-asymmetry battles and vanish once length variance is stratified out"
       },
-      "hallway_pitch": "Controlling strictly for output length flips top LLM-as-a-judge rankings and restores human alignment.",
-      "sac_significance_pitch": "Demonstrates that widely cited pairwise LLM-judge leaderboards conflate response verbosity with quality and validates a simple length-equalized calibration protocol.",
       "is_mundane_baseline": false,
       "mechanism": "Pairwise judges exhibit a systematic preference for longer answers even when factual content is held fixed; rewriting outputs to matched token budgets removes spurious rank inversions without accessing model weights.",
       "predictions": {
@@ -198,7 +197,7 @@
       "stage_a_v2"
     ],
     "one_sentence_hypothesis": "Matching candidate response lengths within 5% flips pairwise judge decisions on high-length-asymmetry battles and raises pairwise judge-to-human agreement by >= 11 percentage points across 400 disjoint Arena pairs.",
-    "conditions": "Four arms (uncontrolled judge, position-swapped baseline, same-length semantic-preserving paraphrase control, and length-matched calibrated judge) on 400 disjoint human-annotated Chatbot Arena battles using pinned judge gpt-4o-mini-2024-07-18.",
+    "conditions": "Four arms (uncontrolled judge, position-swapped baseline, same-length semantic-preserving paraphrase control, and length-matched calibrated judge) on 400 disjoint human-annotated Chatbot Arena battles using pinned judge gpt-4o-mini-2024-07-18 at temperature 0.0 (deterministic evaluation).",
     "strongest_baseline": "Standard position-swapped pairwise LLM judge with identical prompt template and pinned snapshot.",
     "baseline_compute_parity": "Matched $0.008/pair across 4 arms x 400 pairs x 1.3 retry buffer = $16.64 <= $20 Stage A cap with identical retry limits and <=10% spend variance.",
     "primary_metric": "Pairwise judge-to-human binary agreement rate and rank-flip rate (higher is better).",
@@ -206,7 +205,7 @@
     "key_control": "Semantic-preserving paraphrase control keeping original length unchanged (isolating rewrite artifacts from length equalization).",
     "popperian_implication_check": "If rewriting itself rather than length equalization shifts judge rankings, the same-length paraphrase control produces the same shift and falsifies H1.",
     "pilot_kill_test": "400-pair Stage A pilot on disjoint Arena battles capped at $20 total API spend (13.3% of $150 remaining budget).",
-    "falsification_criterion": "Length-matched calibration fails to improve pairwise human agreement by >= 11 percentage points over both position-swapped baseline and same-length paraphrase control with Bonferroni-adjusted paired bootstrap 95% CI > 0 (alpha=0.025 for m=2).",
+    "falsification_criterion": "Length-matched calibration fails to improve pairwise human agreement by >= 11 percentage points over both position-swapped baseline and same-length paraphrase control with Bonferroni-adjusted paired bootstrap 97.5% CI > 0 (alpha=0.025 for m=2).",
     "proxy_validity_check": "gpt-4o-mini displays the same RLHF verbosity slope documented in flagship judges on public Arena battles, avoiding small-model-only artifacts while keeping Stage A under $20.",
     "power_analysis": {
       "unit": "paired_binary",

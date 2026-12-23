@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Lean, scientific validator (v5.0.0) for empirical ML & AI-agent hypothesis specs.
+"""Lean, scientific validator (v5.2.0) for empirical ML & AI-agent hypothesis specs.
 
 Pure Python 3 stdlib (zero external dependencies). Enforces:
 - Ground-truth user_resources arithmetic (Stage A + Stage B <= limits; zero Stage-B double-count)
-- Pre-run exact small-sample power & MDE calculation (paired_binary, paired_items, seeds, kendall_pairs)
+- Pre-run exact noncentral-t power & MDE calculation (imported directly from audit_results_log.py)
 - 4 native ML experiment templates (paired_benchmark_ab, scaling_extrapolation, pareto_efficiency_tost, mechanistic_intervention)
-- Grand Objectives & lean problem_grounding (historical_tried, active_frontier, 5-line baseline, scaling sensitivity)
+- Grand Objectives & lean problem_grounding (historical_tried, active_frontier, taste_anchors, 5-line baseline, scaling sensitivity)
 - Unique SOTA task breakthroughs (sota_task_breakthrough) + 6 core archetypes
+- Scientific taste ("anyone could have done it, yet it was hard"): 4-Line Oral Poster Card
 - Stage-A proxy_validity_check, black-box vs. white-box hardware contradictions, Same-Test {up, down, flat} matrix
-- Fresh DA Kill-Shot Memo audit (1-2 DAs) + explicit Human Decision Gate (replacing correlated LLM-SAC veto)
+- Fresh DA Kill-Shot Memo audit (up to 4 orthogonal DAs) + explicit Human Decision Gate
 - Cause-typed anti-tunneling brake (consecutive_mechanism_falsifications >= 2 OR >=40% budget burn),
   structured failure_trace_taxonomy (20-30 coded traces), disjoint splits, and retired basin/concept guards.
 """
@@ -20,6 +21,11 @@ import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from audit_results_log import compute_power_mde as _compute_power_mde_core
 
 VALID_TRACKS = {"main_spotlight_oral", "workshop_oral"}
 VALID_ENTRY_MODES = {"broad_discovery", "fast_track_hunch", "stage_b_escalation", "post_result_iteration"}
@@ -156,9 +162,13 @@ NEGATION_WORDS = re.compile(
     re.I,
 )
 ACTION_BREAK_WORDS = re.compile(
-    r"\b(use|uses|using|extract|extracts|extracting|compute|computes|computing|train|trains|training|access|accesses|accessing|probe|probes|probing|require|requires|estimate|estimates|apply|applies)\b",
+    r"\b(use|uses|using|extract|extracts|extracting|compute|computes|computing|train|trains|training|"
+    r"access|accesses|accessing|probe|probes|probing|require|requires|requiring|estimate|estimates|estimating|"
+    r"apply|applies|applying|patch|patches|patching|update|updates|updating|modify|modifies|modifying|"
+    r"steer|steers|steering|inspect|inspects|inspecting)\b",
     re.I,
 )
+RELATIVE_CLAUSE_NEGATIONS = {"unlike", "rather than", "instead of"}
 NEGATION_BRIDGE_WORDS = {
     "directly", "ever", "really", "explicitly", "actually", "internally",
     "need", "needs", "needing", "require", "requires", "requiring", "any", "to", "or", "and",
@@ -171,74 +181,7 @@ STOPWORDS = {
 }
 
 
-# --- Pure-stdlib exact Student-t CDF / inverse-t & Pre-Run Power/MDE ---
-
-def _betacf(a: float, b: float, x: float) -> float:
-    fpmin = 1.0e-300
-    qab, qap, qam = a + b, a + 1.0, a - 1.0
-    c = 1.0
-    d = 1.0 - qab * x / qap
-    d = 1.0 / (fpmin if abs(d) < fpmin else d)
-    h = d
-    for m in range(1, 201):
-        m2 = 2 * m
-        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
-        d = 1.0 + aa * d
-        d = 1.0 / (fpmin if abs(d) < fpmin else d)
-        c = 1.0 + aa / c
-        c = fpmin if abs(c) < fpmin else c
-        h *= d * c
-        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
-        d = 1.0 + aa * d
-        d = 1.0 / (fpmin if abs(d) < fpmin else d)
-        c = 1.0 + aa / c
-        c = fpmin if abs(c) < fpmin else c
-        delta = d * c
-        h *= delta
-        if abs(delta - 1.0) < 3.0e-12:
-            break
-    return h
-
-
-def _betainc(a: float, b: float, x: float) -> float:
-    if x <= 0.0:
-        return 0.0
-    if x >= 1.0:
-        return 1.0
-    bt = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1.0 - x))
-    if x < (a + 1.0) / (a + b + 2.0):
-        return bt * _betacf(a, b, x) / a
-    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
-
-
-def _student_t_two_sided_p(t_abs: float, df: float) -> float:
-    if not math.isfinite(t_abs) or not math.isfinite(df) or df <= 0.0:
-        return 1.0
-    t_abs = abs(t_abs)
-    if t_abs == 0.0:
-        return 1.0
-    if df > 1e5:
-        return math.erfc(t_abs / math.sqrt(2.0))
-    return min(max(_betainc(0.5 * df, 0.5, df / (df + t_abs * t_abs)), 0.0), 1.0)
-
-
-def _student_t_cdf(t_val: float, df: float) -> float:
-    p_two = _student_t_two_sided_p(abs(t_val), df)
-    return (1.0 - 0.5 * p_two) if t_val >= 0.0 else (0.5 * p_two)
-
-
-def _student_t_crit(df: float, alpha: float = 0.05) -> float:
-    lo, hi = 0.0, 2.0
-    while _student_t_two_sided_p(hi, df) > alpha and hi < 1e12:
-        hi *= 2.0
-    for _ in range(70):
-        mid = 0.5 * (lo + hi)
-        if _student_t_two_sided_p(mid, df) > alpha:
-            lo = mid
-        else:
-            hi = mid
-    return hi
-
+# --- Pre-Run Exact Noncentral-t Power/MDE (delegates to audit_results_log.py) ---
 
 def compute_power_mde(cfg: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], List[str]]:
     errs: List[str] = []
@@ -252,7 +195,9 @@ def compute_power_mde(cfg: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Li
     if eff is None or eff <= 0.0:
         errs.append(f"first_experiment.power_analysis.expected_effect={cfg.get('expected_effect')!r}; expected positive number.")
     sd = _num(cfg.get("expected_sd")) if cfg.get("expected_sd") is not None else None
-    if unit in {"seeds", "paired_items"} and (sd is None or sd <= 0.0):
+    if cfg.get("expected_sd") is not None and (sd is None or sd <= 0.0):
+        errs.append(f"first_experiment.power_analysis.expected_sd={cfg.get('expected_sd')!r}; expected positive number.")
+    elif unit in {"seeds", "paired_items"} and (sd is None or sd <= 0.0):
         errs.append(f"first_experiment.power_analysis.expected_sd (> 0) is required for unit='{unit}'.")
     p0 = _num(cfg.get("baseline_rate")) if cfg.get("baseline_rate") is not None else 0.5
     if p0 is None or not (0.0 < p0 < 1.0):
@@ -264,60 +209,18 @@ def compute_power_mde(cfg: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Li
         return None, errs
 
     assert isinstance(n, int) and eff is not None and p0 is not None and isinstance(m_arms, int)
-    eff_alpha = 0.05 / float(m_arms)
-
-    def _se_df(sz: int) -> Tuple[float, float]:
-        if unit == "seeds":
-            assert sd is not None
-            return sd * math.sqrt(2.0 / float(sz)), float(max(1, 2 * (sz - 1)))
-        if unit == "paired_items":
-            assert sd is not None
-            return sd / math.sqrt(float(sz)), float(max(1, sz - 1))
-        if unit == "paired_binary":
-            sd_b = sd if (sd is not None and sd > 0.0) else math.sqrt(min(1.0, 2.0 * p0 * (1.0 - p0)))
-            return sd_b / math.sqrt(float(sz)), float(max(1, sz - 1))
-        var_k = (4.0 * (2.0 * sz + 5.0)) / (9.0 * sz * max(1.0, float(sz - 1)))
-        return math.sqrt(var_k), float(max(1, sz - 1))
-
-    se, df = _se_df(n)
-    t_crit = _student_t_crit(df, eff_alpha)
-    t_pow = _student_t_crit(df, 0.40)  # one-sided 0.20 -> 80% power
-    mde_80 = (t_crit + t_pow) * se
-    ncp = eff / se if se > 0 else float("inf")
-    est_power = min(max((1.0 - _student_t_cdf(t_crit - ncp, df)) + _student_t_cdf(-t_crit - ncp, df), 0.0), 1.0)
-
-    min_n = n
-    if est_power < 0.80:
-        lo_n, hi_n = n, max(n * 2, 10)
-        while hi_n < 100000:
-            s_h, d_h = _se_df(hi_n)
-            tc_h = _student_t_crit(d_h, eff_alpha)
-            nc_h = eff / s_h
-            if (1.0 - _student_t_cdf(tc_h - nc_h, d_h)) + _student_t_cdf(-tc_h - nc_h, d_h) >= 0.80:
-                break
-            lo_n, hi_n = hi_n, hi_n * 2
-        while lo_n + 1 < hi_n:
-            mid_n = (lo_n + hi_n) // 2
-            s_m, d_m = _se_df(mid_n)
-            tc_m = _student_t_crit(d_m, eff_alpha)
-            nc_m = eff / s_m
-            if (1.0 - _student_t_cdf(tc_m - nc_m, d_m)) + _student_t_cdf(-tc_m - nc_m, d_m) >= 0.80:
-                hi_n = mid_n
-            else:
-                lo_n = mid_n
-        min_n = hi_n
-
-    return {
-        "unit": unit,
-        "sample_size": n,
-        "num_treatment_arms": m_arms,
-        "effective_alpha": round(eff_alpha, 6),
-        "se": round(se, 6),
-        "expected_effect": round(eff, 6),
-        "mde_80": round(mde_80, 6),
-        "estimated_power": round(est_power, 4),
-        "min_n_for_80_power": min_n,
-    }, []
+    try:
+        res = _compute_power_mde_core(
+            unit=unit,
+            sample_size=n,
+            expected_effect=eff,
+            expected_sd=sd,
+            baseline_rate=p0,
+            num_treatment_arms=m_arms,
+        )
+    except ValueError as exc:
+        return None, [f"first_experiment.power_analysis: {exc}"]
+    return res, []
 
 
 # --- Helpers ---
@@ -392,7 +295,11 @@ def _find_qualifier_compounds(text: str) -> Set[str]:
 
 
 def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> List[str]:
-    clauses = re.split(r"[.;:!?\n]+|\b(?:but|however|whereas|while)\b", text, flags=re.I)
+    clauses = re.split(
+        r"[.;:!?\n]+|\b(?:but|however|whereas|while)\b|,\s*(?=(?:instead|we|our|the\s+(?:method|model|agent|solver|system))\b)",
+        text,
+        flags=re.I,
+    )
     hits: List[str] = []
     for pat, label in patterns:
         regex = re.compile(pat, re.I)
@@ -404,10 +311,14 @@ def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> Lis
                 local_window = " ".join(words[-10:])
                 neg_m = list(NEGATION_WORDS.finditer(local_window))
                 if neg_m:
+                    neg_phrase = re.sub(r"\s+", " ", neg_m[-1].group(0).strip().lower())
+                    is_rel_neg = neg_phrase in RELATIVE_CLAUSE_NEGATIONS
                     after_tokens = re.findall(r"[a-z0-9'-]+", local_window[neg_m[-1].end():])
                     has_subject_break = False
                     for idx_t, tok_t in enumerate(after_tokens):
                         if tok_t in PRONOUN_SUBJECT_BREAK_WORDS:
+                            if is_rel_neg and tok_t == "that":
+                                continue
                             has_subject_break = True
                             break
                         if tok_t in NOUN_SUBJECT_BREAK_WORDS:
@@ -416,6 +327,9 @@ def _find_non_negated_matches(text: str, patterns: List[Tuple[str, str]]) -> Lis
                                 has_subject_break = True
                                 break
                     if not has_subject_break:
+                        if is_rel_neg:
+                            # Relative-clause negation ("Unlike methods that compute gradients") covers the entire contrast phrase
+                            continue
                         unnegated_action = False
                         seen_non_bridge_noun = False
                         for i, tok in enumerate(after_tokens):
@@ -442,6 +356,42 @@ def _is_probe_or_meta_basin(raw: str) -> bool:
     if not s:
         return False
     return _norm_slug(s.split(":", 1)[0]) in PROBE_OR_META_BASIN_PREFIXES or _norm_slug(s) in PROBE_OR_META_BASIN_PREFIXES
+
+
+def _is_valid_positive_bound(val: Any, field_label: str, errors: List[str]) -> bool:
+    if val is None or isinstance(val, (bool, list, dict)):
+        errors.append(f"{field_label} must be a positive finite number or non-placeholder string containing a positive bound.")
+        return False
+    if isinstance(val, (int, float)):
+        f = float(val)
+        if not math.isfinite(f) or f <= 0.0:
+            errors.append(f"{field_label}={val!r} must be a positive finite number.")
+            return False
+        return True
+    if isinstance(val, str):
+        s = val.strip()
+        if not s:
+            errors.append(f"{field_label} cannot be empty.")
+            return False
+        pre_err = len(errors)
+        _check_placeholders(field_label, s, errors)
+        if len(errors) > pre_err:
+            return False
+        nums = re.findall(r"(?<![A-Za-z0-9_.])-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", s)
+        parsed_nums: List[float] = []
+        for tok in nums:
+            try:
+                fv = float(tok)
+                if math.isfinite(fv):
+                    parsed_nums.append(fv)
+            except ValueError:
+                pass
+        if not parsed_nums or not any(fv > 0.0 for fv in parsed_nums) or any(fv < 0.0 for fv in parsed_nums):
+            errors.append(f"{field_label}='{s}' must specify a positive numeric bound.")
+            return False
+        return True
+    errors.append(f"{field_label} has unsupported type {type(val).__name__}.")
+    return False
 
 
 def _validate_user_resources(user_resources: Any, errors: List[str], warnings: List[str]) -> Optional[Dict[str, Any]]:
@@ -518,6 +468,8 @@ def _check_resource_estimate(
             errors.append(f"Resource violation ({label}): requires {parsed['gpu_hours']} GPU-hours, but user_resources.gpu_count == 0.")
         elif gpu_hours_cap is not None and parsed["gpu_hours"] > gpu_hours_cap:
             errors.append(f"Resource violation ({label}): gpu_hours={parsed['gpu_hours']} exceeds user_resources.gpu_hours_budget={gpu_hours_cap}.")
+        elif is_stage_a and gpu_hours_cap is not None and gpu_hours_cap > 0 and parsed["gpu_hours"] > 0.25 * gpu_hours_cap:
+            warnings.append(f"Stage A pilot GPU-hours ({parsed['gpu_hours']}) exceeds 25% of gpu_hours_budget ({gpu_hours_cap}); keep Stage A <= 10-15%.")
         if isinstance(gpu_count, int) and gpu_count > 0 and timeline_days is not None and timeline_days > 0:
             max_wall = gpu_count * timeline_days * 24.0
             if parsed["gpu_hours"] > max_wall:
@@ -533,8 +485,6 @@ def _check_resource_estimate(
             warnings.append(
                 f"Stage A pilot API cost (${parsed['api_cost_usd']:.2f}) exceeds 25% of api_budget_usd (${api_cap:.2f}); keep Stage A <= 10-15%."
             )
-    if is_stage_a and parsed["gpu_hours"] is not None and gpu_hours_cap is not None and gpu_hours_cap > 0 and parsed["gpu_hours"] > 0.25 * gpu_hours_cap:
-        warnings.append(f"Stage A pilot GPU-hours ({parsed['gpu_hours']}) exceeds 25% of gpu_hours_budget ({gpu_hours_cap}); keep Stage A <= 10-15%.")
     if req_apis and avail_apis is not None:
         missing = sorted({a.strip().upper() for a in req_apis} - avail_apis)
         if missing:
@@ -628,9 +578,23 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
         elif grounding_mode == "abstract_only":
             warnings.append("grounding_mode='abstract_only': confirm full-text tables/baselines/splits before launching experiments.")
 
+    # Optional interest_areas & parent_hypothesis validation
+    if "interest_areas" in spec and spec["interest_areas"] is not None:
+        raw_ia = spec["interest_areas"]
+        if not isinstance(raw_ia, list) or not raw_ia or any(not isinstance(x, str) or not x.strip() for x in raw_ia):
+            errors.append("'interest_areas' must be a non-empty list of non-empty strings.")
+        else:
+            for x in raw_ia:
+                _check_placeholders("interest_areas", x, errors)
+    if "parent_hypothesis" in spec and spec["parent_hypothesis"] is not None:
+        ph_s = _scalar_str(spec["parent_hypothesis"], "parent_hypothesis", errors)
+        if ph_s:
+            _check_placeholders("parent_hypothesis", ph_s, errors)
+
     user_resources = _validate_user_resources(spec.get("user_resources"), errors, warnings)
-    if has_experiment and user_resources is None:
-        warnings.append("user_resources missing; include researcher-stated GPU/VRAM, disk, API budget, and timeline.")
+    if has_experiment:
+        if user_resources is None or not user_resources:
+            errors.append("user_resources is required and cannot be empty on test specs (gpu_count, max_vram_gb, gpu_hours_budget, disk_budget_gb, api_budget_usd, timeline_days).")
 
     # Iteration context (cause-typed anti-tunneling brake + failure_trace_taxonomy)
     iter_ctx = spec.get("iteration_context")
@@ -645,6 +609,9 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
     tunneling_brake_active = False
     refutation_pivot_allowed = False
     iter_round: Optional[int] = None
+
+    if entry_mode == "post_result_iteration" and iter_ctx is None:
+        errors.append("entry_mode='post_result_iteration' requires a non-null 'iteration_context' object.")
 
     if iter_ctx is not None:
         if not isinstance(iter_ctx, dict):
@@ -682,13 +649,17 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 warnings.append("iteration_context.objective_progress_update is missing; note how Round k shifted progress toward the field's Grand Objectives.")
 
             # Structured qualitative failure-trace taxonomy (20-30 coded failing trajectories)
+            bug_share = 0.0
             raw_ftt = iter_ctx.get("failure_trace_taxonomy")
             if raw_ftt is not None:
                 if not isinstance(raw_ftt, list) or not raw_ftt:
                     errors.append("iteration_context.failure_trace_taxonomy must be a non-empty list of coded failure category objects.")
                 else:
                     total_share = 0.0
-                    bug_share = 0.0
+                    total_count = 0
+                    bug_count = 0
+                    bug_share_sum = 0.0
+                    valid_rows: List[Tuple[int, int, float]] = []
                     for fi, fitem in enumerate(raw_ftt):
                         if not isinstance(fitem, dict):
                             errors.append(f"iteration_context.failure_trace_taxonomy[{fi}] must be an object.")
@@ -699,20 +670,44 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                         else:
                             _check_placeholders(f"failure_trace_taxonomy[{fi}].category", fcat, errors)
                         fcnt = fitem.get("count")
-                        if type(fcnt) is not int or fcnt < 0:
+                        cnt_ok = (type(fcnt) is int and fcnt >= 0)
+                        if not cnt_ok:
                             errors.append(f"iteration_context.failure_trace_taxonomy[{fi}].count must be a non-negative integer.")
+                        else:
+                            total_count += fcnt
                         fsh = _num(fitem.get("share_pct"))
-                        if fsh is None or fsh < 0.0 or fsh > 100.0:
+                        sh_ok = (fsh is not None and 0.0 <= fsh <= 100.0)
+                        if not sh_ok:
                             errors.append(f"iteration_context.failure_trace_taxonomy[{fi}].share_pct must be in [0, 100].")
                         else:
                             total_share += fsh
+                        if cnt_ok and sh_ok:
+                            assert fsh is not None
+                            valid_rows.append((fi, fcnt, fsh))
                         rct = _scalar_str(fitem.get("root_cause_type"), f"failure_trace_taxonomy[{fi}].root_cause_type", errors).lower()
                         if rct not in VALID_ROOT_CAUSE_TYPES:
                             errors.append(f"failure_trace_taxonomy[{fi}].root_cause_type='{rct}' invalid; expected one of {sorted(VALID_ROOT_CAUSE_TYPES)}.")
-                        elif rct in {"harness_bug", "data_artifact"} and fsh is not None:
-                            bug_share += fsh
-                    if total_share > 0 and not (95.0 <= total_share <= 105.0):
-                        errors.append(f"iteration_context.failure_trace_taxonomy share_pct sums to {total_share:.1f}% (expected ~100%).")
+                        elif rct in {"harness_bug", "data_artifact"}:
+                            if cnt_ok:
+                                bug_count += fcnt
+                            if sh_ok and fsh is not None:
+                                bug_share_sum += fsh
+                    if not (95.0 <= total_share <= 105.0):
+                        errors.append(f"iteration_context.failure_trace_taxonomy share_pct sums to {total_share:.1f}% (expected 95-105%).")
+                    if total_count == 0:
+                        errors.append("iteration_context.failure_trace_taxonomy has total count == 0; code actual failing traces (target 20-30).")
+                    else:
+                        if total_count < 20:
+                            warnings.append(f"iteration_context.failure_trace_taxonomy coded only {total_count} traces (<20); target 20-30 failing trajectories.")
+                        for fi, fcnt, fsh in valid_rows:
+                            expected_sh = 100.0 * float(fcnt) / float(total_count)
+                            if abs(fsh - expected_sh) > 2.5:
+                                errors.append(
+                                    f"iteration_context.failure_trace_taxonomy[{fi}] share_pct={fsh:.1f}% disagrees with count={fcnt}/{total_count} ({expected_sh:.1f}%)."
+                                )
+                        bug_share = 100.0 * float(bug_count) / float(total_count)
+                    if total_count == 0:
+                        bug_share = bug_share_sum
                     if bug_share >= 40.0:
                         warnings.append(
                             f"Failure-trace taxonomy shows {bug_share:.1f}% harness_bug/data_artifact failures (>=40%); fix harness/data bugs before inventing a new ML theory."
@@ -772,18 +767,28 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 strike_field = "consecutive_mechanism_falsifications"
 
             burn_pct = _num(iter_ctx.get("cumulative_budget_burned_pct")) if "cumulative_budget_burned_pct" in iter_ctx else None
-            if "cumulative_budget_burned_pct" in iter_ctx and (burn_pct is None or burn_pct < 0.0 or burn_pct > 100.0):
-                errors.append(f"iteration_context.cumulative_budget_burned_pct={iter_ctx.get('cumulative_budget_burned_pct')!r}; expected 0..100.")
+            if "cumulative_budget_burned_pct" in iter_ctx:
+                if burn_pct is None or burn_pct < 0.0 or burn_pct > 100.0:
+                    errors.append(f"iteration_context.cumulative_budget_burned_pct={iter_ctx.get('cumulative_budget_burned_pct')!r}; expected 0..100.")
+            elif iter_round is not None and iter_round >= 3:
+                errors.append("iteration_context.cumulative_budget_burned_pct is required on round >= 3 to enforce the 40% budget-burn brake.")
+            elif iter_round == 2:
+                warnings.append("iteration_context.cumulative_budget_burned_pct is missing on round 2; track cumulative budget burn.")
 
             raw_pivot = iter_ctx.get("consensus_refutation_pivot")
             if raw_pivot is not None and not isinstance(raw_pivot, bool):
                 errors.append(f"iteration_context.consensus_refutation_pivot must be boolean, got {raw_pivot!r}.")
             elif raw_pivot is True and iter_outcome != "null_or_negative":
                 errors.append(f"iteration_context.consensus_refutation_pivot=true requires observed_outcome='null_or_negative'.")
+            if raw_pivot is True and burn_pct is not None and burn_pct >= 60.0:
+                errors.append(
+                    f"iteration_context.consensus_refutation_pivot=true cannot override critical budget burn ({burn_pct:.1f}% >= 60%); retire '{parent_basin}'."
+                )
             refutation_pivot_allowed = (
                 raw_pivot is True
                 and iter_outcome == "null_or_negative"
                 and (type(strikes) is not int or strikes < 3)
+                and (burn_pct is None or burn_pct < 60.0)
             )
             if raw_pivot is True and type(strikes) is int and strikes >= 3:
                 errors.append(f"iteration_context.consensus_refutation_pivot=true cannot extend past {strikes} mechanism falsifications; retire '{parent_basin}'.")
@@ -796,8 +801,8 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 else:
                     if iter_round is not None and strikes > iter_round - 1:
                         errors.append(f"iteration_context.{strike_field}={strikes} exceeds completed rounds ({iter_round - 1}).")
-                    if iter_outcome == "null_or_negative" and strikes == 0:
-                        errors.append(f"iteration_context.{strike_field}=0 contradicts observed_outcome='null_or_negative'; increment mechanism falsification strike to >= 1.")
+                    if iter_outcome == "null_or_negative" and strikes == 0 and bug_share < 40.0:
+                        errors.append(f"iteration_context.{strike_field}=0 contradicts observed_outcome='null_or_negative' (with <40% harness_bug/data_artifact share); increment mechanism falsification strike to >= 1.")
 
             brake_by_strikes = type(strikes) is int and strikes >= 2 and iter_outcome not in CONFIRMED_OUTCOMES
             brake_by_burn = burn_pct is not None and burn_pct >= 40.0 and iter_outcome not in CONFIRMED_OUTCOMES
@@ -862,8 +867,8 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                     warnings.append(f"problem_grounding.{pfld} is too terse (<4 words).")
         if "taste_anchors" in pg and pg["taste_anchors"] is not None:
             raw_ta = pg["taste_anchors"]
-            if not isinstance(raw_ta, list) or any(not isinstance(x, str) or not x.strip() for x in raw_ta):
-                errors.append("problem_grounding.taste_anchors must be a list of non-empty admired Oral/Spotlight anchor strings.")
+            if not isinstance(raw_ta, list) or not raw_ta or any(not isinstance(x, str) or not x.strip() for x in raw_ta):
+                errors.append("problem_grounding.taste_anchors must be a non-empty list of admired Oral/Spotlight anchor strings.")
             else:
                 for x in raw_ta:
                     _check_placeholders("problem_grounding.taste_anchors", x, errors)
@@ -875,6 +880,7 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
 
     # 2. Hypotheses, Grand Objective links, SOTA breakthroughs, atomic assumptions & Same-Test matrix
     non_mundane_basins: List[str] = []
+    non_mundane_archetypes: Set[str] = set()
     all_testable_assumption_ids: Set[str] = set()
     any_hypothesis_has_assumptions = False
     any_pivot_on_parent_ok = False
@@ -937,6 +943,8 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                         errors.append(f"{hid}.basin must be a string.")
                         basin = ""
                     else:
+                        if isinstance(raw_basin, str) and raw_basin.strip():
+                            _check_placeholders(f"{hid}.basin", raw_basin, errors)
                         basin = _norm_slug(raw_basin or "")
                     if not basin:
                         if has_experiment:
@@ -954,6 +962,8 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                             errors.append(f"{hid}: missing 'archetype' (one of {sorted(VALID_ARCHETYPES)}).")
                     elif arch not in VALID_ARCHETYPES:
                         errors.append(f"{hid}: invalid archetype '{arch}'; expected one of {sorted(VALID_ARCHETYPES)}.")
+                    else:
+                        non_mundane_archetypes.add(arch)
 
                     pivot_on_parent_ok = bool(
                         refutation_pivot_allowed and parent_basin and basin == parent_basin and arch in {"consensus_refutation", "evaluation_expose"}
@@ -1033,7 +1043,9 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                     else:
                         _check_placeholders(f"{hid}.distilled_title", dt, errors)
                         _check_falsified_overlap(f"{hid}.distilled_title", dt, falsified_names, falsified_token_sets, errors, allow_refutation_inversion=pivot_on_parent_ok)
-                        if len(dt.split()) > 10:
+                        if len(dt.split()) < 2:
+                            warnings.append(f"{hid}: distilled_title has <2 words; write a concrete plain-language Oral title (3-8 words).")
+                        elif len(dt.split()) > 10:
                             warnings.append(f"{hid}: distilled_title has {len(dt.split())} words (>10); strip to a memorable <=8-word Spotlight/Oral title.")
                         if len(_find_qualifier_compounds(dt)) >= 2:
                             warnings.append(f"{hid}: distilled_title contains stacked qualifiers; simplify.")
@@ -1058,12 +1070,23 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                                 warnings.append(msg_t)
                         else:
                             _check_placeholders(f"{hid}.{tfld}", tval, errors)
+                            if is_black_box:
+                                wb_t = _find_non_negated_matches(tval, WHITE_BOX_HARD_PATTERNS)
+                                if wb_t:
+                                    errors.append(f"Model-access contradiction ({hid}.{tfld}): black-box model references white-box ops: {wb_t}.")
                             if len(tval.split()) < 6:
                                 warnings.append(f"{hid}.{tfld} is too terse (<6 words); make the taste & simplicity bar concrete.")
-                    if wb_exp and len(wb_exp.split()) > 65:
-                        warnings.append(
-                            f"{hid}.whiteboard_explanation has {len(wb_exp.split())} words (>65); strip complexity until a peer from another subfield gets it in 30 seconds."
-                        )
+                    if wb_exp:
+                        _check_falsified_overlap(f"{hid}.whiteboard_explanation", wb_exp, falsified_names, falsified_token_sets, errors, allow_refutation_inversion=pivot_on_parent_ok)
+                        if len(wb_exp.split()) > 65:
+                            warnings.append(
+                                f"{hid}.whiteboard_explanation has {len(wb_exp.split())} words (>65); strip complexity until a peer from another subfield gets it in 30 seconds."
+                            )
+                        wb_sents = [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", wb_exp.strip()) if s.strip()]
+                        if len(wb_sents) > 3:
+                            warnings.append(
+                                f"{hid}.whiteboard_explanation has {len(wb_sents)} sentences (>3); tighten to <=3 plain sentences."
+                            )
                     if wb_exp and hard_why and _norm_key(wb_exp) == _norm_key(hard_why):
                         warnings.append(
                             f"{hid}.why_hard_despite_simplicity verbatim copies whiteboard_explanation; name the specific hidden barrier that made the simple idea hard."
@@ -1094,8 +1117,10 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                                 if has_experiment:
                                     errors.append(f"{hid}.first_principles_assumptions[{ai - 1}].id is missing.")
                                 aid = f"A{ai}"
-                            elif aid.lower() in seen_aids:
-                                errors.append(f"{hid}.first_principles_assumptions duplicates id '{aid}'.")
+                            else:
+                                _check_placeholders(f"{hid}.first_principles_assumptions[{ai - 1}].id", aid, errors)
+                                if aid.lower() in seen_aids:
+                                    errors.append(f"{hid}.first_principles_assumptions duplicates id '{aid}'.")
                             seen_aids.add(aid.lower())
                             atxt = _text(a_item.get("assumption"))
                             akind = _scalar_str(a_item.get("kind"), f"{hid}.first_principles_assumptions[{ai - 1}].kind", errors).lower() if a_item.get("kind") is not None else ""
@@ -1104,6 +1129,10 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                                 errors.append(f"{hid}.first_principles_assumptions[{ai - 1}].assumption is empty.")
                             else:
                                 _check_placeholders(f"{hid}.first_principles_assumptions[{ai - 1}].assumption", atxt, errors)
+                                if is_black_box:
+                                    wb_a = _find_non_negated_matches(atxt, WHITE_BOX_HARD_PATTERNS)
+                                    if wb_a:
+                                        errors.append(f"Model-access contradiction ({hid}.first_principles_assumptions[{ai - 1}]): black-box model references white-box ops: {wb_a}.")
                                 if _norm_key(atxt) in seen_atxts:
                                     errors.append(f"{hid}.first_principles_assumptions[{ai - 1}] duplicates an earlier assumption.")
                                 seen_atxts.add(_norm_key(atxt))
@@ -1124,12 +1153,16 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                                 errors.append(f"{hid}.first_principles_assumptions[{ai - 1}].if_false is empty.")
                             else:
                                 _check_placeholders(f"{hid}.first_principles_assumptions[{ai - 1}].if_false", aif, errors)
+                                if is_black_box:
+                                    wb_if = _find_non_negated_matches(aif, WHITE_BOX_HARD_PATTERNS)
+                                    if wb_if:
+                                        errors.append(f"Model-access contradiction ({hid}.first_principles_assumptions[{ai - 1}].if_false): black-box model references white-box ops: {wb_if}.")
                         if len(valid_kinds) >= 2 and not any(k in TESTABLE_ASSUMPTION_KINDS for k in valid_kinds):
                             (errors if has_experiment else warnings).append(
                                 f"{hid}.first_principles_assumptions marks every assumption as invariant/verified; identify >=1 testable linchpin, fragile convention, or unspoken axiom."
                             )
 
-                    # Hallway pitch, significance pitch & anti-mashup/anti-niche smell checks
+                    # Optional legacy pitches (sac_significance_pitch deprecated in v5.2.0 in favor of whiteboard_explanation)
                     pitch = _text(h.get("sac_significance_pitch"))
                     hallway = _text(h.get("hallway_pitch"))
                     _check_placeholders(f"{hid}.sac_significance_pitch", pitch, errors)
@@ -1147,16 +1180,16 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                             if re.search(ipat, pitch, re.I):
                                 warnings.append(f"{hid}: sac_significance_pitch sounds incremental ({ipat}); sharpen core claim.")
                                 break
-                    is_ref_all = bool(re.search(r"\b(?:refut\w*|falsif\w*|disprov\w*|fails?\s+to|overturn\w*)\b", f"{pitch} {hallway}", re.I))
+                    is_ref_all = bool(re.search(r"\b(?:refut\w*|falsif\w*|disprov\w*|fails?\s+to|overturn\w*)\b", f"{pitch} {hallway} {wb_exp}", re.I))
                     if not is_ref_all:
                         if len(_find_qualifier_compounds("" if name_is_fallback else name)) >= 2:
                             warnings.append(f"{hid}: qualifier-stacking niche-drift smell; simplify to a clean core mechanism.")
                         for npat, nlbl in NICHE_PATCHWORK_PATTERNS:
-                            if re.search(npat, f"{name} {pitch}", re.I):
+                            if re.search(npat, f"{name} {pitch} {wb_exp}", re.I):
                                 warnings.append(f"{hid}: niche/patchwork local-minimum smell ({nlbl}).")
                                 break
                         for mpat, mlbl in PAPER_MASHUP_PATTERNS:
-                            if re.search(mpat, f"{name} {hallway} {pitch} {mech}", re.I):
+                            if re.search(mpat, f"{name} {hallway} {pitch} {wb_exp} {mech}", re.I):
                                 warnings.append(f"{hid}: recent-paper mashup smell ({mlbl}).")
                                 break
 
@@ -1232,6 +1265,8 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 if exp_stage not in VALID_EXPERIMENT_STAGES:
                     errors.append(f"first_experiment.experiment_stage='{exp_stage}' invalid; expected stage_a | stage_b.")
                     exp_stage = "stage_a"
+            if entry_mode == "stage_b_escalation" and exp_stage != "stage_b":
+                errors.append("entry_mode='stage_b_escalation' requires first_experiment.experiment_stage='stage_b'.")
 
             raw_tmpl = exp.get("experiment_template")
             tmpl = "paired_benchmark_ab"
@@ -1254,19 +1289,66 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                     errors.append(f"first_experiment.{rf} is missing or empty.")
                 else:
                     _check_placeholders(f"first_experiment.{rf}", val, errors)
+            for opt_f in ("pilot_kill_test", "guardrail_metric"):
+                if opt_f in exp and exp[opt_f] is not None:
+                    ov = _text(exp.get(opt_f))
+                    if not ov:
+                        errors.append(f"first_experiment.{opt_f} cannot be empty when supplied.")
+                    else:
+                        _check_placeholders(f"first_experiment.{opt_f}", ov, errors)
 
-            # Template-specific scientific requirements
+            # Template-specific scientific requirements (strict type & placeholder validation)
             if tmpl == "scaling_extrapolation":
                 sp = exp.get("scale_points")
-                sp_ok = (type(sp) is int and sp >= 4) or (isinstance(sp, list) and len(sp) >= 4)
-                if not sp_ok:
-                    errors.append("scaling_extrapolation requires first_experiment.scale_points >= 4 (integer or list of >=4 scales).")
-                for sf in ("extrapolation_target", "extrapolation_error_bound"):
-                    sv = exp.get(sf)
-                    if sv is None or (isinstance(sv, str) and not sv.strip()):
-                        errors.append(f"scaling_extrapolation requires first_experiment.{sf}.")
-                    elif isinstance(sv, str):
-                        _check_placeholders(f"first_experiment.{sf}", sv, errors)
+                if type(sp) is int:
+                    if sp < 4:
+                        errors.append(f"scaling_extrapolation requires first_experiment.scale_points >= 4 (got {sp}).")
+                elif isinstance(sp, list):
+                    valid_sp_keys: Set[str] = set()
+                    bad_sp = False
+                    for si, sv in enumerate(sp):
+                        if isinstance(sv, bool) or sv is None or isinstance(sv, (dict, list)):
+                            errors.append(f"first_experiment.scale_points[{si}]={sv!r} must be a positive number or non-empty scale string.")
+                            bad_sp = True
+                        elif isinstance(sv, (int, float)):
+                            fv = float(sv)
+                            if not math.isfinite(fv) or fv <= 0.0:
+                                errors.append(f"first_experiment.scale_points[{si}]={sv!r} must be a positive finite number.")
+                                bad_sp = True
+                            else:
+                                valid_sp_keys.add(f"num:{fv:.12g}")
+                        elif isinstance(sv, str):
+                            ss = sv.strip()
+                            if not ss:
+                                errors.append(f"first_experiment.scale_points[{si}] cannot be empty.")
+                                bad_sp = True
+                            else:
+                                pre_e = len(errors)
+                                _check_placeholders(f"first_experiment.scale_points[{si}]", ss, errors)
+                                if len(errors) == pre_e:
+                                    valid_sp_keys.add(f"str:{_norm_key(ss)}")
+                                else:
+                                    bad_sp = True
+                        else:
+                            errors.append(f"first_experiment.scale_points[{si}] has invalid type {type(sv).__name__}.")
+                            bad_sp = True
+                    if not bad_sp and len(valid_sp_keys) < 4:
+                        errors.append(f"scaling_extrapolation requires >=4 distinct valid scale_points; found {len(valid_sp_keys)}.")
+                else:
+                    errors.append("scaling_extrapolation requires first_experiment.scale_points >= 4 (integer or list of >=4 distinct scales).")
+
+                et = exp.get("extrapolation_target")
+                if et is None or isinstance(et, (bool, list, dict)):
+                    errors.append("scaling_extrapolation requires first_experiment.extrapolation_target (positive number or concrete scale string).")
+                elif isinstance(et, (int, float)):
+                    if not math.isfinite(float(et)) or float(et) <= 0.0:
+                        errors.append(f"first_experiment.extrapolation_target={et!r} must be a positive finite number.")
+                elif isinstance(et, str):
+                    if not et.strip():
+                        errors.append("scaling_extrapolation requires non-empty first_experiment.extrapolation_target.")
+                    else:
+                        _check_placeholders("first_experiment.extrapolation_target", et, errors)
+                _is_valid_positive_bound(exp.get("extrapolation_error_bound"), "first_experiment.extrapolation_error_bound", errors)
             elif tmpl == "pareto_efficiency_tost":
                 for pf in ("efficiency_metric", "quality_guardrail_metric"):
                     pv = _text(exp.get(pf))
@@ -1274,9 +1356,7 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                         errors.append(f"pareto_efficiency_tost requires first_experiment.{pf}.")
                     else:
                         _check_placeholders(f"first_experiment.{pf}", pv, errors)
-                nim = exp.get("non_inferiority_margin")
-                if nim is None or (isinstance(nim, (int, float)) and (isinstance(nim, bool) or nim <= 0)) or (isinstance(nim, str) and not nim.strip()):
-                    errors.append("pareto_efficiency_tost requires positive first_experiment.non_inferiority_margin.")
+                _is_valid_positive_bound(exp.get("non_inferiority_margin"), "first_experiment.non_inferiority_margin", errors)
             elif tmpl == "mechanistic_intervention":
                 for mf in ("causal_intervention", "negative_control_intervention", "dose_response_prediction"):
                     mv = _text(exp.get(mf))
@@ -1297,10 +1377,15 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 else:
                     _check_placeholders("first_experiment.proxy_validity_check", pvc, errors)
 
-            # Pre-run Power & MDE check
+            # Pre-run Power & MDE check + strict boolean deterministic_eval
             raw_pa = exp.get("power_analysis")
             num_seeds = exp.get("num_seeds")
-            det_eval = exp.get("deterministic_eval", False)
+            raw_det = exp.get("deterministic_eval", False)
+            if raw_det is not None and not isinstance(raw_det, bool):
+                errors.append(f"first_experiment.deterministic_eval={raw_det!r} must be a boolean (true/false).")
+                det_eval = False
+            else:
+                det_eval = raw_det is True
             if raw_pa is not None:
                 if not isinstance(raw_pa, dict):
                     errors.append("first_experiment.power_analysis must be a JSON object.")
@@ -1309,11 +1394,22 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                     errors.extend(perrs)
                     if prep is not None:
                         power_report = prep
-                        if prep["estimated_power"] < 0.70 or prep["mde_80"] > prep["expected_effect"]:
+                        min_n_txt = str(prep["min_n_for_80_power"]) if prep["min_n_for_80_power"] is not None else ">100000"
+                        if prep["unit"] == "seeds" and type(num_seeds) is int and num_seeds != prep["sample_size"]:
+                            errors.append(
+                                f"Inconsistent seed count: first_experiment.num_seeds={num_seeds} disagrees with power_analysis.sample_size={prep['sample_size']} (unit='seeds')."
+                            )
+                        if prep["estimated_power"] < 0.70:
                             warnings.append(
-                                f"Underpowered pre-run design ({prep['unit']}, n={prep['sample_size']}, m={prep['num_treatment_arms']}): "
+                                f"Severely underpowered pre-run design ({prep['unit']}, n={prep['sample_size']}, m={prep['num_treatment_arms']}): "
                                 f"estimated power={prep['estimated_power'] * 100:.1f}% (<70%) and MDE(80%)={prep['mde_80']} > expected_effect={prep['expected_effect']}; "
-                                f"increase sample_size to >= {prep['min_n_for_80_power']} or switch to paired item-level design."
+                                f"increase sample_size to >= {min_n_txt} or switch to paired item-level design."
+                            )
+                        elif prep["estimated_power"] < 0.80:
+                            warnings.append(
+                                f"Marginally underpowered pre-run design ({prep['unit']}, n={prep['sample_size']}, m={prep['num_treatment_arms']}): "
+                                f"estimated power={prep['estimated_power'] * 100:.1f}% (<80%) and MDE(80%)={prep['mde_80']} > expected_effect={prep['expected_effect']}; "
+                                f"increase sample_size to >= {min_n_txt} to reach 80% power."
                             )
             elif tmpl == "paired_benchmark_ab":
                 if not det_eval and (num_seeds is None or (isinstance(num_seeds, int) and num_seeds <= 3)):
@@ -1343,6 +1439,8 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 if not isinstance(raw_prev, list) or any(not isinstance(s, str) or not s.strip() for s in raw_prev):
                     errors.append("first_experiment.previously_used_splits must be a list of non-empty strings.")
                 else:
+                    for s in raw_prev:
+                        _check_placeholders("first_experiment.previously_used_splits", s, errors)
                     used_splits.update(_norm_slug(s) for s in raw_prev if _norm_slug(s))
             raw_esid = exp.get("evaluation_split_id")
             if raw_esid is None:
@@ -1362,8 +1460,16 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 elif num_seeds < 3 and not det_eval and tmpl == "paired_benchmark_ab":
                     warnings.append(f"first_experiment.num_seeds={num_seeds} (<3) without deterministic_eval=true.")
 
-            # Black-box check across experiment fields
-            exp_blob = " ".join(_text(exp.get(f)) for f in ("one_sentence_hypothesis", "conditions", "strongest_baseline", "key_control", "primary_metric"))
+            # Black-box check across ALL experiment fields (including mechanistic, Pareto, and falsification fields)
+            exp_blob = " ".join(
+                _text(exp.get(f))
+                for f in (
+                    "one_sentence_hypothesis", "conditions", "strongest_baseline", "baseline_compute_parity",
+                    "key_control", "primary_metric", "falsification_criterion", "efficiency_metric",
+                    "quality_guardrail_metric", "causal_intervention", "negative_control_intervention",
+                    "dose_response_prediction", "proxy_validity_check", "bug_vs_null_diagnostic",
+                )
+            )
             if is_black_box:
                 wb = _find_non_negated_matches(exp_blob, WHITE_BOX_HARD_PATTERNS)
                 if wb:
@@ -1379,12 +1485,15 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 allow_refutation_inversion=any_pivot_on_parent_ok,
             )
 
-            if "resource_estimate" in exp and exp["resource_estimate"] is None:
-                errors.append("first_experiment.resource_estimate must be a JSON object (not null).")
-            else:
-                stage_a_est = _check_resource_estimate(
-                    "first_experiment", exp.get("resource_estimate"), user_resources, errors, warnings, is_stage_a=(exp_stage == "stage_a")
-                )
+            if "resource_estimate" in exp:
+                if exp["resource_estimate"] is None:
+                    errors.append("first_experiment.resource_estimate must be a JSON object (not null).")
+                else:
+                    stage_a_est = _check_resource_estimate(
+                        "first_experiment", exp.get("resource_estimate"), user_resources, errors, warnings, is_stage_a=(exp_stage == "stage_a")
+                    )
+            elif user_resources:
+                warnings.append("first_experiment.resource_estimate is missing; estimate VRAM, GPU-hours, disk, and API cost to verify budget feasibility.")
 
     # 4. Stage B spotlight plan & cumulative Stage A + Stage B budget check (zero double-counting!)
     stage_b_plan = spec.get("stage_b_spotlight_plan")
@@ -1401,12 +1510,29 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                     errors.append(f"stage_b_spotlight_plan.{bf} is missing or empty.")
                 else:
                     _check_placeholders(f"stage_b_spotlight_plan.{bf}", bv, errors)
+                    if is_black_box:
+                        wb_b = _find_non_negated_matches(bv, WHITE_BOX_HARD_PATTERNS)
+                        if wb_b:
+                            errors.append(f"Model-access contradiction (stage_b_spotlight_plan.{bf}): black-box model references white-box ops: {wb_b}.")
             if "resource_estimate" in stage_b_plan and stage_b_plan["resource_estimate"] is None:
                 errors.append("stage_b_spotlight_plan.resource_estimate must be a JSON object (not null).")
             else:
                 stage_b_est = _check_resource_estimate("stage_b_spotlight_plan", stage_b_plan.get("resource_estimate"), user_resources, errors, warnings)
     elif track == "main_spotlight_oral" and has_experiment and exp_stage == "stage_a":
         warnings.append("main_spotlight_oral Stage-A spec missing 'stage_b_spotlight_plan'.")
+
+    # SOTA task breakthroughs must declare causal control or ablation so gains aren't unattributed tuning
+    if has_experiment and "sota_task_breakthrough" in non_mundane_archetypes and isinstance(spec.get("first_experiment"), dict):
+        exp_obj = spec["first_experiment"]
+        has_causal_ctrl = bool(
+            _text(exp_obj.get("key_control"))
+            or _text(exp_obj.get("negative_control_intervention"))
+            or (isinstance(stage_b_plan, dict) and _text(stage_b_plan.get("key_ablations")))
+        )
+        if not has_causal_ctrl:
+            errors.append(
+                "sota_task_breakthrough test spec requires a causal control or ablation (first_experiment.key_control, negative_control_intervention, or stage_b_spotlight_plan.key_ablations)."
+            )
 
     if user_resources and stage_a_est and stage_b_est and exp_stage != "stage_b":
         api_cap = _num(user_resources.get("api_budget_usd"))
@@ -1437,16 +1563,39 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
         total_src = lit.get("sources_reviewed") if "sources_reviewed" in lit else lit.get("wide_scan_papers")
         ft = lit.get("full_text_papers_read")
         gl = lit.get("grey_lit_sources_checked")
-        if total_src is not None and (type(total_src) is not int or total_src < 0):
+        bc = lit.get("basins_covered")
+        if has_experiment and total_src is None:
+            errors.append("lit_review_audit.sources_reviewed is required on test specs.")
+        elif total_src is not None and (type(total_src) is not int or total_src < 0):
             errors.append(f"lit_review_audit.sources_reviewed={total_src!r}; expected non-negative integer.")
         if ft is not None and (type(ft) is not int or ft < 0):
             errors.append(f"lit_review_audit.full_text_papers_read={ft!r}; expected non-negative integer.")
         if gl is not None and (type(gl) is not int or gl < 0):
             errors.append(f"lit_review_audit.grey_lit_sources_checked={gl!r}; expected non-negative integer.")
-        if grounding_mode == "full_text" and ft == 0:
-            errors.append("Grounding contradiction: grounding_mode='full_text' but full_text_papers_read == 0.")
+        if bc is not None:
+            if type(bc) is int:
+                if bc < 0:
+                    errors.append(f"lit_review_audit.basins_covered={bc!r}; expected non-negative integer or list of basin slugs.")
+                elif has_experiment and entry_mode == "broad_discovery" and bc < 2:
+                    warnings.append(f"lit_review_audit.basins_covered={bc} (<2) on broad_discovery; explore >=2 orthogonal basins.")
+            elif isinstance(bc, list):
+                if any(not isinstance(x, str) or not x.strip() for x in bc):
+                    errors.append("lit_review_audit.basins_covered list entries must be non-empty basin strings.")
+                else:
+                    for x in bc:
+                        _check_placeholders("lit_review_audit.basins_covered", x, errors)
+                    if has_experiment and entry_mode == "broad_discovery" and len({_norm_slug(x) for x in bc if _norm_slug(x)}) < 2:
+                        warnings.append(f"lit_review_audit.basins_covered has <2 distinct basins on broad_discovery; explore >=2 orthogonal basins.")
+            else:
+                errors.append(f"lit_review_audit.basins_covered={bc!r}; expected non-negative integer or list of basin strings.")
+        if type(total_src) is int and type(ft) is int and ft > total_src:
+            errors.append(f"lit_review_audit.full_text_papers_read ({ft}) exceeds sources_reviewed ({total_src}).")
+        if type(total_src) is int and type(gl) is int and gl > total_src:
+            errors.append(f"lit_review_audit.grey_lit_sources_checked ({gl}) exceeds sources_reviewed ({total_src}).")
+        if grounding_mode == "full_text" and (ft is None or ft == 0):
+            errors.append("Grounding contradiction: grounding_mode='full_text' requires full_text_papers_read > 0.")
         if has_experiment and entry_mode == "broad_discovery" and track == "main_spotlight_oral" and type(total_src) is int and total_src < 15:
-            warnings.append(f"Thin broad_discovery review ({total_src} sources); target 15-40 multi-era papers + grey-lit.")
+            warnings.append(f"Thin broad_discovery review ({total_src} sources); target 15-40+ multi-era papers + grey-lit.")
         if has_experiment and lit.get("scoop_check_done") is not True:
             errors.append("lit_review_audit.scoop_check_done must be true before locking a test spec.")
         sq = lit.get("scoop_and_dead_end_queries") if "scoop_and_dead_end_queries" in lit else lit.get("scoop_check_queries")
@@ -1457,11 +1606,12 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 if isinstance(q, str):
                     _check_placeholders("lit_review_audit.scoop_and_dead_end_queries", q, errors)
 
-    # 6. Fresh Devil's Advocate Kill-Shot Audit (1-2 surgical DAs)
+    # 6. Fresh Devil's Advocate Kill-Shot Audit (up to 4 orthogonal single-axis DAs)
     da = spec.get("devils_advocate_audit")
+    da_how_addressed = ""
     if da is None:
         if has_experiment:
-            errors.append("devils_advocate_audit is required on test specs (1-2 fresh single-mission DA Kill-Shot Memos).")
+            errors.append("devils_advocate_audit is required on test specs (fresh single-axis DA Kill-Shot Memos).")
     elif not isinstance(da, dict):
         errors.append("'devils_advocate_audit' must be a JSON object.")
     else:
@@ -1472,6 +1622,7 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
             if type(ps) is not int or ps < 1:
                 errors.append(f"devils_advocate_audit.panel_size={ps!r}; expected integer >= 1.")
         ska, ha = _text(da.get("strongest_kill_argument")), _text(da.get("how_addressed"))
+        da_how_addressed = ha
         for lbl, val in (("strongest_kill_argument", ska), ("how_addressed", ha)):
             if not val:
                 errors.append(f"devils_advocate_audit.{lbl} is missing or empty.")
@@ -1479,14 +1630,19 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
                 _check_placeholders(f"devils_advocate_audit.{lbl}", val, errors)
         if ska and ha and _norm_key(ska) == _norm_key(ha):
             errors.append("devils_advocate_audit.how_addressed verbatim copies strongest_kill_argument.")
-        da_rnd = da.get("round")
-        if iter_round is not None and da_rnd is not None and da_rnd != iter_round:
-            errors.append(f"devils_advocate_audit.round={da_rnd} does not match iteration_context.round={iter_round}.")
+        if "round" in da and da["round"] is not None:
+            da_rnd = da["round"]
+            if type(da_rnd) is not int or da_rnd < 1:
+                errors.append(f"devils_advocate_audit.round={da_rnd!r}; expected integer >= 1.")
+            elif iter_round is not None and da_rnd != iter_round:
+                errors.append(f"devils_advocate_audit.round={da_rnd} does not match iteration_context.round={iter_round}.")
+        elif iter_round is not None and iter_round >= 2:
+            warnings.append(f"devils_advocate_audit.round is missing on round {iter_round}; set round={iter_round} to confirm a fresh DA ran this round.")
 
     # 7. Explicit Human Decision Gate (replaces correlated-replica LLM SAC veto!)
     hdg = spec.get("human_decision_gate")
     if "sac_review_audit" in spec:
-        warnings.append("Legacy 'sac_review_audit' detected: v5.0.0 replaced the correlated-replica LLM SAC veto with 'human_decision_gate'.")
+        warnings.append("Legacy 'sac_review_audit' detected: v5.0.0+ replaced the correlated-replica LLM SAC veto with 'human_decision_gate'.")
     if hdg is None:
         if has_experiment:
             errors.append("human_decision_gate is required on test specs (decision='approved', da_kill_shots_addressed, taste_and_risk_rationale).")
@@ -1498,18 +1654,25 @@ def validate_spec(spec: Any) -> Dict[str, Any]:
             errors.append(f"human_decision_gate.decision='{dec}' invalid; expected approved | revise | kill.")
         elif has_experiment and dec != "approved":
             errors.append(f"human_decision_gate.decision='{dec}' does not approve execution; resolve revisions or kill cleanly.")
-        for hfld in ("da_kill_shots_addressed", "taste_and_risk_rationale"):
-            hval = _text(hdg.get(hfld))
+        h_da = _text(hdg.get("da_kill_shots_addressed"))
+        h_tr = _text(hdg.get("taste_and_risk_rationale"))
+        for hfld, hval in (("da_kill_shots_addressed", h_da), ("taste_and_risk_rationale", h_tr)):
             if not hval:
                 errors.append(f"human_decision_gate.{hfld} is missing or empty.")
             else:
                 _check_placeholders(f"human_decision_gate.{hfld}", hval, errors)
+                if len(hval.split()) < 4:
+                    warnings.append(f"human_decision_gate.{hfld} is too terse (<4 words); record substantive human sign-off.")
+        if h_da and h_tr and _norm_key(h_da) == _norm_key(h_tr):
+            warnings.append("human_decision_gate.taste_and_risk_rationale verbatim copies da_kill_shots_addressed.")
+        if h_da and da_how_addressed and _norm_key(h_da) == _norm_key(da_how_addressed):
+            warnings.append("human_decision_gate.da_kill_shots_addressed verbatim copies devils_advocate_audit.how_addressed; record the human's own check.")
 
     return {"errors": errors, "warnings": warnings, "power_report": power_report}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate empirical ML & AI-agent hypothesis specs (v5.0.0).")
+    parser = argparse.ArgumentParser(description="Validate empirical ML & AI-agent hypothesis specs (v5.2.0).")
     parser.add_argument("--input", required=True, help="Path to spec.json, candidates.json, or next_round_spec.json.")
     parser.add_argument("--json", action="store_true", help="Output validation report as JSON.")
     args = parser.parse_args()

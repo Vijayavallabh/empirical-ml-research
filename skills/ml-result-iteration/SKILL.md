@@ -1,76 +1,76 @@
 ---
 name: ml-result-iteration
 description: >-
-  Lean, cause-typed post-result learning engine (v5.1.0): audits logs across 4
-  ML experiment templates + Power/MDE, enforces 20-30 trace failure coding,
-  runs a Taste Simplification Pass on Stage-A wins ("anyone could have done it,
-  yet hard"), tracks Grand Objective progress, applies a cause-typed brake, and
-  routes 1-2 DA Kill-Shot Memos to the Human Decision Gate.
+  Cause-typed post-result empirical ML learning engine (v5.2.0): audits logs
+  across 4 ML templates + exact noncentral-t Power/MDE, runs parallel 20-30
+  trace failure coding, enforces a Stage-A Ablation-Equivalence Check when
+  simplifying for Stage B, tracks Grand Objective progress, applies a cause-
+  typed brake, and routes fresh web-armed DA Kill-Shot Memos to the Human Gate.
 ---
 
-# Cause-Typed Empirical Post-Result Learning Engine (v5.1.0)
+# Cause-Typed Empirical Post-Result Learning Engine (v5.2.0)
 
 Use whenever the researcher returns with **raw experimental results** (TSV/CSV/JSON logs, tables, or failure traces). Treat stated remaining resources as ground truth—**pause if missing; never profile hardware, inspect `.env`, print keys, write/run experiment code, or draft paper prose**.
 
 **Core Laws (Mirrored for Claude Code & Antigravity):**
-- **Audit numbers + code 20–30 failure traces BEFORE theorizing:** Run `audit_results_log.py` using the matching experiment template (`paired_benchmark_ab | pareto_efficiency_tost | scaling_extrapolation | mechanistic_intervention`). On any non-confirmed or mixed outcome, code **20–30 failing traces** into `failure_trace_taxonomy`—if `>=40%` are `harness_bug` or `data_artifact`, **fix the bug first** rather than inventing a new ML theory!
-- **Track Grand Objective progress every round:** Record `objective_progress_update` explicitly asking: *Did Round `k` advance the field's Grand Objectives, expose a structural barrier blocking them, or point to a stronger SOTA/pivot angle?*
-- **Cause-typed anti-tunneling brake (NO blind punishment of engineering snags!):** Only increment `consecutive_mechanism_falsifications` on clean, adequately powered mechanism falsifications (`null_or_negative`, narrow-corner `partial`, or tiny-effect null). Fixable engineering/cost snags (`guardrail_or_cost_regression` like an 11% spend overrun or a powered rerun of a noisy large signal) do **NOT** consume a mechanism-falsification strike (max 1 fix retry). Hard-retire `parent_basin` + dead `concept_primitive` when `consecutive_mechanism_falsifications >= 2` **OR** `cumulative_budget_burned_pct >= 40%` without confirmed signal (1-time `consensus_refutation_pivot: true` allowed at `strikes == 2` on a clean null to pre-register TOST).
-- **Direct Stage-B Escalation (`Mode C`, ~3–4 calls) & Human Decision Gate:** Never burn 18 subagents escalating a clean Stage-A win, and never use correlated identical-LLM "SAC" vetoes. Spawn **1–2 fresh `ml-devils-advocate` Kill-Shot Memos** and route final approval to **`human_decision_gate`**.
+- **Audit numbers + code 20–30 failure traces BEFORE theorizing:** Run `audit_results_log.py --json` under the matching `--template`. On any non-confirmed or mixed outcome, code **20–30 failing traces** into `failure_trace_taxonomy` (counts + `share_pct` summing to `95–105%`)—if `harness_bug + data_artifact >= 40%`, **fix the bug first** rather than inventing a new ML theory!
+- **Track Grand Objective progress every round:** Record `objective_progress_update` stating how Round `k` shifted progress toward the field's Grand Objectives.
+- **Cause-typed anti-tunneling brake:** Only increment `consecutive_mechanism_falsifications` on powered mechanism falsifications (`null_or_negative` with `<40%` bug share, narrow-corner `partial`, or tiny-effect null). Fixable engineering/cost snags do **NOT** increment strikes (max 1 fix retry). Retire `parent_basin` + dead `concept_primitive` when `strikes >= 2` **OR** `cumulative_budget_burned_pct >= 40%` without confirmed support (1-time `consensus_refutation_pivot: true` allowed at `strikes == 2` on a clean null if burn `< 60%`).
+- **Stage-B Taste Simplification + Ablation-Equivalence Check:** When elevating a Stage-A win (`Mode C`), delete unnecessary knobs—and if any component is removed, require a cheap Stage-A **Ablation-Equivalence Check** confirming the simpler version keeps the win before spending full Stage-B budget! Route final sign-off strictly to **`human_decision_gate`**.
 
 **References:** [iteration-playbooks.md](./references/iteration-playbooks.md) · [next-round-spec-schema.json](./references/next-round-spec-schema.json)
 
-## Scripts & Lean Subagent Protocol
+## Scripts & Parallel Subagent Protocol
 
 Resolve `<PLUGIN_ROOT>` as `../../` from `SKILL.md` (fallback `"$CLAUDE_PLUGIN_ROOT"` / `"$env:CLAUDE_PLUGIN_ROOT"` in Claude Code). Use `python` on Windows, `python3` on macOS/Linux.
 - **Claude Code:** Parallel `Agent` calls targeting `empirical-ml-research:ml-devils-advocate`, `empirical-ml-research:ml-frontier-scout`, `empirical-ml-research:ml-blinded-ideator` (`tools: []`), `empirical-ml-research:ml-basin-ideator`.
-- **Antigravity:** Read `<PLUGIN_ROOT>/agents/<role>.md` and launch parallel `invoke_subagent` calls—`TypeName="self"` (read-only + web-only, forbidding edits/shell/`.env`) for `ml-frontier-scout`, and `TypeName="research"` for offline `ml-devils-advocate`, `ml-basin-ideator`, and `ml-blinded-ideator` (paste `problem_brief_blinded` inline and forbid file/search tool calls!).
+- **Antigravity:** Read `<PLUGIN_ROOT>/agents/<role>.md` and launch parallel `invoke_subagent` calls—`TypeName="self"` (read-only + web-only, forbidding edits/shell/`.env`) for `ml-frontier-scout` and `ml-devils-advocate`, `TypeName="research"` (forbidding `search_web`) for offline `ml-basin-ideator`, and `TypeName="research"` (forbidding ALL tool calls; paste `problem_brief_blinded.md` inline) for `ml-blinded-ideator`.
 
-**Missing-State Bootstrap:** If invoked without `hypothesis_ledger.md` or `problem_brief_blinded.md`, bootstrap them from the prior spec/results and stated remaining `user_resources` using [iteration-playbooks.md](./references/iteration-playbooks.md) before Step 1.
+**Missing-State Bootstrap:** If invoked without `hypothesis_ledger.md` or `problem_brief_blinded.md`, bootstrap both from the prior spec/results and remaining `user_resources` via [iteration-playbooks.md](./references/iteration-playbooks.md) before Step 1.
 
-## 4-Step Post-Result Protocol (+ Mode C Fast-Path)
+## 4-Step Post-Result Protocol (+ Mode C Stage-B Fast-Path)
 
-### Step 1 — Deterministic Template Audit, 20–30 Trace Coding & Ledger Update
-1. **Audit Raw Logs FIRST (Pick the Matching `--template`):**
-   - **Paired Benchmark A/B or SOTA (`paired_benchmark_ab`, default):**
+### Step 1 — Deterministic Template Audit, Parallel 20–30 Trace Coding & Ledger Update
+1. **Audit Raw Logs FIRST (Always Save JSON via `--json` for DAs):**
+   - **`paired_benchmark_ab` (default):**
      ```text
-     python "<PLUGIN_ROOT>/scripts/audit_results_log.py" --input results.tsv --metric pass_at_1 --direction higher --control-labels dummy_control --subgroup-col domain --item-col item_id --deterministic-eval --cost-col api_cost_usd --cost-budget 20 --cost-parity-tol 0.10 --fail-value 0.0
+     python "<PLUGIN_ROOT>/scripts/audit_results_log.py" --input results.tsv --metric pass_at_1 --direction higher --control-labels dummy_control --subgroup-col domain --item-col item_id --deterministic-eval --cost-col api_cost_usd --cost-budget 20 --cost-parity-tol 0.10 --fail-value 0.0 --json
      ```
-     *(For stochastic multi-seed logs, omit `--deterministic-eval`; for refutation nulls, pass `--equivalence-margin <m> --expected-outcome equivalence|non_superiority`.)*
-   - **Systems / Efficiency Pareto (`pareto_efficiency_tost`):** Primary metric is latency/VRAM/cost (`--direction lower`); quality is a TOST non-inferiority guardrail:
+     *(Omit `--deterministic-eval` for stochastic multi-seed runs; for refutation nulls add `--equivalence-margin <m> --expected-outcome equivalence|non_superiority`.)*
+   - **`pareto_efficiency_tost`:** Primary metric is latency/VRAM/cost (`--direction lower`); add `--quality-deterministic` for lossless deterministic quality evals alongside noisy wall-clock timings, and `--subgroup-col` to catch subgroup quality collapses:
      ```text
-     python "<PLUGIN_ROOT>/scripts/audit_results_log.py" --template pareto_efficiency_tost --input results.csv --metric latency_ms --direction lower --quality-col accuracy --quality-direction higher --non-inferiority-margin 0.01
+     python "<PLUGIN_ROOT>/scripts/audit_results_log.py" --template pareto_efficiency_tost --input results.csv --metric latency_ms --direction lower --quality-col accuracy --quality-direction higher --non-inferiority-margin 0.01 --json
      ```
-   - **Scaling-Law Out-of-Range Extrapolation (`scaling_extrapolation`):** Requires `>=4` training scales below `--holdout-scale`:
+   - **`scaling_extrapolation`:** Requires `>=4` fit scales below `--holdout-scale` (+ optional `--baseline-pred-col` competing null law & `--cost-col`/`--cost-budget`):
      ```text
-     python "<PLUGIN_ROOT>/scripts/audit_results_log.py" --template scaling_extrapolation --input scaling.csv --metric val_loss --scale-col params_m --pred-col pred_loss --holdout-scale 1000 --max-extrap-error 0.02
+     python "<PLUGIN_ROOT>/scripts/audit_results_log.py" --template scaling_extrapolation --input scaling.csv --metric val_loss --scale-col params_m --pred-col pred_loss --holdout-scale 1000 --max-extrap-error 0.02 --json
      ```
-   - **Mechanistic Causal Intervention (`mechanistic_intervention`):** Verifies `>=3` dose levels + Spearman monotonicity + negative-control flatness:
+   - **`mechanistic_intervention`:** Requires `>=5` dose levels (or `>=3` replicated dose levels with Welch `p<0.05` endpoint separation) + per-control amplitude isolation:
      ```text
-     python "<PLUGIN_ROOT>/scripts/audit_results_log.py" --template mechanistic_intervention --input interp.csv --metric logit_diff --dose-col alpha --expected-monotonicity decreasing --control-labels random_direction
+     python "<PLUGIN_ROOT>/scripts/audit_results_log.py" --template mechanistic_intervention --input interp.csv --metric logit_diff --dose-col alpha --expected-monotonicity decreasing --control-labels random_direction --json
      ```
    *(Stop immediately on `BLOCKED_AUDIT_ERRORS` or `HOLD_NO_TREATMENT` before theorizing.)*
-2. **Code 20–30 Failure Traces *(Mandatory on Non-Confirmed / Mixed Outcomes)*:** Inspect `20–30` concrete failing examples/trajectories and populate `failure_trace_taxonomy` (`category`, `count`, `share_pct` summing to `~100%`, `root_cause_type`: `harness_bug | data_artifact | baseline_confound | core_mechanism_failure`). **If `harness_bug + data_artifact >= 40%`, stop and fix the harness/data bug first!**
-3. **Update `hypothesis_ledger.md` & Grand Objectives Progress:** Record `objective_progress_update`, update atomic assumption statuses (`falsified`/`deleted` stay ledger-only), deduct cumulative spend & compute `cumulative_budget_burned_pct`, append completed split IDs to `used_splits`, and update `consecutive_mechanism_falsifications` (**resets to `0`** on `STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE`; does **NOT** increment on a first fixable cost/engineering snag).
+2. **Parallel 20–30 Trace Failure Coding *(Mandatory on Non-Confirmed / Mixed Outcomes)*:** Split `20–30` concrete failing trajectories across **2–3 parallel read-only coders** (`~10` traces each) to populate `failure_trace_taxonomy` (`category`, `count`, `share_pct` matching `100*count/total` and summing to `95–105%`, `root_cause_type`: `harness_bug | data_artifact | baseline_confound | core_mechanism_failure`). **If `harness_bug + data_artifact >= 40%`, stop and fix the bug first!**
+3. **Update `hypothesis_ledger.md` & Grand Objectives Progress:** Record `objective_progress_update`, update atomic assumption statuses, compute `cumulative_budget_burned_pct`, append completed splits to `used_splits`, and update `consecutive_mechanism_falsifications` (resets to `0` on confirmed support; stays `0` on bug-caused nulls with `>=40%` bug share or first fixable cost/engineering snags).
 
-### Step 2 — Cause-Typed Brake, Post-Result DA & Targeted Scouting (2–3 Calls)
-1. **Enforce Cause-Typed Brake:** If `consecutive_mechanism_falsifications >= 2` OR `cumulative_budget_burned_pct >= 40%` without confirmed support, **FORBID in-basin patching!** Retire `parent_basin` + dead `concept_primitive` and jump (exception: strictly once at `strikes == 2` on a clean superiority `null_or_negative` with tight-null evidence, setting `consensus_refutation_pivot: true` with `>=1` hypothesis pivoting inside `parent_basin` to pre-register formal TOST).
-2. **1–2 Parallel `ml-devils-advocate` (`POST_RESULT_SKEPTIC`):** Pass ONLY audited log JSON, `failure_trace_taxonomy`, `problem_brief_blinded.md`, and `hypothesis_ledger.md` to confirm whether this was a mechanism falsification vs. engineering snag (or on a Stage-A win, expose residual confounds & the exact Stage-B failure boundary).
-3. **Terminal Completion Check:** If `experiment_stage == "stage_b"` achieved `STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE` (or `workshop_oral` Stage A completed cleanly) AND Step-2 DA finds no fatal confound, **STOP cleanly with `STAGE B / WORKSHOP COMPLETE — READY FOR PAPER WRITE-UP`**.
-4. **Targeted Scouting (1–2 `ml-frontier-scout`s):**
-   - **Mode C — Direct Stage-B Escalation (1 `SCOOP_AND_GROUNDING_SCOUT`):** Verify Stage-B datasets/splits/models/pricing + newest SOTA/scoops (`--mode scoop_check --since-year <YYYY-1>` with `"since_year": null` on historical precedent queries).
-   - **Pivot / Basin Jump (1–2 scouts):** Search untouched basins, new SOTA angles, historical dead ends (`since_year: null` / `*:dead_end`), and GitHub/benchmark issues (`--mode basin_jump` or `--mode fast_track`).
+### Step 2 — Cause-Typed Brake, Parallel Post-Result DAs & Targeted Scouting
+1. **Enforce Cause-Typed Brake:** If `strikes >= 2` OR `cumulative_budget_burned_pct >= 40%` without confirmed support, **FORBID in-basin patching!** Retire `parent_basin` + dead `concept_primitive` (1-time exception: `consensus_refutation_pivot: true` at `strikes == 2` on a clean null with burn `< 60%` to pre-register TOST).
+2. **2–3 Fresh Parallel `ml-devils-advocate` (`POST_RESULT_SKEPTIC`):** Pass ONLY audited log JSON, `failure_trace_taxonomy`, `problem_brief_blinded.md`, and `hypothesis_ledger.md` to confirm mechanism falsification vs. engineering snag (or on a Stage-A win, expose residual confounds & exact Stage-B failure boundaries).
+3. **Terminal Completion Check:** If `experiment_stage == "stage_b"` achieved `STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE` (or `workshop_oral` Stage A completed cleanly) AND Step-2 DAs find no fatal confound, **STOP with `STAGE B / WORKSHOP COMPLETE — READY FOR PAPER WRITE-UP`**.
+4. **Parallel Targeted Scouting:**
+   - **Mode C — Stage-B Escalation (2 `ml-frontier-scout`s):** Scout 1 checks live Stage-B splits/columns/models/pricing; Scout 2 checks newest SOTA/scoops + historical precursors (`--mode scoop_check --since-year <YYYY-1>` with `"since_year": null` on historical queries).
+   - **Hard Pivot / Basin Jump (3–4 `ml-frontier-scout`s):** Parallel scouts across untouched basins, new SOTA angles, 5–15 yr historical dead ends (`since_year: null` / `*:dead_end`), and GitHub/OpenReview issues (`--mode basin_jump` or `--mode fast_track`).
 
-### Step 3 — Lean Ideation, Power/MDE Check & Fresh DA Kill-Shot Memos (3–4 Calls)
-1. **Spawn 1–3 Isolated Ideators (Scaled to Outcome):**
-   - **Mode C (`STRONG_SUPPORT` → Stage B):** 1 `STAGE_B_ELEVATION_SYNTHESIS` (`experiment_stage: "stage_b"`, omit stale `stage_b_spotlight_plan`) running an explicit **Taste Simplification Pass** (*delete every knob/component that doesn't pull weight so the final hypothesis reads like an inevitable classic with a `<=8`w title and 1 unforgettable `killer_figure_sketch`*), expanding to a 2nd family/scale, and adding a failure boundary + optional `MUNDANE_CONFOUNDER_DESIGNER`.
-   - **Fixable Engineering/Cost Snag (`strikes < 2`):** 1 focused simplification/parity ideator (e.g., switching to `pareto_efficiency_tost` or pruning token waste) + `MUNDANE_CONFOUNDER_DESIGNER`.
-   - **Mechanism Falsified / Hard Jump (`strikes >= 2` or `>=40%` burn):** 1 tool-less **`ml-blinded-ideator` (`tools: []`)** on updated inline `problem_brief_blinded.md` + 1 corpus-grounded `ml-basin-ideator` (`SOTA_BREAKTHROUGH_SYNTHESIS`, `ORTHOGONAL_BASIN_SYNTHESIS`, or 1-time `CONSENSUS_INVERSION_SYNTHESIS`) + 1 `MUNDANE_CONFOUNDER_DESIGNER`.
-2. **Draft `next_round_spec.json` & Verify Power/MDE:** Conform to [next-round-spec-schema.json](./references/next-round-spec-schema.json) with updated `problem_grounding` (Grand Objectives), `objective_progress_update`, `failure_trace_taxonomy`, `consecutive_mechanism_falsifications`, `cumulative_budget_burned_pct`, `power_analysis`, `proxy_validity_check` (if still Stage A), disjoint `evaluation_split_id`, and live-grounded datasets/prices. Run `audit_results_log.py --power-check` to ensure `>=70–80%` power BEFORE DA review.
-3. **1–2 Fresh `PRE_RUN_KILL_SHOT` DA Memos (`ml-devils-advocate`):** Never reuse Step-2 DAs. Audit confounders/baselines/Power/MDE/proxy-validity and scoops/dead-ends/Grand Objective significance on neutral raw files ONLY.
+### Step 3 — Parallel Ideation, Exact Power/MDE & 4 Fresh Web-Armed DA Memos
+1. **Wave-1 Isolated Ideators → Wave-2 Mundane Foils:**
+   - **Mode C (`STRONG_SUPPORT` → Stage B):** `2` parallel `STAGE_B_ELEVATION_SYNTHESIS` ideators (`experiment_stage: "stage_b"`, omit stale `stage_b_spotlight_plan`) running a **Taste Simplification Pass** (if any component is deleted, include a cheap Stage-A **Ablation-Equivalence Check** before full Stage-B spend!), expanding to a 2nd model family/scale, and pre-registering a failure boundary → `1` Wave-2 `MUNDANE_CONFOUNDER_DESIGNER`.
+   - **Fixable Engineering/Cost Snag (`strikes < 2`, burn `< 40%`):** `2` focused simplification / `pareto_efficiency_tost` ideators → `1` Wave-2 `MUNDANE_CONFOUNDER_DESIGNER`.
+   - **Mechanism Falsified / Hard Jump (`strikes >= 2` or burn `>= 40%`):** `2–3` `ml-blinded-ideator`s (updated inline `problem_brief_blinded.md`) + `2–3` `ml-basin-ideator`s (`SOTA_BREAKTHROUGH_SYNTHESIS`, `ORTHOGONAL_BASIN_SYNTHESIS`, or 1-time `CONSENSUS_INVERSION_SYNTHESIS`) → `1–2` Wave-2 `MUNDANE_CONFOUNDER_DESIGNER`s.
+2. **Draft `next_round_spec.json` & Verify Exact Power/MDE:** Conform to [next-round-spec-schema.json](./references/next-round-spec-schema.json) (`problem_grounding`, `objective_progress_update`, `failure_trace_taxonomy`, `consecutive_mechanism_falsifications`, `cumulative_budget_burned_pct`, `power_analysis`, `proxy_validity_check` if Stage A, disjoint `evaluation_split_id`). Run `audit_results_log.py --power-check` targeting `>=80%` power BEFORE DA review.
+3. **4 Fresh Parallel Web-Armed `PRE_RUN_KILL_SHOT` DAs (`ml-devils-advocate`):** Never reuse Step-2 DAs. Run all 4 orthogonal lenses (`BASELINE_CONFOUNDER_AND_EXECUTION`, `STATS_POWER_AND_PROXY_VALIDITY`, `SCOOP_DEADEND_AND_HISTORY`, `TASTE_SIMPLICITY_AND_IMPACT`) on neutral raw files ONLY.
 
 ### Step 4 — Human Decision Gate & Deterministic Validation
-1. **Present Concisely to Human Researcher:** Show the Round `k` audit + failure taxonomy, proposed `next_round_spec.json`, Power/MDE calculation, and the 1–2 **DA Kill-Shot Memos**. Ask for explicit **`Approve` / `Revise` / `Kill`**.
+1. **Present Concisely to Human Researcher:** Show the Round `k` audit + failure taxonomy, proposed `next_round_spec.json`, Power/MDE report, and a crisp 1-page **Kill-Shot Digest** of all 4 DA memos. Ask for explicit **`Approve` / `Revise` / `Kill`**.
 2. **Record Gate & Validate:** Upon approval, record `devils_advocate_audit` + `human_decision_gate` (`decision: "approved"`), run:
    ```text
    python "<PLUGIN_ROOT>/scripts/validate_hypothesis_spec.py" --input next_round_spec.json

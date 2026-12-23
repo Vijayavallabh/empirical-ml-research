@@ -13,7 +13,7 @@ Supports two subcommands:
    emits a diversity report + compact markdown triage table.
 2. `audit-corpus` — Offline diversity & coverage check on a harvested JSON corpus
    (with optional `--extra-sources` merge) against `wide_scan`, `emergent_basins`,
-   `scoop_check`, `basin_jump`, or `bridge` quotas.
+   `fast_track`, `scoop_check`, `basin_jump`, or `bridge` quotas.
 """
 
 import argparse
@@ -34,7 +34,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "empirical-ml-research-lit-harvest/5.1.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
+USER_AGENT = "empirical-ml-research-lit-harvest/5.2.0 (https://github.com/Vijayavallabh/empirical-ml-research)"
 
 VALID_SOURCE_TYPES = {
     "paper",
@@ -102,7 +102,7 @@ PROBE_AXIS_PREFIXES = {
 }
 
 TRAJECTORY_AXIS_RE = re.compile(
-    r"(?:^|[:_\-])(?:trajectory|evolution|history|historical|retrospective|lineage|dead[\s_-]?ends?)(?:$|[:_\-])",
+    r"(?:^|[:_\-])(?:trajectory|evolution|history|historical|retrospective|lineage|dead[\s_-]?ends?|foundational|classics?)(?:$|[:_\-])",
     re.I,
 )
 
@@ -312,7 +312,7 @@ def _reconstruct_openalex_abstract(inv_index: Optional[Dict[str, List[int]]]) ->
     return " ".join(pos_map[i] for i in sorted(pos_map.keys()))
 
 
-def _iso_date_key(val: Any) -> Optional[str]:
+def _iso_date_key(val: Any, max_year: int = 2100) -> Optional[str]:
     if not isinstance(val, str):
         return None
     s = val.strip()
@@ -320,10 +320,20 @@ def _iso_date_key(val: Any) -> Optional[str]:
     if not m:
         return None
     y = int(m.group(1))
-    if not (1900 <= y <= 2100):
+    if not (1900 <= y <= max_year):
         return None
-    mo = m.group(2) or "00"
-    dy = m.group(3) or "00"
+    mo_s = m.group(2)
+    dy_s = m.group(3)
+    if mo_s is not None:
+        mo_i = int(mo_s)
+        if not (1 <= mo_i <= 12):
+            return None
+    if dy_s is not None:
+        dy_i = int(dy_s)
+        if not (1 <= dy_i <= 31):
+            return None
+    mo = mo_s or "00"
+    dy = dy_s or "00"
     return f"{y:04d}-{mo}-{dy}"
 
 
@@ -510,8 +520,18 @@ def build_arxiv_search_query(
 
 
 def _clean_openalex_query(query: str) -> str:
-    cleaned = ARXIV_STRIP_PREFIX_RE.sub("", query or "")
+    # Strip arXiv category filters (cat:cs.LG) cleanly without swallowing closing ')'
+    cleaned = re.sub(r"(?:^|(?<=[\s(]))cat:[^\s)]+", " ", query or "")
+    cleaned = ARXIV_STRIP_PREFIX_RE.sub("", cleaned)
     cleaned = re.sub(r"\bANDNOT\b", "NOT", cleaned)
+    cleaned = re.sub(r"\(\s*\)", " ", cleaned)
+    cleaned = re.sub(r"\(\s*(?:AND|OR|NOT)\b", "(", cleaned)
+    cleaned = re.sub(r"\b(?:AND|OR|NOT)\s*\)", ")", cleaned)
+    cleaned = re.sub(r"\b(?:AND|OR)\s+(?:AND|OR)\b", "AND", cleaned)
+    cleaned = re.sub(r"^\s*(?:AND|OR)\b|\b(?:AND|OR|NOT)\s*$", "", cleaned)
+    cleaned = re.sub(r"\(\s*\)", " ", cleaned)
+    cleaned = re.sub(r"\(\s+", "(", cleaned)
+    cleaned = re.sub(r"\s+\)", ")", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
@@ -912,7 +932,7 @@ def merge_and_deduplicate(
         if doi:
             id_keys.append(f"doi:{doi}")
         norm_u = _norm_url(p.get("url"))
-        if not id_keys and norm_u:
+        if norm_u:
             id_keys.append(f"url:{norm_u}")
         nt = _norm_title(title)
         title_key = f"title:{nt}" if len(nt) >= 15 else (f"title:{nt}" if nt and not id_keys else None)
@@ -996,7 +1016,7 @@ def merge_and_deduplicate(
     if sort_mode == "recent":
         enriched.sort(
             key=lambda r: (
-                _iso_date_key(r.get("published_date")) or (f"{int(r['year']):04d}-00-00" if _safe_int(r.get("year")) is not None and 1900 <= int(r["year"]) <= cur_yr + 1 else "0000-00-00"),
+                _iso_date_key(r.get("published_date"), max_year=cur_yr + 1) or (f"{int(r['year']):04d}-00-00" if _safe_int(r.get("year")) is not None and 1900 <= int(r["year"]) <= cur_yr + 1 else "0000-00-00"),
                 len(r["matched_axes"]),
                 1 if r["is_critical_or_negative"] else 0,
             ),
@@ -1155,6 +1175,10 @@ def audit_corpus_diversity(
     clustering_stage = mode
     if mode == "scoop_check":
         active_sets = scoop_axis_sets
+    elif mode == "fast_track":
+        active_sets = scoop_axis_sets
+    elif mode == "bridge":
+        active_sets = bridge_sub_sets or basin_paper_sets
     elif mode == "emergent_basins":
         active_sets = emergent_basin_sets
         clustering_stage = "bottom_up_emergent_basins"
@@ -1278,6 +1302,10 @@ def audit_corpus_diversity(
             )
         if time_counts.get("bleeding_edge", 0) < 2:
             warnings.append(f"Weak recency scoop defense: only {time_counts.get('bleeding_edge', 0)} bleeding-edge source(s) from the last 0-1 years.")
+        if len(trajectory_indices) == 0:
+            warnings.append(
+                "No historical dead-end or foundational precedent checked in scoop_check; include >=1 historical dead-end query (since_year: null / *:dead_end) to verify you aren't reviving a known 5-15 yr dead end."
+            )
     elif mode == "basin_jump":
         if total < 10:
             warnings.append(f"Thin basin-jump scan: only {total} sources retrieved in the new basin/anomaly space (target 10-25).")
@@ -1445,7 +1473,7 @@ def _load_extra_sources(extra_paths: List[str]) -> List[Dict[str, Any]]:
             emergent_basins = _dedup_ci(_as_str_list(item.get("emergent_basins")) + _as_str_list(item.get("basin")))
             axes = _as_str_list(item.get("matched_axes")) or _as_str_list(item.get("axis"))
             if not axes:
-                axes = _as_str_list(item.get("basin")) or ["general"]
+                axes = ["probe:grey_lit"] if emergent_basins else ["general"]
             concepts = _as_str_list(item.get("matched_concepts")) or _as_str_list(item.get("concept_primitive"))
             assumptions = _as_str_list(item.get("matched_assumptions")) or _as_str_list(item.get("target_assumption"))
             authors = _as_str_list(item.get("authors")) or _as_str_list(item.get("author"))
@@ -1652,9 +1680,16 @@ def _parse_query_entries(
             })
 
     deduped: List[Dict[str, Any]] = []
-    seen_pairs: Set[Tuple[str, str]] = set()
+    seen_pairs: Set[Tuple[Any, ...]] = set()
     for ent in entries:
-        key = (ent["axis"].lower(), re.sub(r"\s+", " ", ent["query"].lower()))
+        cats_key = tuple(ent["arxiv_cats"]) if ent["arxiv_cats"] is not None else None
+        key = (
+            ent["axis"].lower(),
+            re.sub(r"\s+", " ", ent["query"].lower()),
+            cats_key,
+            bool(ent.get("since_year_set", False)),
+            ent.get("since_year"),
+        )
         if key not in seen_pairs:
             seen_pairs.add(key)
             deduped.append(ent)
@@ -1702,6 +1737,7 @@ def main() -> int:
     p_audit.add_argument("--input", required=True, help="Path to harvested JSON file.")
     p_audit.add_argument("--extra-sources", action="append", default=[], help="Optional JSON file(s) of grey-lit blogs/reports/OpenReview/repos to merge before auditing.")
     p_audit.add_argument("--mode", choices=["wide_scan", "emergent_basins", "fast_track", "scoop_check", "basin_jump", "bridge"], default="wide_scan")
+    p_audit.add_argument("--sort", choices=["relevance", "cited", "recent"], default=None, help="Output sort priority (default: recent for scoop_check, relevance otherwise).")
     p_audit.add_argument("--output", default=None, help="Optional path to write merged JSON.")
     p_audit.add_argument("--markdown-out", default=None, help="Optional path to write merged Markdown summary.")
     p_audit.add_argument("--md-limit", type=int, default=100, help="Max sources in Markdown output (default: 100).")
@@ -1731,7 +1767,8 @@ def main() -> int:
             except (ValueError, json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
                 print(f"ERROR: {exc}", file=sys.stderr)
                 return 2
-        merged = merge_and_deduplicate(combined, sort_mode="recent" if args.mode == "scoop_check" else "relevance")
+        audit_sort = args.sort if args.sort is not None else ("recent" if args.mode == "scoop_check" else "relevance")
+        merged = merge_and_deduplicate(combined, sort_mode=audit_sort)
         rep = audit_corpus_diversity(merged, mode=args.mode)
         if args.output:
             out_bundle = {
@@ -1827,6 +1864,8 @@ def main() -> int:
         else:
             fetch_errors.append("Warning: --snowball-top requires 'openalex' in --sources; snowballing skipped.")
 
+    api_fetched_count = len(raw_papers)
+
     if args.extra_sources:
         try:
             raw_papers.extend(_load_extra_sources(args.extra_sources))
@@ -1873,7 +1912,7 @@ def main() -> int:
         if args.markdown_out:
             print(f"Saved Markdown: {args.markdown_out}")
 
-    return 0 if merged or not fetch_errors else 1
+    return 0 if (api_fetched_count > 0 or not fetch_errors) else 1
 
 
 if __name__ == "__main__":

@@ -121,6 +121,73 @@ def student_t_crit_two_sided(df: float, alpha: float = 0.05) -> float:
     return hi
 
 
+def noncentral_t_two_sided_power(t_crit: float, df: float, ncp: float, steps: int = 120) -> float:
+    """Exact pure-stdlib two-sided noncentral-t power P(|T(df, ncp)| >= t_crit).
+
+    Integrates P(|Z + ncp| >= t_crit * u) against the density of U = sqrt(chi2(df) / df)
+    via composite Simpson quadrature (smooth & bounded at u=0 for all df >= 1).
+    """
+    if not (math.isfinite(t_crit) and math.isfinite(df) and math.isfinite(ncp)) or df <= 0.0:
+        return 0.0
+    if t_crit <= 0.0:
+        return 1.0
+    d = abs(ncp)
+    inv_sqrt2 = 1.0 / math.sqrt(2.0)
+    if df > 500.0:
+        p = 0.5 * math.erfc((t_crit - d) * inv_sqrt2) + 0.5 * math.erfc((t_crit + d) * inv_sqrt2)
+        return min(max(p, 0.0), 1.0)
+    if d == 0.0:
+        return student_t_two_sided_p(t_crit, df)
+
+    half_df = 0.5 * df
+    log_c = math.log(2.0) + half_df * math.log(half_df) - math.lgamma(half_df)
+    sigma_u = 1.0 / math.sqrt(2.0 * df)
+    u_lo = max(0.0, 1.0 - 8.0 * sigma_u)
+    u_hi = 1.0 + 10.0 * sigma_u
+    n_steps = steps if steps % 2 == 0 else steps + 1
+    h = (u_hi - u_lo) / float(n_steps)
+    sqrt_2_over_pi = math.sqrt(2.0 / math.pi)
+
+    def _integrand(u: float) -> float:
+        if u <= 0.0:
+            if abs(df - 1.0) < 1e-12:
+                pdf = sqrt_2_over_pi
+            else:
+                return 0.0
+        else:
+            lp = log_c + (df - 1.0) * math.log(u) - half_df * u * u
+            if lp < -740.0:
+                return 0.0
+            pdf = math.exp(lp)
+        g = 0.5 * math.erfc((t_crit * u - d) * inv_sqrt2) + 0.5 * math.erfc((t_crit * u + d) * inv_sqrt2)
+        return pdf * g
+
+    acc = _integrand(u_lo) + _integrand(u_hi)
+    for k in range(1, n_steps):
+        u = u_lo + k * h
+        acc += (4.0 if (k % 2 == 1) else 2.0) * _integrand(u)
+    return min(max(acc * h / 3.0, 0.0), 1.0)
+
+
+def noncentral_t_required_ncp(t_crit: float, df: float, target_power: float = 0.80) -> float:
+    """Exact noncentrality parameter achieving two-sided noncentral-t power == target_power."""
+    if not (math.isfinite(t_crit) and math.isfinite(df) and 0.0 < target_power < 1.0) or df <= 0.0:
+        return float("nan")
+    if noncentral_t_two_sided_power(t_crit, df, 0.0) >= target_power:
+        return 0.0
+    lo, hi = 0.0, max(1.0, t_crit + 2.0)
+    while noncentral_t_two_sided_power(t_crit, df, hi) < target_power and hi < 1e8:
+        lo = hi
+        hi *= 2.0
+    for _ in range(55):
+        mid = 0.5 * (lo + hi)
+        if noncentral_t_two_sided_power(t_crit, df, mid) < target_power:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
 def welch_test(vals_base: List[float], vals_treat: List[float], direction: str) -> Dict[str, Optional[float]]:
     n1, n2 = len(vals_base), len(vals_treat)
     m1, m2 = statistics.mean(vals_base), statistics.mean(vals_treat)
@@ -332,6 +399,7 @@ def audit_rows(
         "p_adj_holm": None,
         "tost_equivalent": None,
         "paired_ci_95": None,
+        "paired_ci_alpha": None,
         "total_cost": None,
         "cost_means": {},
         "subgroup_summary": {},
@@ -434,7 +502,10 @@ def audit_rows(
     guardrail_grouped: Dict[str, List[float]] = defaultdict(list)
     cost_grouped: Dict[str, List[float]] = defaultdict(list)
     cond_missing_err_cost: Dict[str, int] = defaultdict(int)
+    cond_missing_disc_cost: Dict[str, int] = defaultdict(int)
     non_error_active_runs: Dict[str, int] = defaultdict(int)
+    seed_col_name: Optional[str] = "seed" if "seed" in cols else None
+    cond_seed_vals: Dict[str, Dict[str, List[float]]] = defaultdict(lambda: defaultdict(list))
 
     baseline_labels_seen: Set[str] = set()
     non_baseline_labels_seen: Set[str] = set()
@@ -511,6 +582,7 @@ def audit_rows(
         elif is_disc_status:
             cond_discard_runs[label] += 1
             if cost_col and cost_col in cols and cv is None:
+                cond_missing_disc_cost[label] += 1
                 warnings.append(f"Row {idx}: missing or non-numeric cost '{cost_col}' on discarded row for '{label}'.")
             if not include_discarded:
                 continue
@@ -542,6 +614,11 @@ def audit_rows(
             continue
 
         grouped[label].append(val)
+        if seed_col_name is not None:
+            raw_sd_val = row.get(seed_col_name)
+            sd_lbl = str(raw_sd_val).strip() if raw_sd_val not in (None, "") else ""
+            if sd_lbl:
+                cond_seed_vals[label][sd_lbl].append(val)
         if not is_err_status:
             non_error_active_runs[label] += 1
         if sg_val is not None:
@@ -624,12 +701,45 @@ def audit_rows(
         guardrail_col and guardrail_col in cols and guardrail_direction
         and (g_base_mean is None or (base_non_err_active > 0 and len(baseline_guardrail_vals) < base_non_err_active))
     )
+    base_missing_nonactive_cost = sum(cond_missing_err_cost[b] + cond_missing_disc_cost[b] for b in all_baseline_declared)
     c_base_active = statistics.mean(baseline_active_cost_vals) if baseline_active_cost_vals else None
     c_base_incomplete = bool(
         cost_col and cost_col in cols
-        and (c_base_active is None or (base_non_err_active > 0 and len(baseline_active_cost_vals) < base_non_err_active))
+        and (
+            c_base_active is None
+            or base_missing_nonactive_cost > 0
+            or (base_non_err_active > 0 and len(baseline_active_cost_vals) < base_non_err_active)
+        )
     )
     c_base_amort = (sum(baseline_all_cost_vals) / max(1, base_non_err_active)) if (baseline_all_cost_vals and base_non_err_active > 0) else None
+
+    # Pseudoreplication guard: when --item-col has repeated items per arm on stochastic runs, aggregate per seed before Welch
+    welch_grouped: Dict[str, List[float]] = {k: list(v) for k, v in grouped.items()}
+    welch_baseline_vals: List[float] = list(baseline_vals)
+    if item_col and item_col in cols and not deterministic_eval:
+        has_dup_items = any(
+            any(len(vs) > 1 for vs in im.values())
+            for im in item_grouped.values()
+        )
+        if has_dup_items:
+            if seed_col_name is not None and any(len(cond_seed_vals.get(k, {})) >= 2 for k in grouped):
+                warnings.append(
+                    f"Repeated items detected under --item-col '{item_col}' on stochastic runs; aggregating item means per '{seed_col_name}' before Welch tests to prevent item x seed pseudoreplication."
+                )
+                for lbl in list(welch_grouped.keys()):
+                    smap = cond_seed_vals.get(lbl, {})
+                    if len(smap) >= 2:
+                        welch_grouped[lbl] = [statistics.mean(vs) for _, vs in sorted(smap.items())]
+                base_seed_agg: Dict[str, List[float]] = defaultdict(list)
+                for b in all_baseline_declared:
+                    for sk, vs in cond_seed_vals.get(b, {}).items():
+                        base_seed_agg[f"{b}::{sk}"].extend(vs)
+                if len(base_seed_agg) >= 2:
+                    welch_baseline_vals = [statistics.mean(vs) for _, vs in sorted(base_seed_agg.items())]
+            else:
+                warnings.append(
+                    f"Potential pseudoreplication: --item-col '{item_col}' has repeated items per condition without a 'seed' column on stochastic runs; add a 'seed' column or aggregate per seed."
+                )
 
     raw_means: Dict[str, float] = {}
     raw_wt: Dict[str, Dict[str, Optional[float]]] = {}
@@ -686,7 +796,7 @@ def audit_rows(
             "welch_t": None, "welch_df": None, "t_crit_05": None, "p_value": None,
         }
         if not is_base_cond and baseline_vals:
-            wt = welch_test(baseline_vals, vals, direction)
+            wt = welch_test(welch_baseline_vals, welch_grouped.get(label, vals), direction)
             raw_wt[label] = wt
             if not is_ctrl_cond and wt["p_value"] is not None:
                 treatment_pvals.append((label, wt["p_value"]))
@@ -712,7 +822,13 @@ def audit_rows(
             active_costs = cost_grouped.get(label, [])
             all_costs = cond_all_costs.get(label, [])
             completed_n = non_error_active_runs[label]
-            if c_base_incomplete or cond_missing_err_cost[label] > 0 or (completed_n > 0 and len(active_costs) < completed_n) or (completed_n == 0 and sum(all_costs) > 0):
+            if (
+                c_base_incomplete
+                or cond_missing_err_cost[label] > 0
+                or cond_missing_disc_cost[label] > 0
+                or (completed_n > 0 and len(active_costs) < completed_n)
+                or (completed_n == 0 and sum(all_costs) > 0)
+            ):
                 cond_c_viol = True
             elif active_costs and c_base_active is not None:
                 c_act = statistics.mean(active_costs)
@@ -808,6 +924,7 @@ def audit_rows(
     tost_equivalent: Optional[bool] = None
     equivalence_falsified = False
     paired_ci_95: Optional[List[float]] = None
+    paired_ci_alpha: Optional[float] = None
 
     guardrail_regressed = False
     cost_parity_violated = False
@@ -859,6 +976,7 @@ def audit_rows(
                     )
                 else:
                     paired_ci_95 = [_fmt_float(b_lo, 6), _fmt_float(b_hi, 6)]
+                    paired_ci_alpha = round(boot_alpha, 6)
                     effective_ci_lower = b_lo
                     effective_ci_upper = b_hi
                     if b_n < 20:
@@ -897,13 +1015,20 @@ def audit_rows(
         if raw_se_diff == 0.0 and not deterministic_eval:
             zero_var_warning = True
             low_power_or_noise = True
-            warnings.append(
-                f"Zero variance (std=0) in both baseline and '{best_label}' across runs; "
-                "verify random seeds actually vary (or pass --deterministic-eval with --item-col or --paired-ci-lower)."
-            )
+            if expected_outcome in ("equivalence", "non_superiority") and delta == 0.0:
+                warnings.append(
+                    f"Zero variance (std=0) with delta=0.0 in both baseline and '{best_label}'; "
+                    "if evaluation is deterministic/lossless, pass --deterministic-eval / --quality-deterministic (or --item-col)."
+                )
+            else:
+                warnings.append(
+                    f"Zero variance (std=0) in both baseline and '{best_label}' across runs; "
+                    "verify random seeds actually vary (or pass --deterministic-eval with --item-col or --paired-ci-lower)."
+                )
 
-        # TOST equivalence / non-superiority test (prioritize paired bootstrap CI under --deterministic-eval; test |delta| <= margin strictly)
+        # TOST equivalence / non-superiority test (Bonferroni-adjusted across m_treatments; supports lossless deterministic equality)
         if equivalence_margin is not None and equivalence_margin > 0:
+            tost_alpha = 0.05 / max(1, m_treatments)
             if deterministic_eval:
                 if effective_ci_lower is not None and effective_ci_upper is not None:
                     if expected_outcome == "non_superiority":
@@ -912,10 +1037,24 @@ def audit_rows(
                     else:
                         tost_equivalent = (effective_ci_lower > -equivalence_margin and effective_ci_upper < equivalence_margin)
                         equivalence_falsified = (effective_ci_lower > equivalence_margin or effective_ci_upper < -equivalence_margin)
+                elif raw_se_diff == 0.0 and base_n >= 3 and best_n >= 3:
+                    if delta == 0.0:
+                        tost_equivalent = True
+                    elif expected_outcome == "non_superiority" and delta > equivalence_margin:
+                        tost_equivalent = False
+                        equivalence_falsified = True
+                    elif expected_outcome == "equivalence" and abs(delta) > equivalence_margin:
+                        tost_equivalent = False
+                        equivalence_falsified = True
+                    else:
+                        tost_equivalent = False
+                        warnings.append(
+                            f"--deterministic-eval with non-zero shift (delta={delta:.6f}) for {expected_outcome} requires --item-col (>=5 shared items) to bound item-level variance."
+                        )
                 else:
                     tost_equivalent = False
                     warnings.append(
-                        f"--deterministic-eval with --expected-outcome {expected_outcome} requires --item-col (>=5 shared items) for paired item-level bootstrap CI."
+                        f"--deterministic-eval with --expected-outcome {expected_outcome} requires --item-col (>=5 shared items) or exact delta=0.0 lossless equality across >=3 runs."
                     )
             elif raw_se_diff is not None and raw_se_diff > 0 and raw_welch_df is not None:
                 t_upper = (equivalence_margin - delta) / raw_se_diff
@@ -923,18 +1062,18 @@ def audit_rows(
                 p_u = 0.5 * student_t_two_sided_p(t_upper, raw_welch_df) if t_upper > 0 else 1.0 - 0.5 * student_t_two_sided_p(t_upper, raw_welch_df)
                 p_l = 0.5 * student_t_two_sided_p(t_lower, raw_welch_df) if t_lower > 0 else 1.0 - 0.5 * student_t_two_sided_p(t_lower, raw_welch_df)
                 if expected_outcome == "non_superiority":
-                    tost_equivalent = (p_u < 0.05)
+                    tost_equivalent = (p_u < tost_alpha)
                     if delta > equivalence_margin:
                         t_sup = (delta - equivalence_margin) / raw_se_diff
                         p_sup = 0.5 * student_t_two_sided_p(t_sup, raw_welch_df) if t_sup > 0 else 1.0
-                        if p_sup < 0.05:
+                        if p_sup < tost_alpha:
                             equivalence_falsified = True
                 else:
-                    tost_equivalent = (max(p_u, p_l) < 0.05)
+                    tost_equivalent = (max(p_u, p_l) < tost_alpha)
                     if abs(delta) > equivalence_margin:
                         t_out = (abs(delta) - equivalence_margin) / raw_se_diff
                         p_out = 0.5 * student_t_two_sided_p(t_out, raw_welch_df) if t_out > 0 else 1.0
-                        if p_out < 0.05:
+                        if p_out < tost_alpha:
                             equivalence_falsified = True
             else:
                 tost_equivalent = False
@@ -1123,7 +1262,13 @@ def audit_rows(
             act_c = cost_grouped.get(best_label, [])
             all_c = cond_all_costs.get(best_label, [])
             comp_n = non_error_active_runs[best_label]
-            if c_base_incomplete or cond_missing_err_cost[best_label] > 0 or (comp_n > 0 and len(act_c) < comp_n) or (comp_n == 0 and sum(all_c) > 0):
+            if (
+                c_base_incomplete
+                or cond_missing_err_cost[best_label] > 0
+                or cond_missing_disc_cost[best_label] > 0
+                or (comp_n > 0 and len(act_c) < comp_n)
+                or (comp_n == 0 and sum(all_c) > 0)
+            ):
                 cost_parity_violated = True
                 warnings.append(
                     f"Incomplete/missing cost data on '{cost_col}': cannot verify spend parity for '{best_label}' vs baseline."
@@ -1153,6 +1298,10 @@ def audit_rows(
             survivorship_risk = True
             warnings.append(
                 f"Targeted arm '{best_label}' had 100% crash/timeout rate ({cond_error_runs[best_label]}/{cond_total_runs[best_label]} failed); re-audit with --fail-value or diagnose failure."
+            )
+        elif best_label is not None and cond_discard_runs[best_label] > 0 and not include_discarded:
+            warnings.append(
+                f"Targeted arm '{best_label}' has 0 active runs because all {cond_discard_runs[best_label]} run(s) had discarded status; pass --include-discarded to audit them."
             )
         else:
             crashed_treats = [k for k in attempted_non_control_treatments if cond_error_runs[k] > 0]
@@ -1217,6 +1366,36 @@ def audit_rows(
                 rmax = max(rmax, adj)
                 sg_holm[sg_name] = rmax
 
+        sg_equiv_holm: Dict[str, float] = {}
+        if (
+            expected_outcome in ("equivalence", "non_superiority")
+            and equivalence_margin is not None
+            and equivalence_margin > 0
+            and not deterministic_eval
+        ):
+            sg_equiv_pouts: List[Tuple[str, float]] = []
+            for sg_name, sg_base, sg_best, wt_sg, sg_surv in sg_raw:
+                if sg_surv or len(sg_base) < 3 or len(sg_best) < 3:
+                    continue
+                d_sg = wt_sg.get("delta")
+                se_sg = wt_sg.get("se_diff")
+                df_sg = wt_sg.get("welch_df")
+                if d_sg is None or se_sg is None or se_sg <= 0.0 or df_sg is None:
+                    continue
+                if expected_outcome == "non_superiority" and d_sg > equivalence_margin:
+                    t_out = (d_sg - equivalence_margin) / se_sg
+                    sg_equiv_pouts.append((sg_name, 0.5 * student_t_two_sided_p(t_out, df_sg)))
+                elif expected_outcome == "equivalence" and abs(d_sg) > equivalence_margin:
+                    t_out = (abs(d_sg) - equivalence_margin) / se_sg
+                    sg_equiv_pouts.append((sg_name, 0.5 * student_t_two_sided_p(t_out, df_sg)))
+            if sg_equiv_pouts:
+                sorted_eq = sorted(sg_equiv_pouts, key=lambda x: x[1])
+                rmax_eq = 0.0
+                for rank, (sg_name, pv_out) in enumerate(sorted_eq):
+                    adj_out = min(1.0, pv_out * max(1, m_sg_family - rank))
+                    rmax_eq = max(rmax_eq, adj_out)
+                    sg_equiv_holm[sg_name] = rmax_eq
+
         sg_equiv_violations = 0
         for sg, sg_base, sg_best, wt_sg, sg_surv in sg_raw:
             sg_p_adj = sg_holm.get(sg)
@@ -1251,11 +1430,13 @@ def audit_rows(
                             sg_equiv_violations += 1
                     elif sg_boot[0] > equivalence_margin or sg_boot[1] < -equivalence_margin:
                         sg_equiv_violations += 1
-                elif not deterministic_eval and sg_p_adj is not None and sg_p_adj < 0.05:
+                elif deterministic_eval and wt_sg.get("se_diff") == 0.0 and len(sg_base) >= 3 and len(sg_best) >= 3:
                     if expected_outcome == "non_superiority" and wt_sg["delta"] > equivalence_margin:
                         sg_equiv_violations += 1
                     elif expected_outcome == "equivalence" and abs(wt_sg["delta"]) > equivalence_margin:
                         sg_equiv_violations += 1
+                elif not deterministic_eval and sg_equiv_holm.get(sg, 1.0) < 0.05:
+                    sg_equiv_violations += 1
             if sg_surv and wt_sg["delta"] is not None and wt_sg["delta"] > 0:
                 survivorship_risk = True
                 warnings.append(
@@ -1292,15 +1473,15 @@ def audit_rows(
     elif expected_outcome in ("equivalence", "non_superiority"):
         if equivalence_falsified:
             branch = "NULL_OR_NEGATIVE"
-        elif low_power_or_noise or not tost_equivalent:
-            branch = "INCONCLUSIVE_LOW_POWER"
         elif guardrail_regressed or cost_parity_violated:
             branch = "GUARDRAIL_OR_COST_REGRESSION"
         elif sg_equiv_violations >= 1:
             warnings.append(
-                f"Subgroup heterogeneity masks global {expected_outcome}: {sg_equiv_violations} subgroup(s) significantly exceed margin +/-{equivalence_margin}."
+                f"Subgroup heterogeneity violates {expected_outcome}: {sg_equiv_violations} subgroup(s) significantly exceed margin +/-{equivalence_margin}."
             )
             branch = "PARTIAL_OR_REGIME_SPECIFIC"
+        elif low_power_or_noise or not tost_equivalent:
+            branch = "INCONCLUSIVE_LOW_POWER"
         else:
             branch = "STRONG_SUPPORT_EQUIVALENCE"
     elif guardrail_regressed or cost_parity_violated:
@@ -1333,6 +1514,7 @@ def audit_rows(
         "p_adj_holm": _fmt_float(raw_p_adj_holm, 6) if raw_p_adj_holm is not None else None,
         "tost_equivalent": tost_equivalent,
         "paired_ci_95": paired_ci_95,
+        "paired_ci_alpha": paired_ci_alpha,
         "total_cost": total_cost,
         "cost_means": {k: _fmt_float(statistics.mean(v), 6) for k, v in cost_grouped.items() if v},
         "subgroup_summary": subgroup_summary,
@@ -1361,71 +1543,109 @@ def compute_power_mde(
     alpha: float = 0.05,
     target_power: float = 0.80,
 ) -> Dict[str, Any]:
-    """Pure-stdlib exact small-sample power and Minimum Detectable Effect (MDE) estimator."""
+    """Pure-stdlib exact noncentral-t power and bisected Minimum Detectable Effect (MDE) estimator."""
     u = (unit or "").strip().lower()
     if u not in {"seeds", "paired_items", "paired_binary", "kendall_pairs"}:
         raise ValueError(f"Unsupported power unit '{unit}'; expected seeds | paired_items | paired_binary | kendall_pairs.")
-    if sample_size < 2:
-        raise ValueError(f"sample_size={sample_size} must be >= 2.")
-    if not math.isfinite(expected_effect) or expected_effect <= 0.0:
-        raise ValueError(f"expected_effect={expected_effect} must be > 0.")
-    if num_treatment_arms < 1:
-        raise ValueError(f"num_treatment_arms={num_treatment_arms} must be >= 1.")
+    if type(sample_size) is not int or sample_size < 2:
+        raise ValueError(f"sample_size={sample_size} must be an integer >= 2.")
+    if not isinstance(expected_effect, (int, float)) or isinstance(expected_effect, bool) or not math.isfinite(expected_effect) or expected_effect <= 0.0:
+        raise ValueError(f"expected_effect={expected_effect} must be a finite number > 0.")
+    if type(num_treatment_arms) is not int or num_treatment_arms < 1:
+        raise ValueError(f"num_treatment_arms={num_treatment_arms} must be an integer >= 1.")
+    if not isinstance(alpha, (int, float)) or isinstance(alpha, bool) or not math.isfinite(alpha) or not (0.0 < alpha < 1.0):
+        raise ValueError(f"alpha={alpha} must be a finite number in (0, 1).")
+    if not isinstance(target_power, (int, float)) or isinstance(target_power, bool) or not math.isfinite(target_power) or not (0.0 < target_power < 1.0):
+        raise ValueError(f"target_power={target_power} must be a finite number in (0, 1).")
+    if not isinstance(baseline_rate, (int, float)) or isinstance(baseline_rate, bool) or not math.isfinite(baseline_rate) or not (0.0 < baseline_rate < 1.0):
+        raise ValueError(f"baseline_rate={baseline_rate} must be a finite number in (0, 1).")
+
+    if u == "paired_binary":
+        if expected_effect >= 1.0:
+            raise ValueError(f"expected_effect={expected_effect} for paired_binary must be strictly in (0, 1).")
+        if expected_sd is not None:
+            if isinstance(expected_sd, bool) or not math.isfinite(expected_sd) or expected_sd <= 0.0 or expected_sd > 1.0:
+                raise ValueError(f"expected_sd={expected_sd} for paired_binary must be in (0, 1].")
+        else:
+            cands = [p for p in (baseline_rate + expected_effect, baseline_rate - expected_effect) if 0.0 <= p <= 1.0]
+            if not cands:
+                raise ValueError(
+                    f"expected_effect={expected_effect} is unreachable from baseline_rate={baseline_rate} (both p0 +/- eff fall outside [0, 1])."
+                )
+    elif u == "kendall_pairs":
+        if expected_effect > 2.0:
+            raise ValueError(f"expected_effect={expected_effect} for kendall_pairs (delta Kendall tau) must be in (0, 2].")
+    else:
+        if expected_sd is None or isinstance(expected_sd, bool) or not math.isfinite(expected_sd) or expected_sd <= 0.0:
+            raise ValueError(f"expected_sd (> 0) is required for unit='{u}'.")
 
     eff_alpha = alpha / float(num_treatment_arms)
 
     def _se_df(n: int) -> Tuple[float, float]:
         if u == "seeds":
-            if expected_sd is None or not math.isfinite(expected_sd) or expected_sd <= 0.0:
-                raise ValueError("expected_sd (> 0) is required for unit='seeds'.")
+            assert expected_sd is not None
             return expected_sd * math.sqrt(2.0 / float(n)), float(max(1, 2 * (n - 1)))
         if u == "paired_items":
-            if expected_sd is None or not math.isfinite(expected_sd) or expected_sd <= 0.0:
-                raise ValueError("expected_sd (> 0) is required for unit='paired_items'.")
+            assert expected_sd is not None
             return expected_sd / math.sqrt(float(n)), float(max(1, n - 1))
         if u == "paired_binary":
-            if expected_sd is not None and math.isfinite(expected_sd) and expected_sd > 0.0:
+            if expected_sd is not None:
                 sd_b = expected_sd
             else:
-                p0 = min(max(float(baseline_rate), 0.01), 0.99)
-                # Conservative paired binary discordance SD upper bound under non-negative correlation
-                sd_b = math.sqrt(min(1.0, 2.0 * p0 * (1.0 - p0)))
+                p0 = float(baseline_rate)
+                cands = [p for p in (p0 + expected_effect, p0 - expected_effect) if 0.0 <= p <= 1.0]
+                # Conservative paired binary variance under non-negative correlation >= Fréchet lower bound eff*(1-eff)
+                var_b = max(
+                    expected_effect * (1.0 - expected_effect),
+                    p0 * (1.0 - p0) + max(p * (1.0 - p) for p in cands),
+                )
+                sd_b = math.sqrt(min(1.0, var_b))
             return sd_b / math.sqrt(float(n)), float(max(1, n - 1))
-        # kendall_pairs: exact asymptotic Kendall tau variance bound 4(2N+5)/(9N(N-1))
+        # Asymptotic two-sample independent delta Kendall tau null variance: 2 * 2(2N+5)/(9N(N-1)) = 4(2N+5)/(9N(N-1))
         var_k = (4.0 * (2.0 * n + 5.0)) / (9.0 * n * max(1.0, float(n - 1)))
-        return math.sqrt(var_k), float(max(1, n - 1))
+        return math.sqrt(var_k), 1e6
 
-    se, df = _se_df(sample_size)
-    t_crit = student_t_crit_two_sided(df, eff_alpha)
-    t_pow = student_t_crit_two_sided(df, 2.0 * (1.0 - target_power))
-    mde = (t_crit + t_pow) * se
-    ncp = expected_effect / se if se > 0 else float("inf")
-    est_power = (1.0 - student_t_cdf(t_crit - ncp, df)) + student_t_cdf(-t_crit - ncp, df)
-    est_power = min(max(est_power, 0.0), 1.0)
+    def _power_at(n: int) -> Tuple[float, float, float, float]:
+        s_n, d_n = _se_df(n)
+        tc_n = student_t_crit_two_sided(d_n, eff_alpha)
+        ncp_n = expected_effect / s_n if s_n > 0 else float("inf")
+        pw_n = noncentral_t_two_sided_power(tc_n, d_n, ncp_n)
+        return s_n, d_n, tc_n, pw_n
 
-    min_n = sample_size
-    if est_power < target_power:
-        lo_n, hi_n = sample_size, max(sample_size * 2, 10)
-        while hi_n < 100000:
-            s_h, d_h = _se_df(hi_n)
-            tc_h = student_t_crit_two_sided(d_h, eff_alpha)
-            nc_h = expected_effect / s_h
-            pw_h = (1.0 - student_t_cdf(tc_h - nc_h, d_h)) + student_t_cdf(-tc_h - nc_h, d_h)
-            if pw_h >= target_power:
-                break
+    se, df, t_crit, est_power = _power_at(sample_size)
+    req_ncp = noncentral_t_required_ncp(t_crit, df, target_power)
+    mde = req_ncp * se
+
+    max_n = 100000
+    min_n: Optional[int]
+    if est_power >= target_power:
+        _, _, _, pw2 = _power_at(2)
+        if pw2 >= target_power:
+            min_n = 2
+        else:
+            lo_n, hi_n = 2, sample_size
+            while lo_n + 1 < hi_n:
+                mid_n = (lo_n + hi_n) // 2
+                if _power_at(mid_n)[3] >= target_power:
+                    hi_n = mid_n
+                else:
+                    lo_n = mid_n
+            min_n = hi_n
+    else:
+        lo_n, hi_n = sample_size, min(max_n, max(sample_size * 2, 10))
+        while hi_n < max_n and _power_at(hi_n)[3] < target_power:
             lo_n = hi_n
-            hi_n *= 2
-        while lo_n + 1 < hi_n:
-            mid_n = (lo_n + hi_n) // 2
-            s_m, d_m = _se_df(mid_n)
-            tc_m = student_t_crit_two_sided(d_m, eff_alpha)
-            nc_m = expected_effect / s_m
-            pw_m = (1.0 - student_t_cdf(tc_m - nc_m, d_m)) + student_t_cdf(-tc_m - nc_m, d_m)
-            if pw_m >= target_power:
-                hi_n = mid_n
-            else:
-                lo_n = mid_n
-        min_n = hi_n
+            hi_n = min(max_n, hi_n * 2)
+        if _power_at(hi_n)[3] < target_power:
+            min_n = None
+        else:
+            while lo_n + 1 < hi_n:
+                mid_n = (lo_n + hi_n) // 2
+                if _power_at(mid_n)[3] >= target_power:
+                    hi_n = mid_n
+                else:
+                    lo_n = mid_n
+            min_n = hi_n
 
     return {
         "unit": u,
@@ -1438,7 +1658,7 @@ def compute_power_mde(
         "expected_effect": round(expected_effect, 6),
         "mde_80": round(mde, 6),
         "estimated_power": round(est_power, 4),
-        "underpowered": est_power < 0.70,
+        "underpowered": est_power < target_power,
         "min_n_for_80_power": min_n,
     }
 
@@ -1480,43 +1700,111 @@ def audit_scaling_extrapolation(
     holdout_scale: float,
     max_extrap_error: float,
     status_col: str = "status",
+    status_col_explicit: bool = False,
+    group_col: str = "condition",
+    group_col_explicit: bool = False,
+    target_arm: Optional[str] = None,
+    baseline_pred_col: Optional[str] = None,
+    cost_col: Optional[str] = None,
+    cost_budget: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Audit out-of-range scaling-law extrapolation: >=4 training scales + held-out prediction MAE <= bound."""
+    """Audit out-of-range scaling-law extrapolation: >=4 fit scales + held-out MAE <= bound (+ crash/cost/baseline checks)."""
     errors: List[str] = []
     warnings: List[str] = []
+    if not isinstance(holdout_scale, (int, float)) or isinstance(holdout_scale, bool) or not math.isfinite(holdout_scale):
+        return {"errors": [f"Invalid --holdout-scale={holdout_scale!r}: must be a finite number."], "warnings": [], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+    if not isinstance(max_extrap_error, (int, float)) or isinstance(max_extrap_error, bool) or not math.isfinite(max_extrap_error) or max_extrap_error <= 0.0:
+        return {"errors": [f"Invalid --max-extrap-error={max_extrap_error!r}: must be a finite number > 0."], "warnings": [], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+    if cost_budget is not None and (not math.isfinite(cost_budget) or cost_budget < 0.0):
+        return {"errors": [f"Invalid --cost-budget={cost_budget!r}: must be finite >= 0."], "warnings": [], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
     if not rows:
         return {"errors": ["No rows found in scaling log."], "warnings": [], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+
     cols = set().union(*(r.keys() for r in rows))
     for req in (metric_col, scale_col, pred_col):
         if req not in cols:
             errors.append(f"Scaling extrapolation requires column '{req}', not found in {sorted(cols)}.")
+    if status_col_explicit and status_col not in cols:
+        errors.append(f"Explicit --status-col '{status_col}' not found in {sorted(cols)}.")
+    if (group_col_explicit or target_arm is not None) and group_col not in cols:
+        errors.append(f"Grouping column '{group_col}' not found in {sorted(cols)}.")
+    if baseline_pred_col and baseline_pred_col not in cols:
+        errors.append(f"Baseline prediction column '{baseline_pred_col}' not found in {sorted(cols)}.")
+    if cost_col and cost_col not in cols:
+        errors.append(f"Cost column '{cost_col}' not found in {sorted(cols)}.")
     if errors:
         return {"errors": errors, "warnings": warnings, "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+
+    total_cost_acc = 0.0
+    cost_entries_seen = 0
+    total_arm_rows = 0
+    err_arm_rows = 0
+    matched_arm_any = False
 
     train_scales: Set[float] = set()
     holdout_abs_errs: List[float] = []
     holdout_rel_errs: List[float] = []
+    baseline_abs_errs: List[float] = []
     holdout_scales_seen: Set[float] = set()
-    for r in rows:
+
+    for idx, r in enumerate(rows, start=1):
+        if cost_col and cost_col in cols:
+            cv = to_float(r.get(cost_col))
+            if cv is not None:
+                if cv < 0.0:
+                    errors.append(f"Row {idx}: negative cost {cv} in '{cost_col}'.")
+                else:
+                    total_cost_acc += cv
+                    cost_entries_seen += 1
+
+        if target_arm is not None:
+            arm_lbl = str(r.get(group_col, "") or "").strip()
+            if arm_lbl.lower() != target_arm.strip().lower():
+                continue
+            matched_arm_any = True
+
         st = str(r.get(status_col, "ok") or "ok").strip().lower()
-        if st in EXCLUDED_ERROR_STATUSES or st in EXCLUDED_DISCARD_STATUSES:
+        if st in EXCLUDED_DISCARD_STATUSES:
             continue
+        total_arm_rows += 1
+        if st in EXCLUDED_ERROR_STATUSES:
+            err_arm_rows += 1
+            continue
+
         sc = to_float(r.get(scale_col))
         ac = to_float(r.get(metric_col))
         pr = to_float(r.get(pred_col))
-        if sc is None or ac is None:
+        if sc is None:
+            errors.append(f"Row {idx}: non-numeric or NaN scale value in '{scale_col}' on active row.")
             continue
+        if ac is None:
+            errors.append(f"Row {idx}: non-numeric or NaN metric value in '{metric_col}' on active row.")
+            continue
+
         if sc < holdout_scale:
             train_scales.add(sc)
         else:
             holdout_scales_seen.add(sc)
             if pr is None:
-                errors.append(f"Missing predicted value '{pred_col}' on held-out scale={sc}.")
+                errors.append(f"Row {idx}: missing or non-numeric predicted value '{pred_col}' on held-out scale={sc}.")
                 continue
             ae = abs(ac - pr)
             holdout_abs_errs.append(ae)
             if ac != 0.0:
                 holdout_rel_errs.append(ae / abs(ac))
+            if baseline_pred_col:
+                bpr = to_float(r.get(baseline_pred_col))
+                if bpr is None:
+                    errors.append(f"Row {idx}: missing or non-numeric baseline prediction '{baseline_pred_col}' on held-out scale={sc}.")
+                else:
+                    baseline_abs_errs.append(abs(ac - bpr))
+
+    if target_arm is not None and not matched_arm_any:
+        errors.append(f"Specified --target-arm '{target_arm}' not found in '{group_col}'.")
+
+    total_cost: Optional[float] = round(total_cost_acc, 6) if cost_entries_seen > 0 else None
+    if cost_budget is not None and total_cost is not None and total_cost > cost_budget:
+        errors.append(f"Budget overrun on '{cost_col}': cumulative spend {total_cost:.4f} exceeds budget {cost_budget:.4f}.")
 
     if len(train_scales) < 4:
         errors.append(
@@ -1528,19 +1816,43 @@ def audit_scaling_extrapolation(
         return {
             "errors": errors,
             "warnings": warnings,
+            "template": "scaling_extrapolation",
             "train_scale_count": len(train_scales),
             "holdout_scale_count": len(holdout_scales_seen),
+            "total_cost": total_cost,
             "iteration_branch": "BLOCKED_AUDIT_ERRORS",
         }
+
+    crash_rate = (err_arm_rows / float(total_arm_rows)) if total_arm_rows > 0 else 0.0
+    survivorship_risk = crash_rate > 0.05
+    if survivorship_risk:
+        warnings.append(
+            f"Survivorship bias risk in scaling_extrapolation: {err_arm_rows}/{total_arm_rows} ({crash_rate * 100:.1f}%) runs crashed/OOMed and were dropped."
+        )
 
     mae = statistics.mean(holdout_abs_errs)
     max_err = max(holdout_abs_errs)
     mean_rel = statistics.mean(holdout_rel_errs) if holdout_rel_errs else None
+    baseline_mae = statistics.mean(baseline_abs_errs) if baseline_abs_errs else None
+    beat_baseline = (baseline_mae is None) or (mae < baseline_mae)
     passed = mae <= max_extrap_error
+
     if not passed:
         warnings.append(
             f"Held-out scaling extrapolation MAE={mae:.6f} exceeds pre-registered --max-extrap-error={max_extrap_error:.6f}."
         )
+    if not beat_baseline and baseline_mae is not None:
+        warnings.append(
+            f"Proposed scaling law MAE={mae:.6f} failed to beat baseline law '{baseline_pred_col}' MAE={baseline_mae:.6f}."
+        )
+
+    if survivorship_risk:
+        branch = "INCONCLUSIVE_LOW_POWER"
+    elif passed and beat_baseline:
+        branch = "STRONG_SUPPORT"
+    else:
+        branch = "NULL_OR_NEGATIVE"
+
     return {
         "errors": errors,
         "warnings": warnings,
@@ -1551,8 +1863,11 @@ def audit_scaling_extrapolation(
         "holdout_mae": round(mae, 6),
         "holdout_max_error": round(max_err, 6),
         "holdout_mean_rel_error": round(mean_rel, 6) if mean_rel is not None else None,
+        "baseline_holdout_mae": round(baseline_mae, 6) if baseline_mae is not None else None,
         "max_extrap_error": max_extrap_error,
-        "iteration_branch": "STRONG_SUPPORT" if passed else "NULL_OR_NEGATIVE",
+        "crash_rate": round(crash_rate, 4),
+        "total_cost": total_cost,
+        "iteration_branch": branch,
     }
 
 
@@ -1563,35 +1878,68 @@ def audit_mechanistic_intervention(
     expected_monotonicity: str = "increasing",
     min_spearman: float = 0.80,
     group_col: str = "condition",
+    group_col_explicit: bool = False,
     control_labels: Optional[List[str]] = None,
     status_col: str = "status",
+    status_col_explicit: bool = False,
+    min_effect: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Audit causal mechanistic dose-response curves (>=3 intervention levels + negative control isolation)."""
+    """Audit causal mechanistic dose-response curves (>=5 doses or >=3 replicated doses + per-control isolation)."""
     errors: List[str] = []
     warnings: List[str] = []
+    if not isinstance(min_spearman, (int, float)) or isinstance(min_spearman, bool) or not math.isfinite(min_spearman) or not (0.0 < min_spearman <= 1.0):
+        return {"errors": [f"Invalid --min-spearman={min_spearman!r}: must be finite in (0, 1]."], "warnings": [], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+    if min_effect is not None and (isinstance(min_effect, bool) or not math.isfinite(min_effect) or min_effect <= 0.0):
+        return {"errors": [f"Invalid --min-effect={min_effect!r}: must be finite > 0."], "warnings": [], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
     if not rows:
         return {"errors": ["No rows found in mechanistic log."], "warnings": [], "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+
     cols = set().union(*(r.keys() for r in rows))
     for req in (metric_col, dose_col):
         if req not in cols:
             errors.append(f"Mechanistic intervention requires column '{req}', not found in {sorted(cols)}.")
+    if status_col_explicit and status_col not in cols:
+        errors.append(f"Explicit --status-col '{status_col}' not found in {sorted(cols)}.")
+    ctrl_set = {c.strip().lower() for c in (control_labels or []) if c.strip()}
+    if (group_col_explicit or ctrl_set) and group_col not in cols:
+        errors.append(f"Grouping column '{group_col}' required for mechanistic controls/grouping, not found in {sorted(cols)}.")
     if errors:
         return {"errors": errors, "warnings": warnings, "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
 
-    ctrl_set = {c.strip().lower() for c in (control_labels or []) if c.strip()}
     active_by_dose: Dict[float, List[float]] = defaultdict(list)
-    ctrl_by_dose: Dict[float, List[float]] = defaultdict(list)
-    for r in rows:
+    ctrl_by_label_and_dose: Dict[str, Dict[float, List[float]]] = defaultdict(lambda: defaultdict(list))
+    active_total = 0
+    active_err = 0
+    ctrl_total: Dict[str, int] = defaultdict(int)
+    ctrl_err: Dict[str, int] = defaultdict(int)
+
+    for idx, r in enumerate(rows, start=1):
         st = str(r.get(status_col, "ok") or "ok").strip().lower()
-        if st in EXCLUDED_ERROR_STATUSES or st in EXCLUDED_DISCARD_STATUSES:
+        if st in EXCLUDED_DISCARD_STATUSES:
             continue
+        cond = str(r.get(group_col, "intervention") or "intervention").strip().lower() if group_col in cols else "intervention"
+        is_ctrl = cond in ctrl_set
+        if is_ctrl:
+            ctrl_total[cond] += 1
+        else:
+            active_total += 1
+        if st in EXCLUDED_ERROR_STATUSES:
+            if is_ctrl:
+                ctrl_err[cond] += 1
+            else:
+                active_err += 1
+            continue
+
         dv = to_float(r.get(dose_col))
         mv = to_float(r.get(metric_col))
-        if dv is None or mv is None:
+        if dv is None:
+            errors.append(f"Row {idx}: non-numeric or NaN dose value in '{dose_col}' on active row.")
             continue
-        cond = str(r.get(group_col, "intervention") or "intervention").strip().lower()
-        if cond in ctrl_set:
-            ctrl_by_dose[dv].append(mv)
+        if mv is None:
+            errors.append(f"Row {idx}: non-numeric or NaN metric value in '{metric_col}' on active row.")
+            continue
+        if is_ctrl:
+            ctrl_by_label_and_dose[cond][dv].append(mv)
         else:
             active_by_dose[dv].append(mv)
 
@@ -1599,55 +1947,105 @@ def audit_mechanistic_intervention(
         errors.append(
             f"Mechanistic intervention requires >=3 distinct '{dose_col}' levels; found {len(active_by_dose)}."
         )
-        return {"errors": errors, "warnings": warnings, "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
+    for req_ctrl in sorted(ctrl_set):
+        c_doses = ctrl_by_label_and_dose.get(req_ctrl, {})
+        if len(c_doses) < 2:
+            errors.append(
+                f"Specified negative control '{req_ctrl}' has only {len(c_doses)} active dose level(s) (<2); cannot verify causal specificity."
+            )
+    if errors:
+        return {"errors": errors, "warnings": warnings, "template": "mechanistic_intervention", "iteration_branch": "BLOCKED_AUDIT_ERRORS"}
 
     doses = sorted(active_by_dose.keys())
     means = [statistics.mean(active_by_dose[d]) for d in doses]
     rho = _spearman_rank_corr(doses, means)
     signed_rho = (-rho if expected_monotonicity == "decreasing" else rho) if rho is not None else None
+    active_span = abs(means[-1] - means[0])
+    signed_span = (means[0] - means[-1]) if expected_monotonicity == "decreasing" else (means[-1] - means[0])
+    full_range = max(means) - min(means)
 
-    ctrl_rho = None
+    survivorship_risk = False
+    if active_total > 0 and (active_err / float(active_total)) > 0.05:
+        survivorship_risk = True
+        warnings.append(f"Active intervention survivorship bias risk: {active_err}/{active_total} runs crashed/failed.")
+    for c_lbl in sorted(ctrl_set):
+        ct = ctrl_total.get(c_lbl, 0)
+        ce = ctrl_err.get(c_lbl, 0)
+        if ct > 0 and (ce / float(ct)) > 0.05:
+            survivorship_risk = True
+            warnings.append(f"Negative control '{c_lbl}' survivorship bias risk: {ce}/{ct} runs crashed/failed.")
+
+    ctrl_rhos: Dict[str, Optional[float]] = {}
     ctrl_failed = False
-    if ctrl_set:
-        if len(ctrl_by_dose) < 2:
-            warnings.append("Negative control intervention has <2 dose levels; cannot verify control flatness.")
-        else:
-            cdoses = sorted(ctrl_by_dose.keys())
-            cmeans = [statistics.mean(ctrl_by_dose[d]) for d in cdoses]
-            ctrl_rho = _spearman_rank_corr(cdoses, cmeans)
-            # Check if control shift amplitude is >= 50% of intervention amplitude in the same direction
-            int_span = abs(means[-1] - means[0])
-            ctrl_span = abs(cmeans[-1] - cmeans[0])
-            ctrl_dir_match = (cmeans[-1] - cmeans[0]) * (means[-1] - means[0]) > 0
-            if int_span > 0 and ctrl_dir_match and ctrl_span >= 0.5 * int_span:
-                ctrl_failed = True
-                warnings.append(
-                    f"Negative control intervention shifted by {ctrl_span:.6f} (>=50% of active span {int_span:.6f}) in the same direction — causal specificity falsified."
-                )
+    for c_lbl in sorted(ctrl_set):
+        c_map = ctrl_by_label_and_dose[c_lbl]
+        cdoses = sorted(c_map.keys())
+        cmeans = [statistics.mean(c_map[d]) for d in cdoses]
+        c_rho = _spearman_rank_corr(cdoses, cmeans)
+        ctrl_rhos[c_lbl] = round(c_rho, 4) if c_rho is not None else None
+        # Amplitude max-min catches BOTH same-direction shifts AND non-monotonic/opposite control spikes!
+        c_amp = max(cmeans) - min(cmeans)
+        ref_span = max(active_span, full_range)
+        if ref_span > 0.0 and c_amp >= 0.5 * ref_span:
+            ctrl_failed = True
+            warnings.append(
+                f"Negative control '{c_lbl}' varied with amplitude {c_amp:.6f} (>=50% of active span {ref_span:.6f}) — causal specificity falsified."
+            )
+
+    low_vals = active_by_dose[doses[0]]
+    high_vals = active_by_dose[doses[-1]]
+    ep_dir = "lower" if expected_monotonicity == "decreasing" else "higher"
+    ep_wt = welch_test(low_vals, high_vals, ep_dir)
+    ep_p = ep_wt.get("p_value")
+    ep_delta = ep_wt.get("delta")
+    has_replicated_endpoints = len(low_vals) >= 3 and len(high_vals) >= 3
+    replicated_endpoints_sig = bool(has_replicated_endpoints and ep_p is not None and ep_p < 0.05 and ep_delta is not None and ep_delta > 0.0)
 
     if ctrl_failed:
         branch = "NULL_OR_NEGATIVE"
-    elif signed_rho is not None and signed_rho >= min_spearman:
-        branch = "STRONG_SUPPORT"
+    elif survivorship_risk:
+        branch = "INCONCLUSIVE_LOW_POWER"
+    elif full_range == 0.0:
+        branch = "NULL_OR_NEGATIVE"
+        warnings.append("Dose-response curve is completely flat (zero span across all dose levels).")
     elif signed_rho is not None and signed_rho <= 0.0:
         branch = "NULL_OR_NEGATIVE"
-        warnings.append(
-            f"Dose-response trend ({expected_monotonicity}) failed: Spearman rho={rho:.3f}."
-        )
+        warnings.append(f"Dose-response trend ({expected_monotonicity}) failed: Spearman rho={rho:.3f}.")
+    elif signed_rho is not None and signed_rho >= min_spearman:
+        if len(doses) < 5 and not replicated_endpoints_sig:
+            branch = "INCONCLUSIVE_LOW_POWER"
+            warnings.append(
+                f"Underpowered dose-response: only {len(doses)} dose levels without replicated endpoint separation "
+                f"(n_low={len(low_vals)}, n_high={len(high_vals)}, endpoint p={ep_p}); supply >=5 dose levels (exact permutation p<=0.0083) or >=3 replicates per endpoint with Welch p<0.05."
+            )
+        elif has_replicated_endpoints and (ep_p is None or ep_p >= 0.05 or ep_delta is None or ep_delta <= 0.0):
+            branch = "INCONCLUSIVE_LOW_POWER"
+            warnings.append(
+                f"Replicated endpoints (dose {doses[0]} vs {doses[-1]}) are not statistically separated (Welch p={ep_p})."
+            )
+        elif min_effect is not None and signed_span < min_effect:
+            branch = "INCONCLUSIVE_LOW_POWER"
+            warnings.append(
+                f"Active dose-response span ({signed_span:.6f}) is below pre-registered --min-effect {min_effect:.6f}."
+            )
+        else:
+            branch = "STRONG_SUPPORT"
     else:
         branch = "INCONCLUSIVE_LOW_POWER"
-        warnings.append(
-            f"Weak dose-response monotonicity: Spearman rho={rho} (required signed rho >= {min_spearman:.2f})."
-        )
+        warnings.append(f"Weak dose-response monotonicity: Spearman rho={rho} (required signed rho >= {min_spearman:.2f}).")
 
+    first_ctrl_rho = next(iter(ctrl_rhos.values()), None) if ctrl_rhos else None
     return {
         "errors": errors,
         "warnings": warnings,
         "template": "mechanistic_intervention",
         "dose_levels": doses,
         "dose_means": [round(m, 6) for m in means],
+        "active_span": round(signed_span, 6),
+        "endpoint_p_value": _fmt_float(ep_p, 6) if ep_p is not None else None,
         "spearman_rho": round(rho, 4) if rho is not None else None,
-        "control_spearman_rho": round(ctrl_rho, 4) if ctrl_rho is not None else None,
+        "control_spearman_rho": first_ctrl_rho,
+        "control_spearman_rhos": ctrl_rhos,
         "iteration_branch": branch,
     }
 
@@ -1672,15 +2070,17 @@ def main() -> int:
     parser.add_argument("--control-labels", default="", help="Optional comma-separated negative-control condition labels.")
     parser.add_argument("--target-arm", default=None, help="Optional specific treatment condition label to audit instead of argmax.")
     parser.add_argument("--subgroup-col", default=None, help="Optional subgroup/regime column to detect PARTIAL_OR_REGIME_SPECIFIC splits.")
-    parser.add_argument("--item-col", default=None, help="Optional item/problem ID column for deterministic paired bootstrap 95%% CI.")
+    parser.add_argument("--item-col", default=None, help="Optional item/problem ID column for deterministic paired bootstrap CI.")
     parser.add_argument("--guardrail-col", default=None, help="Optional guardrail metric column name.")
     parser.add_argument("--guardrail-direction", choices=["lower", "higher"], default=None, help="Better direction for guardrail metric.")
     parser.add_argument("--guardrail-max-regression", type=float, default=0.0, help="Allowed guardrail regression percent before warning.")
     parser.add_argument("--quality-col", default=None, help="Quality metric column for --template pareto_efficiency_tost TOST non-inferiority gate.")
     parser.add_argument("--quality-direction", choices=["lower", "higher"], default="higher", help="Better direction for --quality-col.")
+    parser.add_argument("--quality-deterministic", action="store_true", help="Acknowledge deterministic/lossless quality evaluation in pareto_efficiency_tost (allows exact delta=0.0 lossless certification alongside noisy wall-clock speedups).")
     parser.add_argument("--non-inferiority-margin", type=float, default=None, help="Allowed absolute quality drop margin for --template pareto_efficiency_tost.")
     parser.add_argument("--scale-col", default=None, help="Scale column for --template scaling_extrapolation.")
     parser.add_argument("--pred-col", default=None, help="Predicted metric column for --template scaling_extrapolation.")
+    parser.add_argument("--baseline-pred-col", default=None, help="Optional competing baseline scaling-law prediction column for --template scaling_extrapolation.")
     parser.add_argument("--holdout-scale", type=float, default=None, help="Held-out minimum scale for --template scaling_extrapolation.")
     parser.add_argument("--max-extrap-error", type=float, default=None, help="Pre-registered held-out MAE bound for --template scaling_extrapolation.")
     parser.add_argument("--dose-col", default=None, help="Intervention strength/dose column for --template mechanistic_intervention.")
@@ -1718,9 +2118,10 @@ def main() -> int:
         if args.json:
             print(json.dumps(prep, indent=2))
         else:
+            min_n_str = str(prep["min_n_for_80_power"]) if prep["min_n_for_80_power"] is not None else ">100000"
             print(f"Power/MDE Check ({prep['unit']}, n={prep['sample_size']}, m={prep['num_treatment_arms']}, alpha={prep['effective_alpha']}):")
             print(f"  SE={prep['se']} | df={prep['df']} | t_crit={prep['t_crit']} | MDE(80%)={prep['mde_80']}")
-            print(f"  Expected effect={prep['expected_effect']} | Estimated power={prep['estimated_power'] * 100:.1f}% | Min n for 80%={prep['min_n_for_80_power']}")
+            print(f"  Expected effect={prep['expected_effect']} | Estimated power={prep['estimated_power'] * 100:.1f}% | Min n for 80%={min_n_str}")
         return 1 if prep["underpowered"] else 0
 
     if not args.input or not args.metric:
@@ -1751,12 +2152,25 @@ def main() -> int:
             pred_col=args.pred_col,
             holdout_scale=args.holdout_scale,
             max_extrap_error=args.max_extrap_error,
-            status_col=args.status_col or "status",
+            status_col=args.status_col if args.status_col is not None else "status",
+            status_col_explicit=args.status_col is not None,
+            group_col=args.group_col if args.group_col is not None else "condition",
+            group_col_explicit=args.group_col is not None,
+            target_arm=args.target_arm,
+            baseline_pred_col=args.baseline_pred_col,
+            cost_col=args.cost_col,
+            cost_budget=args.cost_budget,
         )
         if args.json:
             print(json.dumps(srep, indent=2))
         else:
-            print(f"Scaling Extrapolation Audit: {path} -> {srep['iteration_branch']} (holdout_mae={srep.get('holdout_mae')}, bound={args.max_extrap_error})")
+            b_str = f", baseline_mae={srep['baseline_holdout_mae']}" if srep.get("baseline_holdout_mae") is not None else ""
+            print(f"Scaling Extrapolation Audit: {path} -> {srep['iteration_branch']} (holdout_mae={srep.get('holdout_mae')}, bound={args.max_extrap_error}{b_str})")
+            print(f"Errors: {len(srep['errors'])} | Warnings: {len(srep['warnings'])}")
+            for e in srep["errors"]:
+                print(f"  [ERROR] {e}")
+            for w in srep["warnings"]:
+                print(f"  [WARN]  {w}")
         return 1 if srep["errors"] else 0
 
     if args.template == "mechanistic_intervention":
@@ -1769,14 +2183,22 @@ def main() -> int:
             dose_col=args.dose_col,
             expected_monotonicity=args.expected_monotonicity,
             min_spearman=args.min_spearman,
-            group_col=args.group_col or "condition",
+            group_col=args.group_col if args.group_col is not None else "condition",
+            group_col_explicit=args.group_col is not None,
             control_labels=ctrl_list,
-            status_col=args.status_col or "status",
+            status_col=args.status_col if args.status_col is not None else "status",
+            status_col_explicit=args.status_col is not None,
+            min_effect=args.min_effect,
         )
         if args.json:
             print(json.dumps(mrep, indent=2))
         else:
-            print(f"Mechanistic Intervention Audit: {path} -> {mrep['iteration_branch']} (Spearman rho={mrep.get('spearman_rho')})")
+            print(f"Mechanistic Intervention Audit: {path} -> {mrep['iteration_branch']} (Spearman rho={mrep.get('spearman_rho')}, endpoint_p={mrep.get('endpoint_p_value')})")
+            print(f"Errors: {len(mrep['errors'])} | Warnings: {len(mrep['warnings'])}")
+            for e in mrep["errors"]:
+                print(f"  [ERROR] {e}")
+            for w in mrep["warnings"]:
+                print(f"  [WARN]  {w}")
         return 1 if mrep["errors"] else 0
 
     if not args.direction:
@@ -1814,9 +2236,9 @@ def main() -> int:
     )
 
     if args.template == "pareto_efficiency_tost":
-        if not args.quality_col or args.non_inferiority_margin is None or args.non_inferiority_margin <= 0:
+        if not args.quality_col or args.non_inferiority_margin is None or not math.isfinite(args.non_inferiority_margin) or args.non_inferiority_margin <= 0:
             report["errors"].append(
-                "--template pareto_efficiency_tost requires --quality-col and positive --non-inferiority-margin."
+                "--template pareto_efficiency_tost requires --quality-col and positive finite --non-inferiority-margin."
             )
             report["iteration_branch"] = "BLOCKED_AUDIT_ERRORS"
         elif not report["errors"] and report["best_condition"]:
@@ -1835,14 +2257,15 @@ def main() -> int:
                 baseline_regex=args.baseline_regex,
                 control_labels=ctrl_list,
                 target_arm=report["best_condition"],
+                subgroup_col=args.subgroup_col,
                 item_col=args.item_col,
                 equivalence_margin=args.non_inferiority_margin,
                 expected_outcome="non_superiority",
                 fail_value=None,
-                deterministic_eval=args.deterministic_eval,
+                deterministic_eval=(args.deterministic_eval or args.quality_deterministic),
                 include_discarded=args.include_discarded,
             )
-            report["quality_non_inferiority"] = {
+            qni_out: Dict[str, Any] = {
                 "quality_col": args.quality_col,
                 "margin": args.non_inferiority_margin,
                 "tost_non_inferior": qrep["tost_equivalent"],
@@ -1850,6 +2273,9 @@ def main() -> int:
                 "baseline_mean": qrep["baseline_mean"],
                 "best_mean": qrep["best_mean"],
             }
+            if qrep["subgroup_summary"]:
+                qni_out["subgroup_summary"] = qrep["subgroup_summary"]
+            report["quality_non_inferiority"] = qni_out
             if qrep["errors"]:
                 report["errors"].extend(qrep["errors"])
                 report["iteration_branch"] = "BLOCKED_AUDIT_ERRORS"
@@ -1859,11 +2285,20 @@ def main() -> int:
                 )
                 if report["iteration_branch"] in ("STRONG_SUPPORT", "PARTIAL_OR_REGIME_SPECIFIC"):
                     report["iteration_branch"] = "GUARDRAIL_OR_COST_REGRESSION"
+            elif qrep["iteration_branch"] == "PARTIAL_OR_REGIME_SPECIFIC":
+                report["warnings"].append(
+                    f"Pareto efficiency subgroup quality violation: '{args.quality_col}' degraded beyond non-inferiority margin {args.non_inferiority_margin} in >=1 subgroup."
+                )
+                if report["iteration_branch"] == "STRONG_SUPPORT":
+                    report["iteration_branch"] = "PARTIAL_OR_REGIME_SPECIFIC"
             elif qrep["iteration_branch"] != "STRONG_SUPPORT_EQUIVALENCE":
                 report["warnings"].append(
                     f"Pareto efficiency quality non-inferiority underpowered/inconclusive on '{args.quality_col}' (margin={args.non_inferiority_margin})."
                 )
-                if report["iteration_branch"] == "STRONG_SUPPORT":
+                for qw in qrep["warnings"]:
+                    if "quality-deterministic" in qw or "Zero variance" in qw:
+                        report["warnings"].append(qw)
+                if report["iteration_branch"] in ("STRONG_SUPPORT", "PARTIAL_OR_REGIME_SPECIFIC"):
                     report["iteration_branch"] = "INCONCLUSIVE_LOW_POWER"
 
     if args.json:
@@ -1880,7 +2315,15 @@ def main() -> int:
             tost_lbl = "TOST Non-Superiority" if args.expected_outcome == "non_superiority" else "TOST Equivalence"
             print(f"{tost_lbl} (+/- {args.equivalence_margin}): {report['tost_equivalent']}")
         if report["paired_ci_95"] is not None:
-            print(f"Paired Bootstrap CI: {report['paired_ci_95']}")
+            ci_pct = (1.0 - (report["paired_ci_alpha"] or 0.05)) * 100.0
+            print(f"Paired Bootstrap {ci_pct:.1f}% CI (alpha={report['paired_ci_alpha']}): {report['paired_ci_95']}")
+        if "quality_non_inferiority" in report:
+            qni = report["quality_non_inferiority"]
+            print(
+                f"Quality Non-Inferiority ({qni['quality_col']}, margin={qni['margin']}): "
+                f"tost_non_inferior={qni['tost_non_inferior']} | branch={qni['branch']} "
+                f"(base={qni['baseline_mean']}, best={qni['best_mean']})"
+            )
         if report["total_cost"] is not None:
             print(f"Total Spend ({args.cost_col}): {report['total_cost']} | Means: {report['cost_means']}")
         print("Active Conditions:")

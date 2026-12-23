@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "5.1.0"
+EXPECTED_VERSION = "5.2.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -130,14 +130,13 @@ class TestPluginStructure(unittest.TestCase):
             "ml-frontier-scout": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
             "ml-blinded-ideator": [],
             "ml-basin-ideator": ["Read", "Grep", "Glob"],
-            "ml-devils-advocate": ["Read", "Grep", "Glob"],
+            "ml-devils-advocate": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
         }
         for agent_name, exp_tools in expected_agent_tools.items():
             agent_text = (ROOT / "agents" / f"{agent_name}.md").read_text(encoding="utf-8")
             self.assertTrue(agent_text.startswith("---\n"), f"{agent_name}.md missing YAML frontmatter")
             self.assertIn(f"name: {agent_name}", agent_text)
-            if agent_name != "ml-blinded-ideator":
-                self.assertIn(".env", agent_text, f"{agent_name}.md must explicitly forbid reading .env")
+            self.assertIn(".env", agent_text, f"{agent_name}.md must explicitly forbid reading .env")
             tools_match = re.search(r"^tools:\s*(.+)$", agent_text, re.M)
             self.assertIsNotNone(tools_match, f"{agent_name}.md missing tools list")
             raw_t = tools_match.group(1).strip()
@@ -279,7 +278,7 @@ class TestHypothesisValidator(unittest.TestCase):
         self.assertEqual(res_u.returncode, 1)
         rep_u = json.loads(res_u.stdout)
         self.assertIn("proxy_validity_check is required", " | ".join(rep_u["errors"]))
-        self.assertTrue(any("Underpowered pre-run design" in w for w in rep_u["warnings"]))
+        self.assertTrue(any("underpowered pre-run design" in w.lower() for w in rep_u["warnings"]))
         self.assertLess(rep_u["power_report"]["estimated_power"], 0.10)
 
         # 2. scaling_extrapolation requires scale_points >= 4, extrapolation_target, extrapolation_error_bound
@@ -457,6 +456,97 @@ class TestHypothesisValidator(unittest.TestCase):
         self.assertIn("distilled_title has 14 words (>10)", warns_bl)
         self.assertIn("whiteboard_explanation has 70 words (>65)", warns_bl)
         self.assertIn("verbatim copies whiteboard_explanation", warns_bl)
+
+    def test_v520_validator_hardening_blackbox_templates_power_taxonomy_and_sota(self):
+        # C8: Black-box scan catches white-box ops inside causal_intervention, stage_b_spotlight_plan, and whiteboard_explanation
+        bb_deep = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bb_deep["hypotheses"][0]["whiteboard_explanation"] = "We apply activation patching directly to layer 12 hidden states to guide generation."
+        bb_deep["stage_b_spotlight_plan"]["key_ablations"] = "Compare LoRA fine-tuning against full weight updates across families."
+        res_bbd = self._run(bb_deep, ["--json"])
+        self.assertEqual(res_bbd.returncode, 1)
+        errs_bbd = " | ".join(json.loads(res_bbd.stdout)["errors"])
+        self.assertIn("H1.whiteboard_explanation", errs_bbd)
+        self.assertIn("stage_b_spotlight_plan.key_ablations", errs_bbd)
+
+        # H12: Relative-clause negation ("Unlike methods that compute gradients...") PASSES; ", instead patching internal activations" FAILS!
+        rel_ok = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        rel_ok["hypotheses"][0]["mechanism"] = "Unlike methods that compute gradients or inspect hidden states, our loop uses deterministic exit codes."
+        self.assertEqual(self._run(rel_ok, ["--json"]).returncode, 0)
+
+        rel_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        rel_bad["hypotheses"][0]["mechanism"] = "Without extra tokens, instead patching internal activations during decoding."
+        self.assertEqual(self._run(rel_bad, ["--json"]).returncode, 1)
+
+        # C9: Rejects malformed scale_points=[None]*4, TBD extrapolation_error_bound, negative/zero non_inferiority_margin
+        sc_mal = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        sc_mal["first_experiment"]["experiment_template"] = "scaling_extrapolation"
+        sc_mal["first_experiment"]["scale_points"] = [None, None, None, None]
+        sc_mal["first_experiment"]["extrapolation_target"] = "1000M"
+        sc_mal["first_experiment"]["extrapolation_error_bound"] = "TBD"
+        res_sm = self._run(sc_mal, ["--json"])
+        self.assertEqual(res_sm.returncode, 1)
+        errs_sm = " | ".join(json.loads(res_sm.stdout)["errors"])
+        self.assertIn("scale_points[0]", errs_sm)
+        self.assertIn("extrapolation_error_bound", errs_sm)
+
+        pe_mal = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        pe_mal["first_experiment"]["experiment_template"] = "pareto_efficiency_tost"
+        pe_mal["first_experiment"]["efficiency_metric"] = "latency_ms"
+        pe_mal["first_experiment"]["quality_guardrail_metric"] = "pass@1"
+        pe_mal["first_experiment"]["non_inferiority_margin"] = "-0.02"
+        self.assertEqual(self._run(pe_mal, ["--json"]).returncode, 1)
+
+        # H4: 70-79.9% power warns "Marginally underpowered (<80%)" (NEVER "<70%"!); seeds mismatch errors
+        marg = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        marg["first_experiment"]["power_analysis"] = {"unit": "paired_binary", "sample_size": 215, "baseline_rate": 0.6, "expected_effect": 0.14, "num_treatment_arms": 2}
+        rep_mg = json.loads(self._run(marg, ["--json"]).stdout)
+        self.assertEqual(rep_mg["errors"], [])
+        self.assertTrue(any("Marginally underpowered" in w and "<80%" in w and "<70%" not in w for w in rep_mg["warnings"]))
+
+        # H7, H8, H9: missing user_resources, string deterministic_eval, ft > sources_reviewed, SOTA missing causal control ALL error!
+        reg_bad = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        reg_bad["user_resources"] = {}
+        reg_bad["first_experiment"]["deterministic_eval"] = "false"
+        reg_bad["lit_review_audit"]["full_text_papers_read"] = 99
+        reg_bad["first_experiment"]["experiment_template"] = "pareto_efficiency_tost"
+        reg_bad["first_experiment"]["efficiency_metric"] = "latency"
+        reg_bad["first_experiment"]["quality_guardrail_metric"] = "pass@1"
+        reg_bad["first_experiment"]["non_inferiority_margin"] = 0.01
+        del reg_bad["first_experiment"]["key_control"]
+        del reg_bad["stage_b_spotlight_plan"]
+        res_rb = self._run(reg_bad, ["--json"])
+        self.assertEqual(res_rb.returncode, 1)
+        errs_rb = " | ".join(json.loads(res_rb.stdout)["errors"])
+        self.assertIn("user_resources is required", errs_rb)
+        self.assertIn("deterministic_eval='false' must be a boolean", errs_rb)
+        self.assertIn("exceeds sources_reviewed", errs_rb)
+        self.assertIn("sota_task_breakthrough test spec requires a causal control", errs_rb)
+
+        # H10, H11: bug-caused null (>=40% harness_bug) permits strikes=0; count/share mismatch errors; burn >= 60% blocks consensus_refutation_pivot!
+        bug_null = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        bug_null["iteration_context"]["parent_basin"] = "evaluation_validity"
+        bug_null["iteration_context"]["abandoned_basins"] = []
+        bug_null["iteration_context"]["observed_outcome"] = "null_or_negative"
+        bug_null["iteration_context"]["consecutive_mechanism_falsifications"] = 0
+        bug_null["iteration_context"]["cumulative_budget_burned_pct"] = 15.0
+        bug_null["iteration_context"]["failure_trace_taxonomy"] = [
+            {"category": "parser_bug", "count": 18, "share_pct": 72.0, "root_cause_type": "harness_bug"},
+            {"category": "core_fail", "count": 7, "share_pct": 28.0, "root_cause_type": "core_mechanism_failure"},
+        ]
+        res_bn = self._run(bug_null, ["--json"])
+        self.assertEqual(res_bn.returncode, 0, res_bn.stdout)
+
+        burn60 = json.loads(NEXT_ROUND_SCHEMA.read_text(encoding="utf-8"))
+        burn60["iteration_context"]["consensus_refutation_pivot"] = True
+        burn60["iteration_context"]["cumulative_budget_burned_pct"] = 62.0
+        burn60["iteration_context"]["failure_trace_taxonomy"][0]["share_pct"] = 80.0
+        burn60["iteration_context"]["failure_trace_taxonomy"][1]["share_pct"] = 20.0
+        burn60["iteration_context"]["failure_trace_taxonomy"][2]["share_pct"] = 0.0
+        res_b60 = self._run(burn60, ["--json"])
+        self.assertEqual(res_b60.returncode, 1)
+        errs_b60 = " | ".join(json.loads(res_b60.stdout)["errors"])
+        self.assertIn("cannot override critical budget burn", errs_b60)
+        self.assertIn("disagrees with count=", errs_b60)
 
 
 class TestResultsAuditor(unittest.TestCase):
@@ -929,13 +1019,13 @@ class TestResultsAuditor(unittest.TestCase):
         self.assertTrue(rep_c1["subgroup_summary"]["coding"]["significant_win"])
         self.assertFalse(rep_c1["subgroup_summary"]["math"]["significant_win"])
 
-        # Non-JSON CLI stdout prints Paired Bootstrap CI (L3)
+        # Non-JSON CLI stdout prints Paired Bootstrap CI with exact alpha% (L3)
         res_cli = self._run_file(
             json.dumps(sg_items), ".json",
             ["--metric", "score", "--direction", "higher", "--item-col", "item_id", "--deterministic-eval"],
         )
         self.assertEqual(res_cli.returncode, 0, res_cli.stderr)
-        self.assertIn("Paired Bootstrap CI:", res_cli.stdout)
+        self.assertIn("Paired Bootstrap 95.0% CI", res_cli.stdout)
 
         # 2. C2: 100%-crashed baseline OR 100%-crashed control with --fail-value 0.0 MUST trigger survivorship_risk (NOT STRONG_SUPPORT!)
         crashed_base = (
@@ -1026,7 +1116,7 @@ class TestResultsAuditor(unittest.TestCase):
             ).stdout
         )
         self.assertEqual(rep_sc["iteration_branch"], "PARTIAL_OR_REGIME_SPECIFIC")
-        self.assertTrue(any("Subgroup heterogeneity masks global equivalence" in w for w in rep_sc["warnings"]))
+        self.assertTrue(any("Subgroup heterogeneity" in w and "equivalence" in w for w in rep_sc["warnings"]))
 
         # 6. M9: Explicit --group-col typo hard-errors
         res_gc = self._run_file(
@@ -1096,10 +1186,10 @@ class TestResultsAuditor(unittest.TestCase):
         self.assertEqual(rep_sc["iteration_branch"], "STRONG_SUPPORT")
         self.assertLessEqual(rep_sc["holdout_mae"], 0.02)
 
-        # 4. mechanistic_intervention: monotonic causal curve + flat negative control -> STRONG_SUPPORT; shifting control -> NULL_OR_NEGATIVE!
+        # 4. mechanistic_intervention: 5-dose monotonic causal curve + flat negative control -> STRONG_SUPPORT; shifting control -> NULL_OR_NEGATIVE!
         mech_ok = (
             "condition,alpha,logit_diff,status\n"
-            "intervention,0.0,2.0,ok\nintervention,0.3,1.4,ok\nintervention,0.6,0.8,ok\nintervention,1.0,0.1,ok\n"
+            "intervention,0.0,2.0,ok\nintervention,0.25,1.5,ok\nintervention,0.5,1.0,ok\nintervention,0.75,0.5,ok\nintervention,1.0,0.1,ok\n"
             "rand_ctrl,0.0,2.0,ok\nrand_ctrl,0.5,1.95,ok\nrand_ctrl,1.0,1.92,ok\n"
         )
         rep_mo = json.loads(
@@ -1123,6 +1213,214 @@ class TestResultsAuditor(unittest.TestCase):
             ).stdout
         )
         self.assertEqual(rep_mcf["iteration_branch"], "NULL_OR_NEGATIVE")
+
+    def test_v520_power_mde_noncentral_t_paired_binary_kendall_and_min_n(self):
+        mod = _load_module("audit_v520", AUDITOR)
+
+        # C1: paired_binary low p0=0.02, eff=0.10, N=60 uses reachable p0*(1-p0)+p1*(1-p1) >= eff*(1-eff) (never bogus 94.4%!)
+        pb_low = mod.compute_power_mde("paired_binary", 60, 0.10, baseline_rate=0.02, num_treatment_arms=1)
+        self.assertLess(pb_low["estimated_power"], 0.65)
+        self.assertTrue(pb_low["underpowered"])
+        with self.assertRaises(ValueError):
+            mod.compute_power_mde("paired_binary", 60, 1.0, baseline_rate=0.5)
+        with self.assertRaises(ValueError):
+            mod.compute_power_mde("paired_binary", 60, 0.60, baseline_rate=0.50)
+        with self.assertRaises(ValueError):
+            mod.compute_power_mde("paired_binary", 60, 0.10, expected_sd=1.5)
+
+        # C2: Exact noncentral-t quadrature matches alpha at ncp=0, fixes shifted central-t's -21.7 pp error at ncp=3.0,
+        # and fixes its +5.3 pp overestimation in the >80% power regime at df=2, ncp=6.0 (verified against 200k Monte Carlo!)
+        tc2 = mod.student_t_crit_two_sided(2.0, 0.05)
+        self.assertAlmostEqual(mod.noncentral_t_two_sided_power(tc2, 2.0, 0.0), 0.05, places=3)
+        exact_p3 = mod.noncentral_t_two_sided_power(tc2, 2.0, 3.0)
+        shifted_p3 = (1.0 - mod.student_t_cdf(tc2 - 3.0, 2.0)) + mod.student_t_cdf(-tc2 - 3.0, 2.0)
+        self.assertAlmostEqual(exact_p3, 0.3874, places=3)
+        self.assertGreater(exact_p3, shifted_p3 + 0.20)
+        exact_p6 = mod.noncentral_t_two_sided_power(tc2, 2.0, 6.0)
+        shifted_p6 = (1.0 - mod.student_t_cdf(tc2 - 6.0, 2.0)) + mod.student_t_cdf(-tc2 - 6.0, 2.0)
+        self.assertAlmostEqual(exact_p6, 0.8357, places=3)
+        self.assertLess(exact_p6, shifted_p6 - 0.05)
+
+        # H3: min_n searches downward when over-powered, returns None when >100k, rejects NaN baseline_rate
+        over_p = mod.compute_power_mde("paired_binary", 2000, 0.14, baseline_rate=0.6, num_treatment_arms=2)
+        self.assertFalse(over_p["underpowered"])
+        self.assertIsNotNone(over_p["min_n_for_80_power"])
+        self.assertLess(over_p["min_n_for_80_power"], 400)
+        huge_n = mod.compute_power_mde("paired_items", 10, 0.0001, expected_sd=10.0)
+        self.assertIsNone(huge_n["min_n_for_80_power"])
+        with self.assertRaises(ValueError):
+            mod.compute_power_mde("paired_binary", 100, 0.10, baseline_rate=float("nan"))
+
+        # H5: kendall_pairs rejects eff > 2.0 and uses asymptotic normal df=1e6 (bounded MDE even at N=3)
+        with self.assertRaises(ValueError):
+            mod.compute_power_mde("kendall_pairs", 50, 2.5)
+        kp3 = mod.compute_power_mde("kendall_pairs", 3, 0.5)
+        self.assertLess(kp3["mde_80"], 3.0)
+
+    def test_v520_pareto_lossless_subgroup_tost_bonferroni_and_pseudoreplication(self):
+        # C3 + H6: Lossless speedup (stochastic latency + exact delta=0.0 quality) passes with --quality-deterministic & prints Quality Non-Inferiority
+        lossless_csv = (
+            "condition,seed,latency_ms,accuracy,status\n"
+            "baseline,1,100.0,0.850,ok\nbaseline,2,102.0,0.850,ok\nbaseline,3,98.0,0.850,ok\n"
+            "flash_attn,1,49.0,0.850,ok\nflash_attn,2,51.0,0.850,ok\nflash_attn,3,50.0,0.850,ok\n"
+        )
+        res_ll = self._run_file(
+            lossless_csv, ".csv",
+            ["--template", "pareto_efficiency_tost", "--metric", "latency_ms", "--direction", "lower", "--quality-col", "accuracy", "--quality-direction", "higher", "--non-inferiority-margin", "0.01", "--quality-deterministic", "--json"],
+        )
+        self.assertEqual(res_ll.returncode, 0, res_ll.stderr)
+        rep_ll = json.loads(res_ll.stdout)
+        self.assertEqual(rep_ll["iteration_branch"], "STRONG_SUPPORT")
+        self.assertTrue(rep_ll["quality_non_inferiority"]["tost_non_inferior"])
+
+        res_ll_txt = self._run_file(
+            lossless_csv, ".csv",
+            ["--template", "pareto_efficiency_tost", "--metric", "latency_ms", "--direction", "lower", "--quality-col", "accuracy", "--quality-direction", "higher", "--non-inferiority-margin", "0.01", "--quality-deterministic"],
+        )
+        self.assertIn("Quality Non-Inferiority (accuracy", res_ll_txt.stdout)
+
+        # C4: pareto_efficiency_tost forwards --subgroup-col and catches -8 pp subgroup quality collapse!
+        sg_q_rows = []
+        for s in range(1, 6):
+            jit = 0.001 * ((s % 3) - 1)
+            sg_q_rows.append({"condition": "baseline", "domain": "easy", "seed": s, "latency_ms": 100.0 + s, "accuracy": 0.80 + jit, "status": "ok"})
+            sg_q_rows.append({"condition": "baseline", "domain": "hard", "seed": s, "latency_ms": 100.0 + s, "accuracy": 0.80 + jit, "status": "ok"})
+            sg_q_rows.append({"condition": "fast_prune", "domain": "easy", "seed": s, "latency_ms": 50.0 + s, "accuracy": 0.88 + jit, "status": "ok"})
+            sg_q_rows.append({"condition": "fast_prune", "domain": "hard", "seed": s, "latency_ms": 50.0 + s, "accuracy": 0.72 + jit, "status": "ok"})
+        rep_sgq = json.loads(
+            self._run_file(
+                json.dumps(sg_q_rows), ".json",
+                ["--template", "pareto_efficiency_tost", "--metric", "latency_ms", "--direction", "lower", "--quality-col", "accuracy", "--quality-direction", "higher", "--non-inferiority-margin", "0.04", "--subgroup-col", "domain", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_sgq["iteration_branch"], "PARTIAL_OR_REGIME_SPECIFIC")
+        self.assertTrue(any("subgroup quality violation" in w for w in rep_sgq["warnings"]))
+
+        # H1: Subgroup equivalence tests H0: |delta| <= margin (NOT delta == 0!)
+        # delta ~ 0.011 > margin 0.010, but SE ~ 0.004 so (0.011-0.010)/0.004 = 0.25 -> NOT a significant margin violation!
+        h1_rows = []
+        base_d1 = [0.500, 0.505, 0.495, 0.504, 0.496, 0.502, 0.498, 0.501, 0.499, 0.500]
+        treat_d1 = [v + 0.0108 for v in base_d1]
+        for idx_s, (bv, tv) in enumerate(zip(base_d1, treat_d1), start=1):
+            h1_rows.append({"condition": "baseline", "domain": "d1", "seed": idx_s, "score": bv, "status": "ok"})
+            h1_rows.append({"condition": "agent", "domain": "d1", "seed": idx_s, "score": tv, "status": "ok"})
+            h1_rows.append({"condition": "baseline", "domain": "d2", "seed": idx_s, "score": bv, "status": "ok"})
+            h1_rows.append({"condition": "agent", "domain": "d2", "seed": idx_s, "score": bv + 0.0001, "status": "ok"})
+        rep_h1 = json.loads(
+            self._run_file(
+                json.dumps(h1_rows), ".json",
+                ["--metric", "score", "--direction", "higher", "--subgroup-col", "domain", "--equivalence-margin", "0.01", "--expected-outcome", "equivalence", "--json"],
+            ).stdout
+        )
+        self.assertEqual(rep_h1["iteration_branch"], "STRONG_SUPPORT_EQUIVALENCE")
+
+        # H2: Stochastic TOST enforces Bonferroni 0.05/m across m=3 arms
+        h2_csv = (
+            "condition,seed,score,status\n"
+            "baseline,1,0.500,ok\nbaseline,2,0.505,ok\nbaseline,3,0.495,ok\n"
+            "arm1,1,0.500,ok\narm1,2,0.505,ok\narm1,3,0.495,ok\n"
+            "arm2,1,0.500,ok\narm2,2,0.505,ok\narm2,3,0.495,ok\n"
+            "arm3,1,0.500,ok\narm3,2,0.505,ok\narm3,3,0.495,ok\n"
+        )
+        rep_h2_m1 = json.loads(self._run_file(h2_csv.splitlines()[0] + "\n" + "\n".join(h2_csv.splitlines()[1:7]) + "\n", ".csv", ["--metric", "score", "--direction", "higher", "--equivalence-margin", "0.010", "--expected-outcome", "equivalence", "--json"]).stdout)
+        rep_h2_m3 = json.loads(self._run_file(h2_csv, ".csv", ["--metric", "score", "--direction", "higher", "--equivalence-margin", "0.010", "--expected-outcome", "equivalence", "--json"]).stdout)
+        self.assertTrue(rep_h2_m1["tost_equivalent"])
+        self.assertFalse(rep_h2_m3["tost_equivalent"])
+
+        # M8, M9, L3 & pseudoreplication guard
+        disc_miss_cost = (
+            "condition,seed,score,api_cost_usd,status\n"
+            "baseline,1,0.50,1.0,ok\nbaseline,2,0.51,1.0,ok\nbaseline,3,0.49,1.0,ok\n"
+            "agent,1,0.85,1.0,ok\nagent,2,0.86,1.0,ok\nagent,3,0.84,1.0,ok\n"
+            "agent,4,0.80,,discard\n"
+        )
+        rep_dmc = json.loads(self._run_file(disc_miss_cost, ".csv", ["--metric", "score", "--direction", "higher", "--cost-col", "api_cost_usd", "--json"]).stdout)
+        self.assertEqual(rep_dmc["iteration_branch"], "GUARDRAIL_OR_COST_REGRESSION")
+
+        all_disc = (
+            "condition,seed,score,status\n"
+            "baseline,1,0.50,ok\nbaseline,2,0.51,ok\nbaseline,3,0.49,ok\n"
+            "disc_arm,1,0.80,discard\ndisc_arm,2,0.81,discard\n"
+        )
+        rep_ad = json.loads(self._run_file(all_disc, ".csv", ["--metric", "score", "--direction", "higher", "--target-arm", "disc_arm", "--json"]).stdout)
+        self.assertTrue(any("--include-discarded" in w for w in rep_ad["warnings"]))
+
+        # Pseudoreplication guard aggregates repeated items per seed before Welch
+        pseudo_rows = []
+        for s in (1, 2, 3):
+            for i in range(1, 11):
+                pseudo_rows.append({"condition": "baseline", "seed": s, "item_id": f"q{i}", "score": 0.50 + 0.01 * (s - 2), "status": "ok"})
+                pseudo_rows.append({"condition": "agent", "seed": s, "item_id": f"q{i}", "score": 0.70 + 0.01 * (s - 2), "status": "ok"})
+        rep_pr = json.loads(self._run_file(json.dumps(pseudo_rows), ".json", ["--metric", "score", "--direction", "higher", "--item-col", "item_id", "--json"]).stdout)
+        self.assertLessEqual(rep_pr["welch_df"], 4.5)
+        self.assertTrue(any("pseudoreplication" in w for w in rep_pr["warnings"]))
+
+    def test_v520_mechanistic_and_scaling_hardening(self):
+        # C5: n=1 at 3 doses MUST NOT certify STRONG_SUPPORT (16.7% FPR!); replicated 3-dose endpoints DO pass!
+        mech_3_n1 = (
+            "condition,alpha,logit_diff,status\n"
+            "intervention,0.0,2.0,ok\nintervention,0.5,1.0,ok\nintervention,1.0,0.1,ok\n"
+        )
+        rep_3n1 = json.loads(
+            self._run_file(mech_3_n1, ".csv", ["--template", "mechanistic_intervention", "--metric", "logit_diff", "--dose-col", "alpha", "--expected-monotonicity", "decreasing", "--json"]).stdout
+        )
+        self.assertEqual(rep_3n1["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+
+        mech_3_rep = (
+            "condition,alpha,logit_diff,status\n"
+            "intervention,0.0,2.00,ok\nintervention,0.0,2.05,ok\nintervention,0.0,1.95,ok\n"
+            "intervention,0.5,1.00,ok\nintervention,0.5,1.05,ok\nintervention,0.5,0.95,ok\n"
+            "intervention,1.0,0.10,ok\nintervention,1.0,0.15,ok\nintervention,1.0,0.05,ok\n"
+        )
+        rep_3r = json.loads(
+            self._run_file(mech_3_rep, ".csv", ["--template", "mechanistic_intervention", "--metric", "logit_diff", "--dose-col", "alpha", "--expected-monotonicity", "decreasing", "--json"]).stdout
+        )
+        self.assertEqual(rep_3r["iteration_branch"], "STRONG_SUPPORT")
+
+        # C6: Missing control label hard-errors; opposite controls don't cancel; non-monotonic control spike falsifies specificity; flat curve -> NULL_OR_NEGATIVE
+        res_mc = self._run_file(mech_3_rep, ".csv", ["--template", "mechanistic_intervention", "--metric", "logit_diff", "--dose-col", "alpha", "--control-labels", "missing_ctrl", "--json"])
+        self.assertEqual(res_mc.returncode, 1)
+        self.assertEqual(json.loads(res_mc.stdout)["iteration_branch"], "BLOCKED_AUDIT_ERRORS")
+
+        mech_spike = (
+            "condition,alpha,logit_diff,status\n"
+            "intervention,0.0,2.0,ok\nintervention,0.25,1.5,ok\nintervention,0.5,1.0,ok\nintervention,0.75,0.5,ok\nintervention,1.0,0.0,ok\n"
+            "ctrl_a,0.0,2.0,ok\nctrl_a,0.5,0.2,ok\nctrl_a,1.0,2.0,ok\n"
+        )
+        rep_sp = json.loads(
+            self._run_file(mech_spike, ".csv", ["--template", "mechanistic_intervention", "--metric", "logit_diff", "--dose-col", "alpha", "--expected-monotonicity", "decreasing", "--control-labels", "ctrl_a", "--json"]).stdout
+        )
+        self.assertEqual(rep_sp["iteration_branch"], "NULL_OR_NEGATIVE")
+
+        mech_flat = (
+            "condition,alpha,logit_diff,status\n"
+            "intervention,0.0,1.0,ok\nintervention,0.25,1.0,ok\nintervention,0.5,1.0,ok\nintervention,0.75,1.0,ok\nintervention,1.0,1.0,ok\n"
+        )
+        rep_fl = json.loads(
+            self._run_file(mech_flat, ".csv", ["--template", "mechanistic_intervention", "--metric", "logit_diff", "--dose-col", "alpha", "--expected-monotonicity", "decreasing", "--json"]).stdout
+        )
+        self.assertEqual(rep_fl["iteration_branch"], "NULL_OR_NEGATIVE")
+
+        # C7 + H6: scaling_extrapolation catches OOM survivorship, NaN active rows, competing baseline law, and prints warnings in CLI
+        sc_oom = (
+            "params_m,val_loss,pred_loss,base_pred,status\n"
+            "10,3.20,3.19,3.25,ok\n30,2.85,2.86,2.90,ok\n100,2.50,2.51,2.60,ok\n300,2.20,2.19,2.30,ok\n"
+            "1000,1.95,1.96,1.955,ok\n1000,0.0,0.0,0.0,oom\n1000,0.0,0.0,0.0,oom\n"
+        )
+        rep_oom = json.loads(
+            self._run_file(sc_oom, ".csv", ["--template", "scaling_extrapolation", "--metric", "val_loss", "--scale-col", "params_m", "--pred-col", "pred_loss", "--baseline-pred-col", "base_pred", "--holdout-scale", "1000", "--max-extrap-error", "0.02", "--json"]).stdout
+        )
+        self.assertEqual(rep_oom["iteration_branch"], "INCONCLUSIVE_LOW_POWER")
+        self.assertTrue(any("Survivorship bias" in w for w in rep_oom["warnings"]))
+
+        sc_lose_base = (
+            "params_m,val_loss,pred_loss,base_pred,status\n"
+            "10,3.20,3.19,3.20,ok\n30,2.85,2.86,2.85,ok\n100,2.50,2.51,2.50,ok\n300,2.20,2.19,2.20,ok\n"
+            "1000,1.95,1.965,1.951,ok\n"
+        )
+        res_lb_txt = self._run_file(sc_lose_base, ".csv", ["--template", "scaling_extrapolation", "--metric", "val_loss", "--scale-col", "params_m", "--pred-col", "pred_loss", "--baseline-pred-col", "base_pred", "--holdout-scale", "1000", "--max-extrap-error", "0.02"])
+        self.assertIn("NULL_OR_NEGATIVE", res_lb_txt.stdout)
+        self.assertIn("[WARN]", res_lb_txt.stdout)
 
 
 class TestLitHarvester(unittest.TestCase):
@@ -1820,6 +2118,70 @@ class TestLitHarvester(unittest.TestCase):
 
         rep_thin = mod.audit_corpus_diversity(mod.merge_and_deduplicate(ft_corpus[:4], current_year=cur_yr), mode="fast_track", current_year=cur_yr)
         self.assertTrue(any("Thin fast-track scan" in w for w in rep_thin["warnings"]))
+
+    def test_v520_lit_harvest_hardening_axes_dedup_dates_openalex_and_scoop_dead_end(self):
+        mod = _load_module("lit_harvest_v520", LIT_HARVEST)
+        cur_yr = datetime.date.today().year
+
+        # H13: fast_track & bridge distinct_basins count sub-axes accurately
+        br_multi = [
+            {"title": f"Bridge Control Theory Paper {i}", "year": cur_yr - 2, "matched_axes": ["bridge:control_theory"], "matched_concepts": ["lyapunov"], "sources": ["openalex"]}
+            for i in range(3)
+        ] + [
+            {"title": f"Bridge Psychometrics Paper {i}", "year": cur_yr - 2, "matched_axes": ["bridge:psychometrics"], "matched_concepts": ["dif"], "sources": ["openalex"]}
+            for i in range(3)
+        ]
+        rep_brm = mod.audit_corpus_diversity(mod.merge_and_deduplicate(br_multi, current_year=cur_yr), mode="bridge", current_year=cur_yr)
+        self.assertEqual(rep_brm["distinct_basins"], 2)
+
+        # H14: _parse_query_entries preserves distinct since_year overrides on same (axis, query)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            q_dup = Path(tmpdir) / "q_dup.json"
+            q_dup.write_text(
+                json.dumps([
+                    {"axis": "scoop:direct", "query": "test time compute", "since_year": 2025},
+                    {"axis": "scoop:direct", "query": "test time compute", "since_year": None},
+                ]),
+                encoding="utf-8",
+            )
+            ents = mod._parse_query_entries([], str(q_dup))
+            self.assertEqual(len(ents), 2)
+
+            # M12: _load_extra_sources with basin only defaults matched_axes to probe:grey_lit (no mixed_wide_scan!)
+            ex_b = Path(tmpdir) / "ex_b.json"
+            ex_b.write_text(json.dumps([{"title": "Blog With Basin Only", "url": "https://example.org/b1", "source_type": "blog", "basin": "eval_validity"}]), encoding="utf-8")
+            loaded_b = mod._load_extra_sources([str(ex_b)])
+            self.assertEqual(loaded_b[0]["matched_axes"], ["probe:grey_lit"])
+            self.assertEqual(loaded_b[0]["emergent_basins"], ["eval_validity"])
+
+        # H15: URL dedup merges arxiv_id+url with url-only record; invalid month/day rejected; future 2099 doesn't sort #1
+        url_pair = [
+            {"title": "Exact Arxiv Paper Long Enough Title", "arxiv_id": "2501.00001", "url": "https://arxiv.org/abs/2501.00001", "year": cur_yr, "matched_axes": ["probe:landscape"]},
+            {"title": "Short Blog Mirror Title", "url": "https://arxiv.org/abs/2501.00001/", "source_type": "paper", "year": cur_yr, "matched_axes": ["probe:critique"]},
+        ]
+        self.assertEqual(len(mod.merge_and_deduplicate(url_pair, current_year=cur_yr)), 1)
+        self.assertIsNone(mod._iso_date_key("2026-13-45"))
+        fut_sort = mod.merge_and_deduplicate([
+            {"title": "Bogus Future 2099 Paper Long Enough", "year": 2099, "published_date": "2099-01-01", "matched_axes": ["a"]},
+            {"title": "Valid Current Year Paper Long Enough", "year": cur_yr, "published_date": f"{cur_yr}-04-01", "matched_axes": ["b"]},
+        ], current_year=cur_yr, sort_mode="recent")
+        self.assertEqual(fut_sort[0]["title"], "Valid Current Year Paper Long Enough")
+
+        # M11: _clean_openalex_query strips cat:cs.LG without leaving dangling operators
+        self.assertEqual(mod._clean_openalex_query("(all:debate AND cat:cs.LG)"), "(debate)")
+        self.assertEqual(mod._clean_openalex_query("cat:cs.LG AND ti:reasoning"), "reasoning")
+
+        # L5 + scoop dead-end warning: scoop_check warns if trajectory_sources == 0; foundational axis counts as trajectory
+        sc_no_hist = [
+            {"title": f"Recent Scoop Paper {i} Long Enough", "year": cur_yr, "source_type": "blog" if i == 0 else "paper", "matched_axes": ["scoop:direct" if i % 2 == 0 else "scoop:synonym"], "matched_concepts": [f"c{i % 2}"]}
+            for i in range(10)
+        ]
+        rep_snh = mod.audit_corpus_diversity(mod.merge_and_deduplicate(sc_no_hist, current_year=cur_yr), mode="scoop_check", current_year=cur_yr)
+        self.assertTrue(any("No historical dead-end" in w for w in rep_snh["warnings"]))
+        sc_no_hist[0]["matched_axes"] = ["scoop:foundational"]
+        rep_sh = mod.audit_corpus_diversity(mod.merge_and_deduplicate(sc_no_hist, current_year=cur_yr), mode="scoop_check", current_year=cur_yr)
+        self.assertGreaterEqual(rep_sh["trajectory_sources"], 1)
+        self.assertEqual(rep_sh["warnings"], [])
 
 
 if __name__ == "__main__":

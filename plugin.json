@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "description": "Lean, brutally honest empirical ML & AI-agent hypothesis engine (v5.1.0) for NeurIPS, ICLR, and ICML Spotlight/Oral research (and explicit Workshop Orals): embeds scientific taste ('anyone could have done it, yet hard' — <=8w titles, 30s whiteboard explanations, 1 killer figure, Taste Anchors), tracks each field's glorious Grand Objectives across stages and basins, supports unique SOTA task breakthroughs and 4 ML experiment templates, runs tool-less method-blinded ideation, enforces Power/MDE and proxy validity, routes 1-2 DA Kill-Shot Memos to a Human Decision Gate, and runs cause-typed post-result learning with 20-30 trace failure coding.",
-  "version": "5.1.0",
+  "description": "High-parallelism, brutally honest empirical ML & AI-agent hypothesis engine (v5.2.0) for NeurIPS, ICLR, and ICML Spotlight/Oral research. Combines scientific taste ('anyone could have done it, yet hard'), Grand Objectives tracking, wide method-blinded and SOTA ideation, exact noncentral-t Power/MDE across 4 ML templates, 4 web-armed DA Kill-Shot Memos routed to a Human Decision Gate, and cause-typed post-result learning.",
+  "version": "5.2.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
@@ -11,8 +11,8 @@
   "homepage": "https://github.com/Vijayavallabh/empirical-ml-research",
   "repository": "https://github.com/Vijayavallabh/empirical-ml-research",
   "suggestedPrompts": [
-    "Here are my broad interest areas and ground-truth resources—map the field's historical and active Grand Objectives, offer a Day-1 trace probe, run tool-less method-blinded and SOTA/basin ideation, verify pre-run Power/MDE and proxy validity, and deliver 1-2 DA Kill-Shot Memos for my Human Decision Gate",
-    "I have a concrete training anomaly / unique SOTA task goal—run Mode B Fast-Track to map the Grand Objectives it serves, check closest prior work and 5-10 yr historical dead ends, verify Power/MDE across the right experiment template, and present DA Kill-Shot Memos for my go/no-go decision",
-    "Here are raw results and 25 failure traces from my experiment—audit them under the right template (paired A/B, Pareto efficiency TOST, scaling extrapolation, or mechanistic intervention), code the failure_trace_taxonomy, apply the cause-typed anti-tunneling brake, and propose the best Round k+1 move on a disjoint split"
+    "Here are my broad interest areas, taste anchors, and ground-truth resources—run Mode A to map the field's Grand Objectives with parallel scouts, run Wave-1 method-blinded and SOTA/basin ideation plus Wave-2 mundane foils, verify >=80% exact Power/MDE, and deliver 4 web-armed DA Kill-Shot Memos for my Human Decision Gate",
+    "I have a concrete training anomaly / unique SOTA task goal—run Mode B Fast-Track to map the Grand Objectives it serves, check closest prior work and 5-15 yr historical dead ends, verify exact Power/MDE across the right template, and present 4 web-armed DA Kill-Shot Memos for my go/no-go decision",
+    "Here are raw results and 25 failure traces from my experiment—audit them under the right template (paired A/B, Pareto efficiency TOST, scaling extrapolation, or mechanistic intervention), code failure_trace_taxonomy in parallel, apply the cause-typed brake, and propose the best Round k+1 move on a disjoint split"
   ]
 }

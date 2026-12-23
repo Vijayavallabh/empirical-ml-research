@@ -45,13 +45,13 @@
   "devils_advocate_audit": {
     "round": 1,
     "fresh_subagent_used": true,
-    "panel_size": 2,
+    "panel_size": 4,
     "strongest_kill_argument": "Execution-guided loops might beat best-of-N purely because extra refinement turns spend hidden tokens or rely on a leaky test harness, while n=3 seeds on 40 items would be underpowered under Holm correction.",
     "how_addressed": "Switched Stage A to 250 paired items (paired_binary power >= 80% at Holm m=2, $19.50 <= $20 cap), added a dollar- and turn-matched dummy reflection control without execution feedback, and standardized identical parser/sandbox harnesses."
   },
   "human_decision_gate": {
     "decision": "approved",
-    "da_kill_shots_addressed": "Reviewed both DA Kill-Shot Memos: confirmed 250-item paired power exceeds 80%, dummy reflection isolates verifier signal, and live HumanEval+/MATH-500 splits and gpt-4o-mini pricing are verified.",
+    "da_kill_shots_addressed": "Reviewed all 4 DA Kill-Shot Memos: confirmed 250-item paired power exceeds 80%, dummy reflection isolates verifier signal, and live HumanEval+/MATH-500 splits and gpt-4o-mini pricing are verified.",
     "taste_and_risk_rationale": "High-leverage, clean SOTA capability test advancing the active Grand Objective of test-time compute efficiency; worth $20 Stage-A pilot spend."
   },
   "user_resources": {
@@ -98,8 +98,6 @@
           "if_false": "Deleting persona prompts in favor of minimal execution-guided refinement sets a higher compute-matched SOTA."
         }
       ],
-      "hallway_pitch": "At equal API dollars, a minimal execution-guided loop beats both multi-agent debate and best-of-N on code and math.",
-      "sac_significance_pitch": "Establishes a simpler, higher-accuracy SOTA test-time scaling recipe for verifiable reasoning while showing why unverified multi-agent debate loses at matched spend.",
       "is_mundane_baseline": false,
       "mechanism": "Peer debate amplifies correlated errors across identical checkpoints, whereas deterministic execution exit codes prune wrong branches cleanly without accessing model weights, internal activations, or gradients.",
       "predictions": {
@@ -142,7 +140,7 @@
       "day1_trace_probe_30"
     ],
     "one_sentence_hypothesis": "At equal API dollar spend ($0.015/task), a minimal execution-guided loop beats both dollar-matched best-of-N SOTA and dummy reflection by >= 14 percentage points pass@1 across 250 paired reasoning tasks, while unverified debate fails to beat best-of-N.",
-    "conditions": "Four arms (dollar-matched best-of-N SOTA baseline, 3-agent free-form debate, turn-matched dummy reflection control, and minimal execution-guided loop) on 250 paired tasks (125 HumanEval+ and 125 MATH-500 held-out items, disjoint from discovery and Stage B) using pinned snapshot gpt-4o-mini-2024-07-18 at temperature 0.2 with identical sandbox harness.",
+    "conditions": "Four arms (dollar-matched best-of-N SOTA baseline, 3-agent free-form debate, turn-matched dummy reflection control, and minimal execution-guided loop) on 250 paired tasks (125 HumanEval+ and 125 MATH-500 held-out items, disjoint from discovery and Stage B) using pinned snapshot gpt-4o-mini-2024-07-18 at temperature 0.0 (deterministic evaluation) with identical sandbox harness.",
     "strongest_baseline": "Dollar-matched single-agent best-of-N sampling tuned with the same prompt budget, model snapshot, and sandbox timeout.",
     "baseline_compute_parity": "Matched $0.015/task target API spend (4 arms x 250 tasks x $0.015 x 1.3 retry buffer = $19.50 <= $20 cap) and <=10% actual dollar variance across arms.",
     "primary_metric": "Paired item-level pass@1 at matched API dollars (higher is better), scored with intent-to-treat fail_value=0.0 on timeouts/parse errors.",
@@ -150,7 +148,7 @@
     "key_control": "Dummy reflection loop matching turn count, tokens, and API dollars without execution feedback.",
     "popperian_implication_check": "If extra reflection turns rather than verifier feedback drive the SOTA jump, dummy reflection matches H1 and falsifies the mechanism.",
     "pilot_kill_test": "250-item paired Stage A pilot capped at $20 total API spend (10% of $200 budget).",
-    "falsification_criterion": "Execution-guided loop fails to beat both best-of-N and dummy reflection by >= 14% pass@1 with Bonferroni-adjusted paired bootstrap 95% CI > 0 across treatment arms (alpha=0.025 for m=2).",
+    "falsification_criterion": "Execution-guided loop fails to beat both best-of-N and dummy reflection by >= 14 percentage points pass@1 with Bonferroni-adjusted paired bootstrap 97.5% CI > 0 across treatment arms (alpha=0.025 for m=2).",
     "proxy_validity_check": "gpt-4o-mini exhibits ~60% baseline pass@1 on HumanEval+/MATH-500 (neither floored at 0% nor saturated at 95%), so correlated sampling errors and execution-guided recovery operate in the same regime as frontier models.",
     "power_analysis": {
       "unit": "paired_binary",
