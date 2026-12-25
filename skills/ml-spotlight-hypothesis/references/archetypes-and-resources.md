@@ -1,4 +1,4 @@
-# Grand Objectives, Scientific Taste, Compute-Moat & Templates (v6.0.0)
+# Grand Objectives, Scientific Taste, Compute-Moat & Templates (v6.1.0)
 
 Treat user-stated compute, disk, API keys/USD caps, and timeline as ground truth. Shrink only the **apparatus**, never **question importance**.
 
@@ -11,7 +11,7 @@ Legendary Orals (*LoRA, DPO, FlashAttention, Grokking, Chinchilla, Reversal Curs
 | **Simple to Explain (`<=8`w title, 30s whiteboard, 1 killer plot)** | Trivial / obvious — **KILL** | **SPOTLIGHT / ORAL SWEET SPOT** |
 | **Complex to Explain (4-module pipeline, jargon shield)** | Patchwork gimmick — **KILL** | Heroic engineering (**Poster ceiling** unless massive scale) |
 
-**5 Taste Heuristics:** (1) Anchor to `taste_anchors` (2–3 admired Orals); (2) Favor **subtraction over addition**; (3) Compress to a **4-Line Oral Poster Card** (`<=8`w `distilled_title`, `<=65`w `whiteboard_explanation`, 1 `killer_figure_sketch`, `why_hard_despite_simplicity`); (4) Maximize transfer radius beyond one benchmark; (5) Pass the **"Boring Even If True"** kill test at `p < 0.001` AND `ml-theory-auditor`'s 2-variable analytical toy-model check!
+**5 Taste Heuristics (Calibrated by Dedicated `ml-taste-curator`):** (1) Run **`ml-taste-curator`** (standalone or Stage 1/Mode B) to perform a 7-axis forensic autopsy of verified Spotlight/Oral/Best-Paper/high-citation papers + OpenReview meta-reviews + Poster anti-patterns into `taste_brief.md` (Section A case studies + `taste_anchors`; Section B citation-free taste laws for `problem_brief_blinded.md`); (2) Favor **subtraction over addition**; (3) Compress to a **4-Line Oral Poster Card** (`<=8`w `distilled_title`, `<=65`w `whiteboard_explanation`, 1 `killer_figure_sketch`, `why_hard_despite_simplicity`); (4) Maximize transfer radius beyond one benchmark; (5) Pass the **"Boring Even If True"** kill test (benchmarked against `taste_brief.md`) AND `ml-theory-auditor`'s 2-variable analytical toy-model check!
 
 ## 2. Compute-Moat Alignment (`compute_moat_rationale`) & Scale-Transfer Bridge
 

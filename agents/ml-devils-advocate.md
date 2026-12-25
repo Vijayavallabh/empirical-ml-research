@@ -21,12 +21,13 @@ Independent, strictly read-only **Devil's Advocate** in a fresh isolated context
    - Run your own independent web, arXiv, OpenReview, blog, and GitHub searches to catch **un-arXived scoops, preprints, or repos** missed by the scouts!
    - Audit `queries_executed` and `source_type_counts` in `lit_scoop_check.json` / `lit_round_check.json` for acronym tunnel vision, missing **5–15 yr historical dead ends** (`since_year: null` / `*:dead_end`), and unverified blog claims falsely marked `verified`.
 4. **`TASTE_SIMPLICITY_AND_IMPACT`:**
+   - **Benchmark Directly Against `taste_brief.md`:** Compare the candidate against the real Spotlight/Oral exemplars AND contrasting Poster anti-patterns dissected by `ml-taste-curator`—does it clear the actual Oral bar of this subfield, or fall into a known Poster trap?
    - **"Boring Even If True" Kill Test:** Assume `p < 0.001`. Would a busy NeurIPS Oral attendee walk past in 4 seconds (*"neat incremental trick"*), or stop and photograph `killer_figure_sketch`?
    - **"Simple Because Deep vs. Simple Because Trivial" Test:** Scrutinize `distilled_title` (`<=8`w), `whiteboard_explanation` (`<=65`w), and `why_hard_despite_simplicity`—is there a real hidden barrier, or is it obvious/bloated? If bloated, write the **stripped-down 1-variable version**.
    - **Grand Objective & Anti-Mashup Audit:** Verify genuine progress on a glorious **Grand Objective** (not a 5-paper remix or miniature frontier-lab clone), honest `scaling_sensitivity_risk`, assumption-table theater, `A_hidden`, and smuggled `falsified_assumptions` / `abandoned_concept_primitives`.
 
 ## Scenario Modes
-- **`PRE_RUN_KILL_SHOT` (Stage-4 Tournament Rounds 1 & 2, Iteration Step 3):** Prosecute grounded `spec.json` / `spec_<id>.json` / `next_round_spec.json` + `problem_brief_blinded.md` + `emergent_basins.md` + `hypothesis_ledger.md` + `lit_scoop_check.json` across your assigned lens.
+- **`PRE_RUN_KILL_SHOT` (Stage-4 Tournament Rounds 1 & 2, Iteration Step 3):** Prosecute grounded `spec.json` / `spec_<id>.json` / `next_round_spec.json` + `problem_brief_blinded.md` + `taste_brief.md` + `emergent_basins.md` + `hypothesis_ledger.md` + `lit_scoop_check.json` across your assigned lens.
 - **`POST_RESULT_SKEPTIC` (Iteration Step 2 — Mandatory on ALL Outcomes):** Audit raw `audit_results_log.py --json` output, `failure_trace_taxonomy` (20–30 coded traces), any `ANOMALY_OUTLIER_HUNTER` findings, `problem_brief_blinded.md`, and `hypothesis_ledger.md`. Distinguish **genuine mechanism falsification**, **fixable engineering snag**, and **genuine serendipitous outlier** (blocking any noise-spinning!). On `STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE`, expose residual confounds and the exact Stage-B failure boundary.
 - **`DRIFT_AUTOPSY` (Recovery):** Diagnose recent-paper mashup drift, mode collapse, disconnection from Grand Objectives, or shared `A_hidden`, and name 1–2 concrete escapes.
 

@@ -1,14 +1,15 @@
 # Empirical ML Spotlight Hypothesis Engine — Claude Code & Antigravity Plugin
 
-A high-parallelism, brutally honest **v6.0.0** plugin for **Claude Code** and **Google Antigravity** targeting **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** research (with `workshop_oral` strictly opt-in). You run experiments and write the paper yourself—the plugin embeds **scientific taste ("anyone could have done it, yet hard")**, **Compute-Moat routing**, **Grand Objectives tracking**, **Wave-1.5 Taboo-List orthogonalization + a 2-Round Adversarial Mutation Tournament (4 web-armed DAs + `ml-theory-auditor` across 2–3 finalists)**, **exact noncentral-$t$ Power/MDE across 4 ML templates**, **5–10% Scale-Transfer Bridge probes**, **programmatic `--audit-json` ledger binding**, and a **Post-Result Anomaly-Outlier Harvesting Swarm** routed to your **Human Decision Gate**.
+A high-parallelism, brutally honest **v6.1.0** plugin for **Claude Code** and **Google Antigravity** targeting **NeurIPS, ICLR, and ICML Main-Track Spotlight / Oral** research (with `workshop_oral` strictly opt-in). You run experiments and write the paper yourself—the plugin adds a **dedicated `ml-taste-curator` that forensically dissects Spotlight/Oral/Best-Paper/high-citation papers to build real scientific taste intuition**, **Compute-Moat routing**, **Grand Objectives tracking**, **Wave-1.5 Taboo-List orthogonalization + a 2-Round Adversarial Mutation Tournament (4 web-armed DAs + `ml-theory-auditor` across 2–3 finalists)**, **exact noncentral-$t$ Power/MDE across 4 ML templates**, **5–10% Scale-Transfer Bridge probes**, **programmatic `--audit-json` ledger binding**, and a **Post-Result Anomaly-Outlier Harvesting Swarm** routed to your **Human Decision Gate**.
 
-- **`ml-spotlight-hypothesis` (Modes A & B):** **Mode A** (*Broad Discovery* + optional Day-1 Trace Probe) or **Mode B** (*Anomaly / SOTA Fast-Track*). Classifies your **Compute-Moat Regime**, spawns `6–8` 1-lens-per-scout `ml-frontier-scout`s + `5–8` full-text readers, runs **Wave-1 (6–10) → Wave-1.5 Taboo-List Swarm (4–6) → Wave-2 Mundane Foils**, and advances **2–3 mutually distinct finalists** through a **2-Round Adversarial Mutation Tournament** (`4` web-armed DAs + `1` `ml-theory-auditor` per finalist → 1 mutation/simplification round → re-audit) before presenting survivors **side-by-side at ONE Human Decision Gate**.
-- **`ml-result-iteration` (4 Steps + Mode C Stage-B + Anomaly-Serendipity Pivot):** Audits raw logs (`--json`) across **4 ML templates** (`paired_benchmark_ab`, `pareto_efficiency_tost` incl. `--quality-deterministic`, `scaling_extrapolation` incl. `--baseline-pred-col`, `mechanistic_intervention`), locks Round `k+1` specs programmatically via **`validate_hypothesis_spec.py --audit-json round_k_audit.json`**, runs parallel **20–30 trace failure coding** alongside **`2–3` `ANOMALY_OUTLIER_HUNTER` scouts** (`anomaly_serendipity_pivot` on disjoint splits), enforces **Stage-A Ablation-Equivalence** and **5–10% `scale_transfer_bridge`** checks in Mode C, and applies a **cause-typed anti-tunneling brake**.
+- **`ml-spotlight-hypothesis` (Standalone Taste Study + Modes A & B):** Run **`ml-taste-curator`** standalone anytime to dissect Spotlight/Oral/high-citation papers into `taste_brief.md` (7-axis forensic autopsy + citation-free taste laws), OR run **Mode A** (*Broad Discovery*) / **Mode B** (*Anomaly / SOTA Fast-Track*) pairing `ml-taste-curator` with `6–8` 1-lens-per-scout `ml-frontier-scout`s, **Wave-1 → Wave-1.5 Taboo-List → Wave-2 Mundane** ideation, and a **2-Round Adversarial Mutation Tournament** (`4` web-armed DAs + `1` `ml-theory-auditor` per finalist) routed to a **side-by-side Human Decision Gate**.
+- **`ml-result-iteration` (4 Steps + Mode C Stage-B + Anomaly-Serendipity Pivot):** Audits raw logs (`--json`) across **4 ML templates**, locks Round `k+1` specs programmatically via **`validate_hypothesis_spec.py --audit-json round_k_audit.json`**, runs parallel **20–30 trace failure coding** alongside **`2–3` `ANOMALY_OUTLIER_HUNTER` scouts** (`anomaly_serendipity_pivot` on disjoint splits), enforces **Stage-A Ablation-Equivalence** and **5–10% `scale_transfer_bridge`** checks in Mode C, and applies a **cause-typed anti-tunneling brake**.
 
-## Core v6.0.0 Architecture
+## Core v6.1.0 Architecture
 
 | Problem Solved | Built-In Design |
 | :--- | :--- |
+| Vague intuition of *why* papers win Spotlight/Oral vs. Posters | **6th Role — `ml-taste-curator` (Standalone + Stage 1/Mode B):** Thoroughly dissects Spotlight/Oral/Best-Paper/high-citation papers, OpenReview meta-reviews, and Poster anti-patterns across 7 forensic axes into `taste_brief.md` (Section A case studies for human/basin/DA; Section B citation-free taste laws for `ml-blinded-ideator`). |
 | Mathematically vacuous / dimensionally broken prose ideas | **5th Role — `ml-theory-auditor`:** Runs a 2-variable analytical toy-model derivation, dimensional/scaling check, gradient/variance/identifiability sanity check, and trivial-reduction test before compute spend (`theory_audit.verdict == "analytically_sound"`). |
 | LLM mode collapse & Stage-3 blind-pick sunk-cost bias | **Wave-1.5 Taboo-List + 2-Round Adversarial Mutation Tournament:** Bans all Wave-1 mechanisms in Wave 1.5, battle-tests **2–3 finalists** through 4 web-armed DAs + `ml-theory-auditor` + 1 mutation round, and presents survivors **side-by-side at ONE Human Decision Gate**. |
 | Miniature frontier-lab clones & Stage-A→B transfer shocks | **Compute-Moat Router + 5–10% Scale-Transfer Bridge:** Steers ideation toward unfair-advantage problem geometries for your exact compute tier (`compute_moat_rationale`) and mandates a `5–10%` intermediate-scale bridge probe (`scale_transfer_bridge`) before large Stage-B jumps. |
@@ -20,10 +21,10 @@ A high-parallelism, brutally honest **v6.0.0** plugin for **Claude Code** and **
 
 ```text
 empirical-ml-research/
-├── .claude-plugin/          # Claude Code manifest & marketplace (v6.0.0)
-├── plugin.json              # Antigravity manifest (v6.0.0)
+├── .claude-plugin/          # Claude Code manifest & marketplace (v6.1.0)
+├── plugin.json              # Antigravity manifest (v6.1.0)
 ├── rules/AGENTS.md          # Always-on rules in Antigravity (<5 KB; mirrored in both SKILL.md files)
-├── agents/                  # 5 roles: ml-frontier-scout, ml-blinded-ideator (tools: []), ml-basin-ideator, ml-devils-advocate (+Web), ml-theory-auditor
+├── agents/                  # 6 roles: ml-frontier-scout, ml-taste-curator (+Web), ml-blinded-ideator (tools: []), ml-basin-ideator, ml-devils-advocate (+Web), ml-theory-auditor
 ├── scripts/                 # Pure-stdlib tools: lit_harvest.py, validate_hypothesis_spec.py (--audit-json), audit_results_log.py
 ├── skills/
 │   ├── ml-spotlight-hypothesis/  # Modes A & B + Taboo-List + 2-Round Tournament + spec-schema.json
@@ -43,7 +44,7 @@ Update (separate commands work in both Bash and PowerShell):
 claude plugin marketplace update empirical-ml-research-marketplace
 claude plugin update empirical-ml-research@empirical-ml-research-marketplace
 ```
-Commands: `/empirical-ml-research:ml-spotlight-hypothesis`, `/empirical-ml-research:ml-result-iteration` | Agents: `empirical-ml-research:ml-frontier-scout`, `empirical-ml-research:ml-blinded-ideator`, `empirical-ml-research:ml-basin-ideator`, `empirical-ml-research:ml-devils-advocate`, `empirical-ml-research:ml-theory-auditor`.
+Commands: `/empirical-ml-research:ml-spotlight-hypothesis`, `/empirical-ml-research:ml-result-iteration` | Agents: `empirical-ml-research:ml-frontier-scout`, `empirical-ml-research:ml-taste-curator`, `empirical-ml-research:ml-blinded-ideator`, `empirical-ml-research:ml-basin-ideator`, `empirical-ml-research:ml-devils-advocate`, `empirical-ml-research:ml-theory-auditor`.
 
 **Google Antigravity:**
 ```bash

@@ -62,6 +62,12 @@
     "mutation_rounds": 1,
     "eliminated_finalists_summary": "Finalist F2 (adaptive persona routing) killed in Round 1 for unverified complexity and weak 5-line baseline separation; Finalist F3 (self-consistency confidence pruning) eliminated after live web DA uncovered a 2025 scoop."
   },
+  "taste_calibration_audit": {
+    "fresh_subagent_used": true,
+    "exemplars_analyzed": 5,
+    "anti_taste_foils_checked": true,
+    "key_taste_pattern": "Top Orals in inference scaling and alignment win by deleting multi-component prompt/RL choreography and revealing one clean compute-parity curve that overturns community default practice."
+  },
   "human_decision_gate": {
     "decision": "approved",
     "da_kill_shots_addressed": "Reviewed all 4 DA Kill-Shot Memos: confirmed 250-item paired power exceeds 80%, dummy reflection isolates verifier signal, and live HumanEval+/MATH-500 splits and gpt-4o-mini pricing are verified.",

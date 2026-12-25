@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "description": "High-parallelism, brutally honest empirical ML & AI-agent hypothesis engine (v6.0.0) for NeurIPS, ICLR, and ICML Spotlight/Oral research. Combines scientific taste, Compute-Moat alignment, Taboo-List orthogonal ideation, a 2-Round Adversarial Mutation Tournament (4 web-armed DAs + ml-theory-auditor), exact noncentral-t Power/MDE, 5-10% Scale-Transfer Bridge probes, programmatic --audit-json binding, and post-result Anomaly-Outlier harvesting routed to a Human Decision Gate.",
-  "version": "6.0.0",
+  "description": "High-parallelism, brutally honest empirical ML & AI-agent hypothesis engine (v6.1.0) for NeurIPS, ICLR, and ICML Spotlight/Oral research. Features a dedicated ml-taste-curator that forensically dissects Spotlight/Oral/high-citation papers to build scientific taste intuition, Compute-Moat alignment, Taboo-List orthogonal ideation, a 2-Round Adversarial Mutation Tournament (4 web-armed DAs + ml-theory-auditor), exact noncentral-t Power/MDE, 5-10% Scale-Transfer Bridge probes, programmatic --audit-json binding, and post-result Anomaly-Outlier harvesting.",
+  "version": "6.1.0",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Vijayavallabh",
@@ -11,8 +11,8 @@
   "homepage": "https://github.com/Vijayavallabh/empirical-ml-research",
   "repository": "https://github.com/Vijayavallabh/empirical-ml-research",
   "suggestedPrompts": [
-    "Here are my broad interest areas, taste anchors, and ground-truth resources—run Mode A with Compute-Moat routing, Wave-1 + Wave-1.5 Taboo-List ideation, and a 2-Round Adversarial Mutation Tournament (4 web-armed DAs + ml-theory-auditor across 2-3 finalists) for my side-by-side Human Decision Gate",
-    "I have a concrete training anomaly / unique SOTA task goal—run Mode B Fast-Track to map Grand Objectives and Compute-Moat fit, check 5-15 yr dead ends, verify exact noncentral-t Power/MDE, and run a 2-Round Tournament with ml-theory-auditor + 4 web-armed DAs",
+    "Run ml-taste-curator in standalone mode to thoroughly dissect 4-6 Spotlight/Oral/high-citation papers in my research area (plus contrasting Poster foils) and explain WHY they won so I can sharpen my scientific taste intuition",
+    "Here are my broad interest areas and ground-truth resources—run Mode A with ml-taste-curator, Compute-Moat routing, Wave-1 + Wave-1.5 Taboo-List ideation, and a 2-Round Adversarial Mutation Tournament (4 web-armed DAs + ml-theory-auditor across 2-3 finalists) for my side-by-side Human Decision Gate",
     "Here are raw results and 25 failure traces—audit them under the right template, run parallel failure coding + Anomaly-Outlier Hunters, apply the cause-typed brake, and validate Round k+1 programmatically with --audit-json"
   ]
 }

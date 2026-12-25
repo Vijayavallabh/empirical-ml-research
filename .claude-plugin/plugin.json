@@ -1,8 +1,8 @@
 {
   "name": "empirical-ml-research",
   "displayName": "Empirical ML Spotlight Hypothesis Engine",
-  "version": "6.0.0",
-  "description": "High-parallelism, brutally honest empirical ML & AI-agent hypothesis engine (v6.0.0) for NeurIPS, ICLR, and ICML Spotlight/Oral research. Combines scientific taste, Compute-Moat alignment, Taboo-List orthogonal ideation, a 2-Round Adversarial Mutation Tournament (4 web-armed DAs + ml-theory-auditor), exact noncentral-t Power/MDE, 5-10% Scale-Transfer Bridge probes, programmatic --audit-json binding, and post-result Anomaly-Outlier harvesting routed to a Human Decision Gate.",
+  "version": "6.1.0",
+  "description": "High-parallelism, brutally honest empirical ML & AI-agent hypothesis engine (v6.1.0) for NeurIPS, ICLR, and ICML Spotlight/Oral research. Features a dedicated ml-taste-curator that forensically dissects Spotlight/Oral/high-citation papers to build scientific taste intuition, Compute-Moat alignment, Taboo-List orthogonal ideation, a 2-Round Adversarial Mutation Tournament (4 web-armed DAs + ml-theory-auditor), exact noncentral-t Power/MDE, 5-10% Scale-Transfer Bridge probes, programmatic --audit-json binding, and post-result Anomaly-Outlier harvesting.",
   "author": {
     "name": "Vijayavallabh",
     "url": "https://github.com/Vijayavallabh"
@@ -21,6 +21,7 @@
     "ai-agents",
     "hypothesis-generation",
     "hypothesis-iteration",
+    "scientific-taste",
     "empirical-ml"
   ]
 }

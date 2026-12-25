@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lean, scientific validator (v6.0.0) for empirical ML & AI-agent hypothesis specs.
+"""Lean, scientific validator (v6.1.0) for empirical ML & AI-agent hypothesis specs.
 
 Pure Python 3 stdlib (zero external dependencies). Enforces:
 - Ground-truth user_resources arithmetic (Stage A + Stage B <= limits; zero Stage-B double-count)
@@ -962,6 +962,10 @@ def validate_spec(spec: Any, audit_data: Optional[Dict[str, Any]] = None) -> Dic
             else:
                 for x in raw_ta:
                     _check_placeholders("problem_grounding.taste_anchors", x, errors)
+                if has_experiment and entry_mode == "broad_discovery" and track == "main_spotlight_oral" and len(raw_ta) < 2:
+                    warnings.append("problem_grounding.taste_anchors has <2 exemplars on broad_discovery; run ml-taste-curator to dissect >=2-3 Spotlight/Oral/high-citation papers.")
+        elif has_experiment and entry_mode == "broad_discovery" and track == "main_spotlight_oral":
+            warnings.append("problem_grounding.taste_anchors missing on broad_discovery; run ml-taste-curator to extract verified Spotlight/Oral taste anchors.")
         pg_blob = f"{_text(pg.get('concrete_unknown_or_failure'))} {_text(pg.get('closest_prior_attempts_and_limits'))}"
         for mpat, mlabel in PAPER_MASHUP_PATTERNS:
             if re.search(mpat, pg_blob, re.I):
@@ -1802,6 +1806,28 @@ def validate_spec(spec: Any, audit_data: Optional[Dict[str, Any]] = None) -> Dic
     elif has_experiment and entry_mode == "broad_discovery" and track == "main_spotlight_oral":
         warnings.append("tournament_audit missing on broad_discovery main_spotlight_oral spec; run Wave-1.5 Taboo-List orthogonalization + 2-3 finalist Adversarial Mutation Tournament.")
 
+    # 6d. Optional Scientific Taste Curation Metadata (ml-taste-curator)
+    tca = spec.get("taste_calibration_audit")
+    if tca is not None:
+        if not isinstance(tca, dict):
+            errors.append("'taste_calibration_audit' must be a JSON object.")
+        else:
+            if tca.get("fresh_subagent_used") is not True:
+                errors.append("taste_calibration_audit.fresh_subagent_used must be true (spawn ml-taste-curator).")
+            ea = tca.get("exemplars_analyzed")
+            if type(ea) is not int or ea < 2:
+                errors.append(f"taste_calibration_audit.exemplars_analyzed={ea!r}; expected integer >= 2 dissected Spotlight/Oral/high-citation papers.")
+            atf = tca.get("anti_taste_foils_checked")
+            if atf is not None and not isinstance(atf, bool):
+                errors.append(f"taste_calibration_audit.anti_taste_foils_checked={atf!r}; expected boolean.")
+            ktp = _text(tca.get("key_taste_pattern"))
+            if not ktp:
+                errors.append("taste_calibration_audit.key_taste_pattern is missing or empty.")
+            else:
+                _check_placeholders("taste_calibration_audit.key_taste_pattern", ktp, errors)
+                if len(ktp.split()) < 5:
+                    warnings.append("taste_calibration_audit.key_taste_pattern is too terse (<5 words); frame why the dissected Spotlight/Oral papers won.")
+
     # 7. Explicit Human Decision Gate (replaces correlated-replica LLM SAC veto!)
     hdg = spec.get("human_decision_gate")
     if "sac_review_audit" in spec:
@@ -1835,7 +1861,7 @@ def validate_spec(spec: Any, audit_data: Optional[Dict[str, Any]] = None) -> Dic
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate empirical ML & AI-agent hypothesis specs (v6.0.0).")
+    parser = argparse.ArgumentParser(description="Validate empirical ML & AI-agent hypothesis specs (v6.1.0).")
     parser.add_argument("--input", required=True, help="Path to spec.json, candidates.json, or next_round_spec.json.")
     parser.add_argument("--audit-json", default=None, help="Optional raw JSON output from audit_results_log.py --json to programmatically bind observed_outcome, crash rate, and spend burn floor.")
     parser.add_argument("--json", action="store_true", help="Output validation report as JSON.")

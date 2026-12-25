@@ -1,15 +1,16 @@
 ---
 name: ml-result-iteration
 description: >-
-  Cause-typed post-result empirical ML learning engine (v6.0.0): audits logs
+  Cause-typed post-result empirical ML learning engine (v6.1.0): audits logs
   across 4 ML templates + exact noncentral-t Power/MDE, programmatically binds
   Round k+1 specs via --audit-json, pairs parallel 20-30 trace failure coding
   with an Anomaly-Outlier Harvesting Swarm (anomaly_serendipity_pivot),
-  enforces Stage-A Ablation-Equivalence & 5-10% Scale-Transfer Bridge checks,
-  runs ml-theory-auditor + 4 web-armed DAs, and routes approval to the Human Gate.
+  calibrates pivots against ml-taste-curator's taste_brief.md, enforces Stage-A
+  Ablation-Equivalence & 5-10% Scale-Transfer Bridge checks, runs
+  ml-theory-auditor + 4 web-armed DAs, and routes approval to the Human Gate.
 ---
 
-# Cause-Typed Empirical Post-Result Learning Engine (v6.0.0)
+# Cause-Typed Empirical Post-Result Learning Engine (v6.1.0)
 
 Use whenever the researcher returns with **raw experimental results** (TSV/CSV/JSON logs, tables, or failure traces). Treat stated remaining resources as ground truth—**pause if missing; never profile hardware, inspect `.env`, print keys, write/run experiment code, or draft paper prose**.
 
@@ -21,11 +22,11 @@ Use whenever the researcher returns with **raw experimental results** (TSV/CSV/J
 
 **References:** [iteration-playbooks.md](./references/iteration-playbooks.md) · [next-round-spec-schema.json](./references/next-round-spec-schema.json)
 
-## Scripts & 5-Role Parallel Subagent Protocol
+## Scripts & 6-Role Parallel Subagent Protocol
 
 Resolve `<PLUGIN_ROOT>` as `../../` from `SKILL.md` (fallback `"$CLAUDE_PLUGIN_ROOT"` / `"$env:CLAUDE_PLUGIN_ROOT"` in Claude Code). Use `python` on Windows, `python3` on macOS/Linux.
-- **Claude Code:** Parallel `Agent` calls targeting `empirical-ml-research:ml-devils-advocate`, `empirical-ml-research:ml-theory-auditor`, `empirical-ml-research:ml-frontier-scout`, `empirical-ml-research:ml-blinded-ideator` (`tools: []`), `empirical-ml-research:ml-basin-ideator`.
-- **Antigravity:** Read `<PLUGIN_ROOT>/agents/<role>.md` and launch parallel `invoke_subagent` calls—`TypeName="self"` (read-only + web-only, forbidding edits/shell/`.env`) for `ml-frontier-scout` and `ml-devils-advocate`, `TypeName="research"` (forbidding `search_web`) for offline `ml-basin-ideator` and `ml-theory-auditor`, and `TypeName="research"` (forbidding ALL tool calls; paste `problem_brief_blinded.md` inline) for `ml-blinded-ideator`.
+- **Claude Code:** Parallel `Agent` calls targeting `empirical-ml-research:ml-devils-advocate`, `empirical-ml-research:ml-theory-auditor`, `empirical-ml-research:ml-frontier-scout`, `empirical-ml-research:ml-taste-curator`, `empirical-ml-research:ml-blinded-ideator` (`tools: []`), `empirical-ml-research:ml-basin-ideator`.
+- **Antigravity:** Read `<PLUGIN_ROOT>/agents/<role>.md` and launch parallel `invoke_subagent` calls—`TypeName="self"` (read-only + web-only, forbidding edits/shell/`.env`) for `ml-frontier-scout`, `ml-taste-curator`, and `ml-devils-advocate`, `TypeName="research"` (forbidding `search_web`) for offline `ml-basin-ideator` and `ml-theory-auditor`, and `TypeName="research"` (forbidding ALL tool calls; paste `problem_brief_blinded.md` inline) for `ml-blinded-ideator`.
 
 **Missing-State Bootstrap:** If invoked without `hypothesis_ledger.md` or `problem_brief_blinded.md`, bootstrap both from the prior spec/results and remaining `user_resources` via [iteration-playbooks.md](./references/iteration-playbooks.md) before Step 1.
 
@@ -62,7 +63,7 @@ Resolve `<PLUGIN_ROOT>` as `../../` from `SKILL.md` (fallback `"$CLAUDE_PLUGIN_R
 3. **Terminal Completion Check:** If `experiment_stage == "stage_b"` achieved `STRONG_SUPPORT` / `STRONG_SUPPORT_EQUIVALENCE` (or `workshop_oral` Stage A completed cleanly) AND Step-2 DAs find no fatal confound, **STOP with `STAGE B / WORKSHOP COMPLETE — READY FOR PAPER WRITE-UP`**.
 4. **Parallel Targeted Scouting:**
    - **Mode C — Stage-B Escalation (2 `ml-frontier-scout`s):** Scout 1 verifies live Stage-B splits/models/pricing (and **5–10% `scale_transfer_bridge`** intermediate model/split if scale jumps `>=5x`); Scout 2 checks newest SOTA/scoops + historical precursors (`--mode scoop_check --since-year <YYYY-1>` with `"since_year": null` on historical queries).
-   - **Hard Pivot / Basin Jump / Anomaly Serendipity (3–4 `ml-frontier-scout`s):** Parallel scouts across untouched basins, verified anomaly mechanisms, new SOTA angles, 5–15 yr historical dead ends (`since_year: null` / `*:dead_end`), and GitHub/OpenReview (`--mode basin_jump` or `--mode fast_track`).
+   - **Hard Pivot / Basin Jump / Anomaly Serendipity (3–4 `ml-frontier-scout`s + optional 1 `ml-taste-curator`):** Parallel scouts across untouched basins, verified anomaly mechanisms, new SOTA angles, 5–15 yr historical dead ends (`since_year: null` / `*:dead_end`), and GitHub/OpenReview (`--mode basin_jump` or `--mode fast_track`)—plus 1 `ml-taste-curator` if pivoting into a new subfield whose Spotlight/Oral exemplars aren't yet in `taste_brief.md`!
 
 ### Step 3 — Parallel Ideation, Exact Power/MDE, `ml-theory-auditor` & 4 Web-Armed DAs
 1. **Wave-1 Isolated Ideators → Wave-2 Mundane Foils:**

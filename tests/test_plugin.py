@@ -28,7 +28,7 @@ ALLOWED_MANIFEST_KEYS = {
     "disabled",
 }
 
-EXPECTED_VERSION = "6.0.0"
+EXPECTED_VERSION = "6.1.0"
 EXPECTED_SKILLS = ["ml-spotlight-hypothesis", "ml-result-iteration"]
 REMOVED_NAMES = [
     "ml-resource-profiler",
@@ -96,7 +96,14 @@ class TestPluginStructure(unittest.TestCase):
         actual_agents = sorted(p.name for p in (ROOT / "agents").glob("*.md"))
         self.assertEqual(
             actual_agents,
-            ["ml-basin-ideator.md", "ml-blinded-ideator.md", "ml-devils-advocate.md", "ml-frontier-scout.md", "ml-theory-auditor.md"],
+            [
+                "ml-basin-ideator.md",
+                "ml-blinded-ideator.md",
+                "ml-devils-advocate.md",
+                "ml-frontier-scout.md",
+                "ml-taste-curator.md",
+                "ml-theory-auditor.md",
+            ],
         )
 
         stale_stage_re = re.compile(r"\b(?:Turn[\s-]?\d|turn\d|Step\s*3\.5|Step\s*4\.5)\b")
@@ -128,6 +135,7 @@ class TestPluginStructure(unittest.TestCase):
 
         expected_agent_tools = {
             "ml-frontier-scout": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
+            "ml-taste-curator": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
             "ml-blinded-ideator": [],
             "ml-basin-ideator": ["Read", "Grep", "Glob"],
             "ml-devils-advocate": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
@@ -174,6 +182,8 @@ class TestPluginStructure(unittest.TestCase):
         self.assertIn("scale_transfer_bridge", s1["stage_b_spotlight_plan"])
         self.assertEqual(s1["theory_audit"]["verdict"], "analytically_sound")
         self.assertTrue(s1["tournament_audit"]["taboo_list_used"])
+        self.assertTrue(s1["taste_calibration_audit"]["fresh_subagent_used"])
+        self.assertGreaterEqual(s1["taste_calibration_audit"]["exemplars_analyzed"], 2)
         self.assertLessEqual(len(s1["hypotheses"][0]["distilled_title"].split()), 8)
         for tfld in ("whiteboard_explanation", "why_hard_despite_simplicity", "killer_figure_sketch"):
             self.assertIn(tfld, s1["hypotheses"][0])
@@ -678,6 +688,38 @@ class TestHypothesisValidator(unittest.TestCase):
             )
             self.assertEqual(val_blk.returncode, 1)
             self.assertIn("Audit-JSON block", " | ".join(json.loads(val_blk.stdout)["errors"]))
+
+    def test_v610_taste_curator_and_calibration_audit(self):
+        # 1. Invalid taste_calibration_audit catches fresh_subagent_used=False, exemplars_analyzed < 2, placeholder key_taste_pattern
+        bad_tc = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        bad_tc["taste_calibration_audit"] = {
+            "fresh_subagent_used": False,
+            "exemplars_analyzed": 1,
+            "anti_taste_foils_checked": "yes",
+            "key_taste_pattern": "TBD",
+        }
+        res_btc = self._run(bad_tc, ["--json"])
+        self.assertEqual(res_btc.returncode, 1)
+        errs_btc = " | ".join(json.loads(res_btc.stdout)["errors"])
+        self.assertIn("taste_calibration_audit.fresh_subagent_used must be true", errs_btc)
+        self.assertIn("exemplars_analyzed=1", errs_btc)
+        self.assertIn("anti_taste_foils_checked='yes'", errs_btc)
+        self.assertIn("key_taste_pattern contains placeholder", errs_btc)
+
+        # 2. Fewer than 2 taste_anchors on broad_discovery main_spotlight_oral warns to run ml-taste-curator
+        thin_ta = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+        thin_ta["problem_grounding"]["taste_anchors"] = ["Chinchilla: isoFLOP parity."]
+        res_tta = self._run(thin_ta, ["--json"])
+        self.assertEqual(res_tta.returncode, 0, res_tta.stdout)
+        self.assertTrue(any("run ml-taste-curator" in w for w in json.loads(res_tta.stdout)["warnings"]))
+
+        # 3. Verify ml-taste-curator.md has both Section A (case studies) and Section B (citation-free blinded taste laws)
+        tc_md = (ROOT / "agents" / "ml-taste-curator.md").read_text(encoding="utf-8")
+        self.assertIn("IN_DOMAIN_SPOTLIGHT_AUTOPSY", tc_md)
+        self.assertIn("COMPUTE_MOAT_EXEMPLAR_STUDY", tc_md)
+        self.assertIn("STANDALONE_TASTE_COACH", tc_md)
+        self.assertIn("Section B — Citation-Free Distilled Taste Principles", tc_md)
+        self.assertIn("STRICT ZERO-LEAK RULE", tc_md)
 
 
 class TestResultsAuditor(unittest.TestCase):

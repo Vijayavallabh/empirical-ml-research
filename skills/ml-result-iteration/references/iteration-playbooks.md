@@ -1,4 +1,4 @@
-# Iteration Ledger, Failure-Trace Rules & Prompts (v6.0.0)
+# Iteration Ledger, Failure-Trace Rules & Prompts (v6.1.0)
 
 Follow the full protocol & template CLI commands in [SKILL.md](../SKILL.md).
 
@@ -10,7 +10,7 @@ Initialize at Stage 1 (or bootstrap here in a fresh session). Paste `problem_bri
 # Citation-Free Problem Brief — [TOPIC] (Inline Input for Zero-Tool ml-blinded-ideator)
 - **Historical Grand Objectives Tried:** [North-star goals pursued historically & what stalled them]
 - **Active Frontier Grand Objectives:** [North-star goals & SOTA ceilings chased now]
-- **Taste Anchors (Admired Orals — "Anyone Could Have Done It, Yet Hard"):** [2–3 admired papers & why]
+- **Citation-Free Distilled Taste Principles (`ml-taste-curator` Section B — Zero Paper/Method Names!):** [5–7 structural taste laws & anti-taste Poster traps for this subfield]
 - **Compute-Moat Regime:** [zero_gpu_api_only | entry_consumer_gpu | mid_multi_gpu | frontier_cluster — unfair-advantage geometry]
 - **Core Problem Physics & Constraints:** [Fundamental computational/statistical bottleneck — zero recent-paper method names]
 - **Empirical Findings So Far:** [Day-1 trace probe or audited Round k summary + verified anomalies]
